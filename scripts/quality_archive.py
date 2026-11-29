@@ -35,6 +35,7 @@ to git as an HTTP header in the environment, never written to the clone's config
 import argparse
 import base64
 import hashlib
+import http.server
 import io
 import json
 import os
@@ -43,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -103,16 +105,22 @@ def dumps(obj) -> bytes:
 
 # --- git ------------------------------------------------------------------------
 
-def auth_env(tok: str | None) -> dict:
-    """The environment for git: the token as an HTTP header for github.com, added
-    to any configuration the environment already passes (GIT_CONFIG_COUNT)."""
+def auth_env(tok: str | None, base: str = "https://github.com/") -> dict:
+    """The environment for git: the token as an HTTP header for `base` (github.com), added
+    to any configuration the environment already passes (GIT_CONFIG_COUNT). An
+    empty value first resets the headers configured before it: actions/checkout
+    leaves its own in the checkout's .git/config, and GitHub refuses a request
+    with two Authorization headers."""
     env = dict(os.environ)
     if tok:
         n = int(env.get("GIT_CONFIG_COUNT", "0") or 0)
         basic = base64.b64encode(f"x-access-token:{tok}".encode()).decode()
-        env[f"GIT_CONFIG_KEY_{n}"] = "http.https://github.com/.extraheader"
-        env[f"GIT_CONFIG_VALUE_{n}"] = f"AUTHORIZATION: basic {basic}"
-        env["GIT_CONFIG_COUNT"] = str(n + 1)
+        key = f"http.{base}.extraheader"
+        env[f"GIT_CONFIG_KEY_{n}"] = key
+        env[f"GIT_CONFIG_VALUE_{n}"] = ""
+        env[f"GIT_CONFIG_KEY_{n + 1}"] = key
+        env[f"GIT_CONFIG_VALUE_{n + 1}"] = f"AUTHORIZATION: basic {basic}"
+        env["GIT_CONFIG_COUNT"] = str(n + 2)
     return env
 
 
@@ -563,6 +571,34 @@ def selftest() -> None:
         err = raises(lambda: sweep(gh_d, d, env, do_push=True))
         expect("two writers on the same run, different files: refused, nothing pushed",
                err and "different files" in err and remote_head() == before)
+
+        print("authentication")
+        checkout = clone("checkout")
+        git(tmp, "init", "-q", str(checkout), env=env)
+        seen = []
+
+        class Recorder(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.headers.get_all("Authorization") or [])
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Recorder)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}/"
+        try:
+            # what actions/checkout leaves in the checkout's .git/config
+            git(checkout, "config", f"http.{base}.extraheader", "AUTHORIZATION: basic from-checkout", env=env)
+            auth = {**env, **{k: v for k, v in auth_env("tok", base).items() if k.startswith("GIT_CONFIG_")}}
+            git(checkout, "ls-remote", f"{base}repo.git", env=auth, check=False)
+        finally:
+            server.shutdown()
+        ours = "basic " + base64.b64encode(b"x-access-token:tok").decode()
+        expect("a header the checkout left is replaced by the token's, not sent with it",
+               seen and all(h == [ours] for h in seen))
 
         print("expected runs")
         f = clone("f")
