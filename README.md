@@ -177,9 +177,12 @@ Data quality history:
 
 ```bash
 make dq-snapshot          # record this run's quality metrics (reports in data/, quality marts) in data/quality_snapshot.json
-make dq-history           # collect the snapshots (main's CI runs from GitHub, local runs, this one) into gold.quality_history
+make dq-history           # collect the snapshots (the archive, main's CI runs not archived yet, local runs, this one) into gold.quality_history
+make dq-history ARCHIVE_ONLY=1  # the same, with main's CI runs from the archive alone (no artifact)
 make dashboard-up         # the dashboard of the history at http://localhost:8501
-make dq-check             # check the snapshot, the history and the dashboard against their sources
+make dq-check             # check the snapshot, the history, the archive and the dashboard against their sources
+make dq-archive-verify    # clone the quality-history branch and verify it (hashes, GitHub digests, snapshots, add-only commits)
+make dq-archive-test      # self-test of the archive on temporary repositories
 ```
 
 Scale benchmark (deletes the legacy database and the lakehouse; `make reset` and the Quickstart
@@ -219,15 +222,18 @@ result against a full rebuild and against Postgres.
 **Continuous integration.** On every pull request and push to `main`, GitHub Actions
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `make up fhir-up seed pbm synthea ingest
 slot-drill dbt conformance fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check
-fhir-prior-auth-check fhir-validate-all cdc-check dq-snapshot dq-history dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
+fhir-prior-auth-check fhir-validate-all cdc-check dq-archive-test dq-snapshot dq-history dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
 `fhir-validate-*` samples with IGs in one HL7 validator run). The run fails
 if the slot drill fails, if a model or data test fails, if any shareable SQL on FHIR test fails, if
 the HL7 validator reports an error against the CARIN Blue Button or PDex profiles in the samples or
 the Payer-to-Payer messages, or against CRD, DTR or PAS in the prior authorization exchange, if a check
 of a FHIR API against gold, of its authorization or of the prior authorization exchange fails, or if the incremental
 current state differs from a full rebuild or from Postgres, or if the data quality history or its
-dashboard differs from their sources. Each run uploads its quality snapshot as an artifact, which the
-next runs collect into the history. The scale benchmark has its own workflow
+dashboard differs from their sources, or if the history's archive does not verify. Each run uploads its quality snapshot as an artifact, which the
+next runs collect into the history; GitHub deletes artifacts after 90 days, so a third workflow
+([`.github/workflows/quality-history.yml`](.github/workflows/quality-history.yml)) copies each
+finished run of `main` and of the scale benchmark, with its artifacts, to the append-only branch
+`quality-history`, from which the history can be rebuilt alone. The scale benchmark has its own workflow
 ([`.github/workflows/scale.yml`](.github/workflows/scale.yml)), run by hand and on pull requests
 that change it: `make synthea scale dq-history dashboard-up scale-check`, each scale factor in a
 job of its own (up to 6 hours each); the main CI collects its snapshots into the history.

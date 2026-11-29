@@ -1,0 +1,73 @@
+# Keeps the data quality history for good. GitHub deletes a run's artifacts after
+# 90 days, and the history (scripts/quality_history.py) is rebuilt from them. This
+# workflow copies every finished CI run of main and every scale benchmark run, with
+# its quality snapshot and a byte copy of its artifacts (checked against GitHub's
+# SHA-256 digest), to the orphan branch quality-history, one commit per run
+# (scripts/quality_archive.py). It is the only writer of that branch, which only
+# ever receives new files; a repository ruleset refuses force pushes and deleting it.
+#
+# Each run is a sweep: it archives every finished run not on the branch yet, not
+# only the one that triggered it. So a trigger GitHub drops (one pending run per
+# concurrency group; a missed event) is made up by the next one or by the daily run,
+# and running it twice changes nothing. A push to main that changes the archiver
+# runs it too, so the branch exists before that push's own CI collects the history.
+#
+# It never checks out a pull request's code: workflow_run and schedule run the
+# workflow file and scripts of main.
+name: Quality history archive
+
+on:
+  workflow_run:
+    workflows: [CI, Scale benchmark]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/quality-history.yml
+      - scripts/quality_archive.py
+      - scripts/quality_history.py
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: quality-history
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    # Pull request runs of CI are not part of the history: nothing to archive.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.name == 'Scale benchmark' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Self-test of the archiver
+        run: python scripts/quality_archive.py selftest
+
+      - name: Archive the finished runs not archived yet
+        run: python scripts/quality_archive.py sweep --push
+
+      - name: Verify the archive
+        run: python scripts/quality_archive.py verify

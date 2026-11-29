@@ -10,7 +10,13 @@ and the history of those snapshots in the lakehouse.
     collect    Gather every snapshot and write them to bronze._quality_runs and
                bronze._quality_metrics (replaced each time), which
                gold.quality_runs and gold.quality_history read. The snapshots:
-               - the CI runs of main, from GitHub: their quality-snapshot
+               - the archive: the branch quality-history, cloned into
+                 data/quality_history/archive/, which keeps each finished CI
+                 run of main and each scale benchmark run with its snapshot and
+                 its artifacts for good (scripts/quality_archive.py); GitHub
+                 deletes artifacts after 90 days. With --archive-only, the CI
+                 runs come from it alone;
+               - the CI runs of main not archived yet, from GitHub: their quality-snapshot
                  artifact, or, for runs from before it, the metrics their reports
                  artifact holds (the reports only; the lakehouse of those runs is
                  gone, so their load, CDC latency and linkage metrics are missing);
@@ -22,7 +28,8 @@ and the history of those snapshots in the lakehouse.
                  in data/scale/ (a CI run is still going when it collects, so
                  GitHub has no artifact of it yet).
                Downloaded snapshots are kept under data/quality_history/ci/ and
-               not downloaded again. Without a GitHub token, only those, the
+               not downloaded again; an archived run is not downloaded at all,
+               and its archived snapshot replaces a downloaded one. Without a GitHub token, only those, the
                local copies and this run's are collected.
 
 A snapshot is one run: when, which commit, which scenario (DQ_SCENARIO, `base`
@@ -437,34 +444,44 @@ def run_meta(run: dict) -> dict:
     }
 
 
-def ci_record(gh: GitHub, run: dict) -> dict | None:
-    """The snapshot of a finished CI run of main: its quality-snapshot artifact,
-    or one made from its reports artifact."""
-    found = artifacts(gh, run)
+def ci_artifact_names(names) -> list[str]:
+    """The artifacts of a CI run of main that its snapshot is made from."""
+    return [n for n in (SNAPSHOT_ARTIFACT, REPORTS_ARTIFACT) if n in names]
+
+
+def scale_artifact_names(names) -> list[str]:
+    """The artifacts of a scale benchmark run that its snapshots are made from:
+    each factor's job uploads its own, scale-results-<factor>x; runs from before
+    the matrix have one, scale-results."""
+    return sorted(n for n in names if n == SCALE_ARTIFACT or n.startswith(f"{SCALE_ARTIFACT}-"))
+
+
+def ci_record_from(run: dict, zips: dict[str, bytes]) -> dict | None:
+    """The snapshot of a finished CI run of main, from its artifacts' bytes (by
+    artifact name): its quality-snapshot artifact, or one made from its reports
+    artifact. scripts/quality_archive.py builds the archived snapshot with it too,
+    so both are the same record."""
     meta = run_meta(run)
     started = datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00"))
-    if SNAPSHOT_ARTIFACT in found:
-        read = read_zip(gh.download(found[SNAPSHOT_ARTIFACT]["id"]))
+    if SNAPSHOT_ARTIFACT in zips:
+        read = read_zip(zips[SNAPSHOT_ARTIFACT])
         record = read("data/quality_snapshot.json") or read("quality_snapshot.json")
         if record:
             record.update(meta)
             return record
-    if REPORTS_ARTIFACT not in found:
+    if REPORTS_ARTIFACT not in zips:
         return None
-    metrics = from_reports(read_zip(gh.download(found[REPORTS_ARTIFACT]["id"])))
+    metrics = from_reports(read_zip(zips[REPORTS_ARTIFACT]))
     return {**meta, "run_at": started.isoformat(timespec="seconds"), "scenario": "base",
             "metrics_from": "reports", "metrics": metrics}
 
 
-def scale_records(gh: GitHub, run: dict) -> list[dict]:
+def scale_records_from(run: dict, zips: dict[str, bytes]) -> list[dict]:
     """The snapshots of a run of the scale benchmark, one per scale factor (the
-    scale factors it finished). Each factor's job uploads its own artifact,
-    scale-results-<factor>x; runs from before the matrix have one, scale-results."""
-    found = artifacts(gh, run)
-    names = sorted(n for n in found if n == SCALE_ARTIFACT or n.startswith(f"{SCALE_ARTIFACT}-"))
+    scale factors it finished), from its artifacts' bytes."""
     records = []
-    for artifact in names:
-        z = zipfile.ZipFile(io.BytesIO(gh.download(found[artifact]["id"])))
+    for artifact in scale_artifact_names(zips):
+        z = zipfile.ZipFile(io.BytesIO(zips[artifact]))
         for name in sorted(z.namelist()):
             if re.fullmatch(r"(?:.*/)?quality_snapshot_[^/]+\.json", name):
                 record = json.loads(z.read(name))
@@ -475,12 +492,30 @@ def scale_records(gh: GitHub, run: dict) -> list[dict]:
     return records
 
 
-def snapshot_files() -> list[dict]:
-    """Every snapshot on disk: the downloaded CI runs (a scale run's file holds a
-    list, one per scale factor), the local copies, this run's and the scale
-    benchmark's."""
+def ci_record(gh: GitHub, run: dict) -> dict | None:
+    found = artifacts(gh, run)
+    return ci_record_from(run, {n: gh.download(found[n]["id"]) for n in ci_artifact_names(found)})
+
+
+def scale_records(gh: GitHub, run: dict) -> list[dict]:
+    found = artifacts(gh, run)
+    return scale_records_from(run, {n: gh.download(found[n]["id"]) for n in scale_artifact_names(found)})
+
+
+def snapshot_files(archive_only: bool = False) -> list[dict]:
+    """Every snapshot on disk, in the order the collector applies them (a later
+    one replaces an earlier one with the same run key): the downloaded CI runs (a
+    scale run's file holds a list, one per scale factor), the archive (the branch
+    quality-history, scripts/quality_archive.py), the local copies, this run's and
+    the scale benchmark's. With archive_only, the downloads are left out."""
+    import quality_archive
     records = []
-    files = sorted(CI_DIR.glob("*.json")) + sorted(LOCAL_DIR.glob("*.json")) + sorted(SCALE_DIR.glob("quality_snapshot_*.json"))
+    if not archive_only:
+        for f in sorted(CI_DIR.glob("*.json")):
+            content = json.loads(f.read_text())
+            records += content if isinstance(content, list) else [content]
+    records += quality_archive.records(quality_archive.ARCHIVE_DIR)
+    files = sorted(LOCAL_DIR.glob("*.json")) + sorted(SCALE_DIR.glob("quality_snapshot_*.json"))
     if SNAPSHOT.is_file():
         files.append(SNAPSHOT)
     for f in files:
@@ -489,19 +524,38 @@ def snapshot_files() -> list[dict]:
     return records
 
 
+def fetch_archive(repo: str | None, tok: str | None) -> bool:
+    """Clone or update the archive branch into data/quality_history/archive/; False
+    when the repository has no archive yet."""
+    import quality_archive as qa
+    if not repo:
+        return (qa.ARCHIVE_DIR / ".git").is_dir()
+    return qa.open_clone(qa.ARCHIVE_DIR, qa.remote_url(repo), qa.auth_env(tok), create=False)
+
+
 # --- Collect -------------------------------------------------------------------
 
 RUN_COLUMNS = ["run_key", "run_at", "commit", "branch", "scenario", "source", "ci_run_id",
                "ci_event", "conclusion", "duration_seconds", "metrics_from"]
 
 
-def collect(offline: bool = False) -> list[dict]:
+def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
     import common
+    import quality_archive as qa
     records = {}
     CI_DIR.mkdir(parents=True, exist_ok=True)
 
     repo, tok = repository(), None if offline else token()
-    if repo and tok:
+    if offline:
+        archived = (qa.ARCHIVE_DIR / ".git").is_dir()
+    else:
+        archived = fetch_archive(repo, tok)
+    runs_archived = len(list(qa.run_dirs(qa.ARCHIVE_DIR))) if archived else 0
+    print(f"Archive ({qa.BRANCH}): " + (f"{runs_archived} runs" if archived else "none yet"))
+
+    if archive_only:
+        print("Archive only: no CI run downloaded from GitHub, none of the downloaded ones read")
+    elif repo and tok:
         gh = GitHub(repo, tok)
         listed_at = datetime.now(timezone.utc)
         runs = gh.main_runs()
@@ -509,7 +563,7 @@ def collect(offline: bool = False) -> list[dict]:
         new = 0
         for run in runs:
             cached = CI_DIR / f"{run['id']}.json"
-            if cached.is_file():
+            if cached.is_file() or (qa.ARCHIVE_DIR / "ci" / str(run["id"])).is_dir():
                 continue
             record = ci_record(gh, run)
             if record:
@@ -519,7 +573,7 @@ def collect(offline: bool = False) -> list[dict]:
         scale_runs, new = gh.scale_runs(), 0
         for run in scale_runs:
             cached = CI_DIR / f"scale-{run['id']}.json"
-            if cached.is_file():
+            if cached.is_file() or (qa.ARCHIVE_DIR / "scale" / str(run["id"])).is_dir():
                 continue
             found = scale_records(gh, run)
             if found:
@@ -529,8 +583,9 @@ def collect(offline: bool = False) -> list[dict]:
     else:
         print("No GitHub token or repository: collecting the snapshots already downloaded")
 
-    # Later files win: this run's snapshots over copies of them.
-    for r in snapshot_files():
+    # Later files win: the archive over the downloads, this run's snapshots over
+    # copies of them.
+    for r in snapshot_files(archive_only):
         records[r["run_key"]] = r
 
     con = common.connect()
@@ -558,12 +613,14 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("snapshot")
     c = sub.add_parser("collect")
-    c.add_argument("--offline", action="store_true", help="do not ask GitHub")
+    c.add_argument("--offline", action="store_true", help="do not ask GitHub (the archive as it is on disk)")
+    c.add_argument("--archive-only", action="store_true",
+                   help="the CI runs from the archive branch only, without their artifacts")
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot()
     else:
-        collect(args.offline)
+        collect(args.offline, args.archive_only)
 
 
 if __name__ == "__main__":

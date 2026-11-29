@@ -1,0 +1,11 @@
+# Architecture decision records
+
+One record per architectural decision: its context, the decision, the alternatives and their
+consequences. Numbers follow the order in which the records are written. Records of decisions taken
+before this directory existed are marked **retrospective**: they keep the date of the decision, and
+their reasons come only from the documentation and the project's history (commits, pull requests);
+a reason those sources do not support is recorded as unknown.
+
+| ADR | Decision | Status | Date |
+|---|---|---|---|
+| [0001](0001-quality-history-archive.md) | An append-only branch for the data quality history | accepted | 2026-11-28 |

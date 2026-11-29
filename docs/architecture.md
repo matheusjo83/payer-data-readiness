@@ -649,11 +649,46 @@ accumulated from one run to the next. `scripts/quality_history.py` keeps them.
   total. A local run keeps a copy in `data/quality_history/local/`. The scenario (`DQ_SCENARIO`,
   `base` by default) is how the scale benchmark marks its runs (`1x`, `10x`, `30x`).
 - **Store.** CI uploads the snapshot as the `quality-snapshot` artifact, so the history needs no
-  database that outlives a runner and no commit from CI. The cost is GitHub's retention of
-  artifacts (90 days); the releases keep their reports as assets.
-- **Collect** (`make dq-history`). Lists the finished CI runs of `main` (the GitHub API, with the
-  workflow token in CI and `gh auth token` locally), downloads each one's snapshot, keeps it in
-  `data/quality_history/ci/` and does not download it again. Runs from before the snapshot have
+  database that outlives a runner and no commit from CI's own workflow. GitHub deletes artifacts
+  after 90 days, so the **archive** keeps them for good (ADR
+  [0001](adr/0001-quality-history-archive.md)).
+- **Archive** (`scripts/quality_archive.py`, the `Quality history archive` workflow). The orphan
+  branch `quality-history` holds, for each finished CI run of `main` started by a push and each run
+  of the scale benchmark, a directory `ci/<run id>/` or `scale/<run id>/` with `run.json` (the run
+  and each of its artifacts as GitHub describes them: id, size, SHA-256 digest, expiry, archived or
+  not and why), the snapshot the collector would build (`snapshot.json`; `snapshots.json`, one per
+  scale factor), a byte copy of each artifact (`<name>.zip`, checked against GitHub's digest before
+  it is committed) and `SHA256SUMS` of the other files. The zips are kept, not only the snapshots,
+  so that a snapshot can be built again from them if the collector changes.
+  - *Written once.* The workflow (`.github/workflows/quality-history.yml`) is the only writer and
+    the only workflow with `contents: write`. It runs when CI or the scale benchmark finishes, daily,
+    on demand, and when a push to `main` changes the archiver. Each run is a sweep: it archives every
+    finished run that is not on the branch yet, one commit per run with the time the runs were listed
+    (`Listed-at`), and never writes into a directory that exists. A second sweep changes nothing.
+  - *Concurrent writers.* The workflow's concurrency group runs one sweep at a time. GitHub keeps
+    only one pending run per group and drops the others, which costs nothing, since the next sweep
+    archives what the dropped one would have. A push refused because another writer pushed first is
+    rebased and retried: archives add only their own directories, so two writers conflict only on
+    the same run, where identical files leave an empty commit that the rebase drops, and different
+    files stop the push.
+  - *Append-only.* A repository ruleset refuses force pushes to the branch and deleting it, and
+    `verify` checks that every commit only adds files, under one run's directory.
+  - *Verified.* `verify` (`make dq-archive-verify`; the workflow runs it after each sweep) checks
+    that each `SHA256SUMS` lists exactly its directory's files with their hashes, that each zip
+    matches the digest in `run.json`, and that each snapshot equals the one built again from the
+    archived zips. `make dq-archive-test` runs the rules on temporary repositories and a simulated
+    GitHub: idempotence, a digest that does not match, modified, removed and unlisted files, a forged
+    snapshot with matching sums, a commit that changes a file, and two writers pushing different
+    runs, the same run with the same files, and the same run with different files.
+  - *Recovery.* `make dq-history ARCHIVE_ONLY=1` rebuilds the history from the archive alone, with
+    no artifact. A plain `git clone` of the repository fetches the branch too (a few MB; 0.25 MB more
+    per run of main), and `git clone --single-branch` does not.
+- **Collect** (`make dq-history`). Clones or updates the archive into
+  `data/quality_history/archive/` (only fast-forwards, so it never discards a commit), then lists
+  the finished CI runs of `main` (the GitHub API, with the workflow token in CI and `gh auth token`
+  locally) and, for each one the archive does not have yet, downloads its snapshot, keeps it in
+  `data/quality_history/ci/` and does not download it again. An archived snapshot replaces a
+  downloaded one. Runs from before the snapshot have
   none: their `reports` artifact is read instead, so the history goes back to the first run, with
   the metrics the reports hold (conformance, validation, API checks, reconciliation, dbt tests,
   published volume) and without those only the lakehouse had (load, CDC latency, linkage, data
@@ -676,7 +711,12 @@ accumulated from one run to the next. `scripts/quality_history.py` keeps them.
   from its source: the snapshot against the reports, the marts, bronze's CDC changes and row
   counts; the history against the snapshots on disk and the runs GitHub lists (those finished before the
   collection listed them: a run of main that ends in between is in the next collection), and the latest
-  rebuilt run against its reports artifact downloaded again; gold's previous values against the
+  rebuilt run against its reports artifact downloaded again (the archive's copy once GitHub has
+  deleted it); the archive (it verifies, every archived snapshot is collected as archived, every run
+  finished before its latest sweep or more than 26 hours ago is in it, so the history can be rebuilt
+  from it alone, and the newest and oldest archived runs whose artifacts GitHub still has equal those
+  artifacts downloaded again; before the archive's workflow is on `main` there is no branch to
+  check); gold's previous values against the
   two latest runs of main ordered from bronze; and the dashboard, run headless in its container
   (Streamlit's AppTest), against gold's headline numbers for main's latest run and this run's.
 
