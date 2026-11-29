@@ -1,0 +1,213 @@
+{
+  "branch": "main",
+  "ci_event": "push",
+  "ci_run_id": 42939071357,
+  "commit": "ae55f116f4323a2e5755c600dee489610661cbd3",
+  "conclusion": "success",
+  "duration_seconds": 1000.0,
+  "metrics": [
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_passed",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_total",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_passed",
+      "value": 3.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_total",
+      "value": 11.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_validated",
+      "value": 1600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_terminology_unverified",
+      "value": 1384.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_validated",
+      "value": 547.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_terminology_unverified",
+      "value": 1094.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "patient-access",
+      "metric": "api_checks_passed",
+      "value": 143.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "patient-access",
+      "metric": "api_checks_total",
+      "value": 143.0
+    },
+    {
+      "area": "performance",
+      "dimension": "patient-access",
+      "metric": "bulk_export_seconds",
+      "value": 59.3
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Coverage",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:ExplanationOfBenefit (claims)",
+      "metric": "fhir_resources_published",
+      "value": 29224.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:ExplanationOfBenefit (prior authorizations)",
+      "metric": "fhir_resources_published",
+      "value": 3000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Organization",
+      "metric": "fhir_resources_published",
+      "value": 326.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Patient",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "reconcile_source_rows",
+      "value": 101358.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pln",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_mstr",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "elig_span",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "prv",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_hdr",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_ln",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_req",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_passed",
+      "value": 1.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_alert_retained_mb",
+      "value": 517.8
+    }
+  ],
+  "metrics_from": "reports",
+  "run_at": "2026-11-11T01:27:20+00:00",
+  "run_key": "ci-42939071357",
+  "scenario": "base",
+  "source": "ci"
+}
