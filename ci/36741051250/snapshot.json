@@ -1,0 +1,99 @@
+{
+  "branch": "main",
+  "ci_event": "push",
+  "ci_run_id": 36741051250,
+  "commit": "678d2ebe676c93b36cce1edf610d95fb7cb43ece",
+  "conclusion": "success",
+  "duration_seconds": 197.0,
+  "metrics": [
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_passed",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_total",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_passed",
+      "value": 3.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_total",
+      "value": 11.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "base",
+      "metric": "validation_validated",
+      "value": 600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "base",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "base",
+      "metric": "validation_warnings",
+      "value": 600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "base",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "pass",
+      "metric": "dbt_tests",
+      "value": 94.0
+    },
+    {
+      "area": "tests",
+      "dimension": "warn",
+      "metric": "dbt_tests",
+      "value": 5.0
+    },
+    {
+      "area": "tests",
+      "dimension": "fail",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "error",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "",
+      "metric": "dbt_models",
+      "value": 29.0
+    },
+    {
+      "area": "performance",
+      "dimension": "",
+      "metric": "dbt_build_seconds",
+      "value": 22.216492891311646
+    }
+  ],
+  "metrics_from": "reports",
+  "run_at": "2026-09-30T16:00:42+00:00",
+  "run_key": "ci-36741051250",
+  "scenario": "base",
+  "source": "ci"
+}
