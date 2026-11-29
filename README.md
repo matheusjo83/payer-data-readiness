@@ -280,6 +280,12 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 - [x] **Data quality history:** each run's metrics stored with its date, commit, scenario and volume (main's CI runs, back to the first, and local runs), in `gold.quality_history`, and a dashboard of load reliability, CDC latency, FHIR conformance and linkage quality over time
 - [x] **Scale benchmark:** the current base, 10× and 30× (the PBM feed and its ground truth scaled with it), measuring initial load, incremental refresh and resources in DuckLake, and candidate pairs, blocking, precision and recall in Splink
 
+Next, planned in [docs/backlog.md](docs/backlog.md):
+
+- [ ] **Phase 8 – Data quality at scale (v3.6.0):** a durable quality history, an evidence package, the terminology check's join plan, the SQL on FHIR compiler, record linkage and deduplication measured and tuned at 10× and 30× (and on an additional scenario with public name distributions), the write-up and architecture decision records
+- [ ] **Phase 9 – API reliability and performance (v3.7.0):** persistent Bulk Export jobs, individual consent revocation, HAPI at 10× and 30×, a k6 benchmark of the FHIR APIs, failure scenarios, the prior authorization state machine
+- [ ] **Phase 10 – Security and conformance (v3.8.0):** the authorization server (comparative ADR), more negative tests, external conformance suites (Inferno), defect injection, a traceability matrix
+
 ## Project structure
 
 ```
