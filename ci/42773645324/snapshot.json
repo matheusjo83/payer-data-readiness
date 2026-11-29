@@ -1,0 +1,117 @@
+{
+  "branch": "main",
+  "ci_event": "push",
+  "ci_run_id": 42773645324,
+  "commit": "1c7788fdd9fb2d1dce5672c26a709e7a538db8bb",
+  "conclusion": "success",
+  "duration_seconds": 323.0,
+  "metrics": [
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_passed",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_total",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_passed",
+      "value": 3.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_total",
+      "value": 11.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_validated",
+      "value": 1600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_warnings",
+      "value": 12409.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_terminology_unverified",
+      "value": 800.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_passed",
+      "value": 1.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_alert_retained_mb",
+      "value": 517.9
+    },
+    {
+      "area": "tests",
+      "dimension": "pass",
+      "metric": "dbt_tests",
+      "value": 141.0
+    },
+    {
+      "area": "tests",
+      "dimension": "warn",
+      "metric": "dbt_tests",
+      "value": 6.0
+    },
+    {
+      "area": "tests",
+      "dimension": "fail",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "error",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "",
+      "metric": "dbt_models",
+      "value": 41.0
+    },
+    {
+      "area": "performance",
+      "dimension": "",
+      "metric": "dbt_build_seconds",
+      "value": 28.57263708114624
+    }
+  ],
+  "metrics_from": "reports",
+  "run_at": "2026-11-10T07:12:14+00:00",
+  "run_key": "ci-42773645324",
+  "scenario": "base",
+  "source": "ci"
+}
