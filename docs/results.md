@@ -919,6 +919,36 @@ locally from empty servers (`make reset` to `make cdc-check`). How the history i
   run downloads them each time, as it keeps no cache), the dashboard image about a minute to build
   the first time, and the check 6 s.
 
+### Durable archive (item 8.0)
+
+From 2026-11-29, after the merge of item 8.0 (`d6f1122`). Why and how is in ADR
+[0001](adr/0001-quality-history-archive.md).
+
+- **First sweep.** The `Quality history archive` workflow, started by the merge's CI run, archived
+  every finished run still listed: 24 CI runs of `main` (2026-09-30 to 2026-11-29) and 2 scale
+  benchmark runs, one commit per run, 114 files, all added (no commit changes or removes one).
+  The branch is 5.2 MB of files and 3.4 MB of git history. A second sweep archives nothing and makes
+  no commit; `make dq-archive-verify` from a fresh clone finds 26 runs and 0 problems.
+- **Rebuilt from the branch alone.** The history collected two ways, from the same lakehouse:
+  from GitHub's artifacts only (the archive left out, the downloads cleared) and with
+  `make dq-history ARCHIVE_ONLY=1` (no artifact read). Both give 40 runs (24 CI runs of `main`, 5
+  scale factors from the 2 scale benchmark runs, 11 local runs) and 9,052 rows in
+  `gold.quality_history`; `EXCEPT ALL` both ways finds 0 rows differing in `gold.quality_history`,
+  `gold.quality_runs`, `bronze._quality_runs` and `bronze._quality_metrics`.
+- **Faults put in**, each on a copy of the clone: a byte added to an archived zip, a zip removed, a
+  file added that `SHA256SUMS` does not list. Each fails the verification (the file named, the
+  clone's uncommitted change reported too); the clean clone verifies again.
+- **Checks.** The archive's self-test: 24 of 24 (the one added after the first CI failure, below,
+  included). `make dq-check` on the merge's CI run: 50 of 50 (snapshot 25, history 7, archive 7,
+  gold 3, dashboard 8).
+- **Found in CI.** The pull request's CI run failed when the collector
+  cloned the branch: `actions/checkout` leaves its own `Authorization` header in the checkout's git
+  configuration, the collector added the token's, and GitHub refused the request with two (400).
+  The collector now resets the headers before adding its own, and the self-test checks, against a
+  local HTTP server, that git sends one.
+- **Time.** The sweep took 15 s on the runner. The CI run of the merge took 22m23s, against 22m56s
+  for the last run of `main` before the item (PR #30): the archive adds no measurable time to CI.
+
 ## Scale benchmark
 
 From the `Scale benchmark` workflow, run

@@ -267,5 +267,5 @@ Problems outside the current items. They are not added to a release automaticall
 
 | ID | Status |
 |---|---|
-| 8.0 | implemented, in review (branch `quality-history-archive`) |
+| 8.0 | done (PR #32, 2026-11-29; results in [results.md](results.md#durable-archive-item-80)) |
 | 8.1–8.10, 9.x, 10.x | not started |
