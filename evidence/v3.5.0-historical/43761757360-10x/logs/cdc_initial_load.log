@@ -1,0 +1,12 @@
+No active CDC slot/state found: taking an initial snapshot.
+Created replication slot lakehouse_cdc at 0/BF0EE10.
+[success] legacy.snapshot.pln -> bronze.legacy_pln_changes (5 rows, 0.03s)
+[success] legacy.snapshot.mbr_mstr -> bronze.legacy_mbr_mstr_changes (50797 rows, 0.06s)
+[success] legacy.snapshot.elig_span -> bronze.legacy_elig_span_changes (50000 rows, 0.05s)
+[success] legacy.snapshot.prv -> bronze.legacy_prv_changes (3000 rows, 0.02s)
+[success] legacy.snapshot.clm_hdr -> bronze.legacy_clm_hdr_changes (250000 rows, 0.36s)
+[success] legacy.snapshot.clm_ln -> bronze.legacy_clm_ln_changes (628179 rows, 0.46s)
+[success] legacy.snapshot.pa_req -> bronze.legacy_pa_req_changes (30000 rows, 0.06s)
+[success] legacy.snapshot.pa_doc -> bronze.legacy_pa_doc_changes (0 rows, 0.01s)
+[success] legacy.snapshot.mbr_cnsnt -> bronze.legacy_mbr_cnsnt_changes (1501 rows, 0.02s)
+Applied 0 changes.

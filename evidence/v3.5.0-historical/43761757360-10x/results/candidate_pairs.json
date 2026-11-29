@@ -1,0 +1,58 @@
+{
+  "records": {
+    "legacy": 50000,
+    "pbm": 33783
+  },
+  "link": [
+    {
+      "rule": "birth_date",
+      "marginal": 84614,
+      "cumulative": 84614,
+      "possible": 1689150000
+    },
+    {
+      "rule": "first_name_canonical+last_name",
+      "marginal": 7372355,
+      "cumulative": 7456969,
+      "possible": 1689150000
+    },
+    {
+      "rule": "last_name+zip_code",
+      "marginal": 16232,
+      "cumulative": 7473201,
+      "possible": 1689150000
+    },
+    {
+      "rule": "first_name_canonical+zip_code",
+      "marginal": 14840,
+      "cumulative": 7488041,
+      "possible": 1689150000
+    }
+  ],
+  "dedupe": [
+    {
+      "rule": "birth_date",
+      "marginal": 23040,
+      "cumulative": 23040,
+      "possible": 570628653
+    },
+    {
+      "rule": "first_name_canonical+last_name",
+      "marginal": 2283057,
+      "cumulative": 2306097,
+      "possible": 570628653
+    },
+    {
+      "rule": "last_name+zip_code",
+      "marginal": 5366,
+      "cumulative": 2311463,
+      "possible": 570628653
+    },
+    {
+      "rule": "first_name_canonical+zip_code",
+      "marginal": 4662,
+      "cumulative": 2316125,
+      "possible": 570628653
+    }
+  ]
+}

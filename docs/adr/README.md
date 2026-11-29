@@ -9,3 +9,4 @@ a reason those sources do not support is recorded as unknown.
 | ADR | Decision | Status | Date |
 |---|---|---|---|
 | [0001](0001-quality-history-archive.md) | An append-only branch for the data quality history | accepted | 2026-11-28 |
+| [0002](0002-evidence-packages.md) | Evidence packages with the provenance of each fact | accepted | 2026-11-29 |

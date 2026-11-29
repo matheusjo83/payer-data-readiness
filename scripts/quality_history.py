@@ -299,9 +299,26 @@ def git(*args) -> str | None:
         return None
 
 
-def make_record(metrics: list[dict], scenario: str | None = None, key_suffix: str = "") -> dict:
+def generation_seeds() -> dict | None:
+    """The seeds the generators of this run recorded (data/generation/, Synthea's
+    settings), or None if none did."""
+    import evidence
+    seeds = {}
+    for name, keys in (("legacy", {"seed": "legacy"}), ("pbm", {"seed": "pbm"}),
+                       ("synthea", {"seed": "synthea", "clinician_seed": "synthea_clinician"})):
+        params = evidence.generation_params(name) or {}
+        seeds.update({out: params[k] for k, out in keys.items() if k in params})
+    return seeds or None
+
+
+def make_record(metrics: list[dict], scenario: str | None = None, key_suffix: str = "",
+                seeds: dict | None = None) -> dict:
     """A snapshot of this run: its metrics and where they come from (the CI run,
-    or this machine's branch and commit)."""
+    or this machine's branch and commit), its release (the commit's tag), the seeds
+    its data was generated with (by default, as the generators recorded them) and
+    the version of the rules its figures come from (scripts/evidence.py). Snapshots
+    from before these fields have none: they are left empty, not inferred."""
+    import evidence
     now = datetime.now(timezone.utc)
     in_ci = os.environ.get("GITHUB_ACTIONS") == "true"
     run_id = os.environ.get("GITHUB_RUN_ID") if in_ci else None
@@ -319,6 +336,9 @@ def make_record(metrics: list[dict], scenario: str | None = None, key_suffix: st
         "conclusion": None,
         "duration_seconds": None,
         "metrics_from": "snapshot",
+        "release": evidence.release(),
+        "seeds": seeds if seeds is not None else generation_seeds(),
+        "rules_version": evidence.rules_version(),
         "metrics": metrics,
     }
 
@@ -536,7 +556,16 @@ def fetch_archive(repo: str | None, tok: str | None) -> bool:
 # --- Collect -------------------------------------------------------------------
 
 RUN_COLUMNS = ["run_key", "run_at", "commit", "branch", "scenario", "source", "ci_run_id",
-               "ci_event", "conclusion", "duration_seconds", "metrics_from"]
+               "ci_event", "conclusion", "duration_seconds", "metrics_from", "release", "seeds", "rules_version"]
+# Columns added after the table was first created, for lakehouses that have it
+# without them (ingestion/common.py creates it with all of them).
+ADDED_RUN_COLUMNS = {"release": "VARCHAR", "seeds": "VARCHAR", "rules_version": "VARCHAR"}
+
+
+def run_row(r: dict) -> list:
+    """A snapshot's row of bronze._quality_runs: the seeds as JSON text."""
+    return [json.dumps(r["seeds"], sort_keys=True) if c == "seeds" and r.get("seeds") is not None else r.get(c)
+            for c in RUN_COLUMNS]
 
 
 def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
@@ -589,12 +618,15 @@ def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
         records[r["run_key"]] = r
 
     con = common.connect()
+    for column, kind in ADDED_RUN_COLUMNS.items():
+        con.execute(f"ALTER TABLE bronze._quality_runs ADD COLUMN IF NOT EXISTS {column} {kind}")
     con.execute("BEGIN")
     con.execute("DELETE FROM bronze._quality_metrics")
     con.execute("DELETE FROM bronze._quality_runs")
     for r in records.values():
-        con.execute(f"INSERT INTO bronze._quality_runs VALUES ({', '.join('?' * len(RUN_COLUMNS))})",
-                    [r.get(c) for c in RUN_COLUMNS])
+        con.execute(f"INSERT INTO bronze._quality_runs ({', '.join(RUN_COLUMNS)}) "
+                    f"VALUES ({', '.join('?' * len(RUN_COLUMNS))})",
+                    run_row(r))
         if r["metrics"]:
             con.executemany("INSERT INTO bronze._quality_metrics VALUES (?, ?, ?, ?, ?)",
                             [[r["run_key"], m["area"], m["metric"], m["dimension"], m["value"]] for m in r["metrics"]])

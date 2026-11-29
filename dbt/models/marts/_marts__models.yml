@@ -454,6 +454,18 @@ models:
           - accepted_values:
               arguments:
                 values: [snapshot, reports]
+      - name: release
+        description: The release tag of the run's commit, if it is one. Empty for snapshots from before v3.6.0 (not inferred).
+      - name: seeds
+        description: >
+          The seeds the run's data was generated with, as JSON (legacy, pbm, synthea, synthea_clinician; the
+          scale benchmark adds change_batch), as the generators recorded them. Empty for snapshots from before
+          v3.6.0 (not inferred).
+      - name: rules_version
+        description: >
+          SHA-256 of the dbt project's definitions the figures come from (models, tests, macros, seeds;
+          scripts/evidence.py). Equal values mean the same rules. Empty for snapshots from before v3.6.0 (not
+          inferred).
       - name: metrics
         description: Number of metrics of the run.
       - name: areas

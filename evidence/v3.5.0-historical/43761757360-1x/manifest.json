@@ -1,0 +1,295 @@
+{
+  "built_from": "run 43761757360: the archive branch, scale/43761757360/, artifact scale-results-1x, job logs from GitHub",
+  "created_at": "2026-11-29T20:46:10+00:00",
+  "facts": {
+    "cache.terminology": {
+      "provenance": "from_logs",
+      "source": "job log, cache step",
+      "value": {
+        "hit": true,
+        "key": "terminology-6af7929427f8c4ed1ec83ab93726652e730619d4542d75899b449ccaf8752e18-2026-46"
+      }
+    },
+    "dataset.fingerprint": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "dataset.legacy_tables": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "dataset.pbm_files": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "dataset.synthea_ndjson": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "dataset.terminology": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "git.commit": {
+      "provenance": "from_logs",
+      "source": "job log, checkout (the pull request's merge commit)",
+      "value": "37861db8d24f97206030b9b158aac6885ba25642"
+    },
+    "git.dirty": {
+      "provenance": "derived_from_commit",
+      "source": "a CI checkout of the commit",
+      "value": false
+    },
+    "git.pipeline_commit": {
+      "provenance": "from_logs",
+      "source": "job log, checkout (the pull request's merge commit)",
+      "value": "37861db8d24f97206030b9b158aac6885ba25642"
+    },
+    "git.release": {
+      "provenance": "derived_from_commit",
+      "source": "the tag of the commit, if any (git describe)",
+      "value": null
+    },
+    "limits.duckdb_memory_limit": {
+      "provenance": "recorded",
+      "source": "benchmark.json machine",
+      "value": "10991MB"
+    },
+    "limits.duckdb_threads": {
+      "provenance": "recorded",
+      "source": "benchmark.json machine",
+      "value": 4
+    },
+    "limits.watchdog_min_available_mb": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "parameters.as_of": {
+      "provenance": "derived_from_commit",
+      "source": "generate_legacy_data.py DEFAULT_AS_OF",
+      "value": "2026-09-28"
+    },
+    "parameters.change_batch_events": {
+      "provenance": "recorded",
+      "source": "benchmark.json",
+      "value": 330
+    },
+    "parameters.events_per_row": {
+      "provenance": "recorded",
+      "source": "benchmark.json: change_batch_events over the rows it scales",
+      "value": 0.01
+    },
+    "parameters.factor": {
+      "provenance": "recorded",
+      "source": "benchmark.json",
+      "value": 1
+    },
+    "parameters.synthea": {
+      "provenance": "derived_from_commit",
+      "source": "generate_synthea.sh",
+      "value": {
+        "city": "Austin",
+        "population": 500,
+        "reference_date": "20260928",
+        "state": "Texas"
+      }
+    },
+    "parameters.volumes": {
+      "provenance": "recorded",
+      "source": "benchmark.json",
+      "value": {
+        "claims": 25000,
+        "members": 5000,
+        "prior-auths": 3000,
+        "providers": 300
+      }
+    },
+    "rules_version": {
+      "provenance": "derived_from_commit",
+      "source": "SHA-256 of the dbt project's definitions at the commit",
+      "value": "sha256:2782ab648955c9c35471a5d56d74c2f249b5356044aa1dcdf2187380c691b092"
+    },
+    "run.ci_job": {
+      "provenance": "recorded",
+      "source": "GitHub's jobs of the run",
+      "value": "benchmark-1x"
+    },
+    "run.ci_run_attempt": {
+      "provenance": "recorded",
+      "source": "GitHub's run",
+      "value": 1
+    },
+    "run.ci_run_id": {
+      "provenance": "recorded",
+      "source": "GitHub's run",
+      "value": 43761757360
+    },
+    "run.event": {
+      "provenance": "recorded",
+      "source": "GitHub's run",
+      "value": "pull_request"
+    },
+    "run.source": {
+      "provenance": "recorded",
+      "source": "GitHub's run",
+      "value": "ci"
+    },
+    "run.started_at": {
+      "provenance": "recorded",
+      "source": "benchmark.json",
+      "value": "2026-11-15T21:08:00Z"
+    },
+    "runner.cpu_model": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "runner.cpus": {
+      "provenance": "recorded",
+      "source": "benchmark.json machine",
+      "value": 4
+    },
+    "runner.image": {
+      "provenance": "from_logs",
+      "source": "job log, Set up job",
+      "value": "ubuntu-24.04"
+    },
+    "runner.image_version": {
+      "provenance": "from_logs",
+      "source": "job log, Set up job",
+      "value": "20261111.127.1"
+    },
+    "runner.kernel": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "runner.memory_gb": {
+      "provenance": "recorded",
+      "source": "benchmark.json machine",
+      "value": 15.3
+    },
+    "runner.os": {
+      "provenance": "from_logs",
+      "source": "job log, Set up job",
+      "value": "Ubuntu 24.04.5 LTS"
+    },
+    "seeds.change_batch": {
+      "provenance": "derived_from_commit",
+      "source": "scale_benchmark.py passes --seed 42 to the simulator",
+      "value": 42
+    },
+    "seeds.legacy": {
+      "provenance": "derived_from_commit",
+      "source": "generate_legacy_data.py default",
+      "value": 42
+    },
+    "seeds.pbm": {
+      "provenance": "derived_from_commit",
+      "source": "generate_pbm_feed.py default",
+      "value": 42
+    },
+    "seeds.synthea": {
+      "provenance": "derived_from_commit",
+      "source": "generate_synthea.sh",
+      "value": 42
+    },
+    "seeds.synthea_clinician": {
+      "provenance": "derived_from_commit",
+      "source": "generate_synthea.sh (CLINICIAN_SEED defaults to SEED)",
+      "value": 42
+    },
+    "versions.containers": {
+      "provenance": "derived_from_commit",
+      "source": "docker-compose.yml image names (no image ids)",
+      "value": {
+        "lakehouse-catalog": {
+          "id": null,
+          "image": "postgres:16"
+        },
+        "legacy-db": {
+          "id": null,
+          "image": "payer-legacy-db:16-wal2json"
+        }
+      }
+    },
+    "versions.docker": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "versions.java": {
+      "provenance": "from_logs",
+      "source": "job log, setup-java",
+      "value": "17.0.21+9"
+    },
+    "versions.packages": {
+      "provenance": "from_logs",
+      "source": "job log, pip install (Successfully installed)",
+      "value": {
+        "cryptography": "50.0.2",
+        "dbt-core": "1.12.5",
+        "dbt-duckdb": "1.11.0",
+        "duckdb": "1.5.6",
+        "psycopg": "3.3.6",
+        "pyarrow": "25.0.1",
+        "pyjwt": "2.15.1",
+        "pyyaml": "6.0.3",
+        "splink": "5.0.0",
+        "sqlglot": "30.31.0"
+      }
+    },
+    "versions.postgres": {
+      "provenance": "not_recorded",
+      "source": "not recorded by the run, nor in its logs or code",
+      "value": null
+    },
+    "versions.python": {
+      "provenance": "from_logs",
+      "source": "job log, setup-python",
+      "value": "3.12.16"
+    },
+    "versions.synthea": {
+      "provenance": "derived_from_commit",
+      "source": "generate_synthea.sh",
+      "value": "v4.0.0"
+    }
+  },
+  "files": {
+    "logs": [
+      "blocking_analysis.log",
+      "cdc_incremental_sync.log",
+      "cdc_initial_load.log",
+      "cdc_reconcile.log",
+      "change_batch.log",
+      "dbt_build.log",
+      "dbt_incremental.log",
+      "dbt_rebuild.log",
+      "fhir_terminology_load.log",
+      "job.log",
+      "pbm.log",
+      "pbm_load.log",
+      "seed.log"
+    ],
+    "results": [
+      "benchmark.json",
+      "candidate_pairs.json",
+      "cdc_reconcile.json",
+      "dbt_run_results.json",
+      "snapshot.json"
+    ]
+  },
+  "format": "payer-data-readiness evidence package 1",
+  "kind": "scale-benchmark",
+  "logs_redactions": {
+    "job.log": 1
+  },
+  "scenario": "1x",
+  "stage": "historical-baseline"
+}

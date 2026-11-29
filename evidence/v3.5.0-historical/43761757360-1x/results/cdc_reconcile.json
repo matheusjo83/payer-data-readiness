@@ -1,0 +1,56 @@
+[
+  {
+    "table": "pln",
+    "source_rows": 5,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "mbr_mstr",
+    "source_rows": 5094,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "elig_span",
+    "source_rows": 5000,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "prv",
+    "source_rows": 300,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "clm_hdr",
+    "source_rows": 25070,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "clm_ln",
+    "source_rows": 62988,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "pa_req",
+    "source_rows": 3058,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "pa_doc",
+    "source_rows": 0,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  },
+  {
+    "table": "mbr_cnsnt",
+    "source_rows": 138,
+    "only_in_source": 0,
+    "only_in_lakehouse": 0
+  }
+]

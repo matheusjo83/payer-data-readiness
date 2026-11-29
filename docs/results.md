@@ -1048,6 +1048,45 @@ architecture.md):
   reviewer decisions; the base run of the main CI (43761959159) has Splink at 100% and 97.9%, 74
   pairs in review, and the deterministic baseline at 99.5% and 93.4%.
 
+### Evidence packages (item 8.1)
+
+From 2026-11-29, on the branch of item 8.1. The format and the provenance of each fact are in ADR
+[0002](adr/0002-evidence-packages.md) and [architecture.md](architecture.md#evidence-packages).
+
+- **Historical baseline.** The v3.5.0 run above,
+  [43761757360](https://github.com/matheusjo83/payer-data-readiness/actions/runs/43761757360),
+  packaged from its archived artifacts (branch `quality-history`) and its three jobs' logs, in
+  [`evidence/v3.5.0-historical/`](../evidence/v3.5.0-historical/) (stage `historical-baseline`).
+  Of each package's 45 facts, 14 are recorded by the run (its commit, volumes, change batch,
+  CPUs, memory, DuckDB's limits), 9 come from its job log, 12 are derived from its commit (the
+  seeds, the reference dates, Synthea's settings, the container images by name, the rules version)
+  and 10 are not recorded (the dataset's identity among them). All three verify. Built again, they
+  differ only in the manifest's `created_at`.
+- **Found in the log.** The run was a pull request's: it checked out the pull request's merge
+  into `main` (`37861db`), not the commit GitHub lists for it (`c164467`). Both differ from the
+  v3.5.0 tag only in documentation, so the pipeline measured is v3.5.0's; the package records the
+  merge commit, `from_logs`. Its rules version is the same as the v3.5.0 tag's and `main`'s after
+  item 8.0.
+- **Synthea's stability, checked.** Two Synthea runs with the same settings, a fortnight apart
+  (2026-11-15 and 2026-11-29), gave the same lines in every NDJSON file but CarePlan and
+  AllergyIntolerance, the two the documentation names; those are left out of the dataset
+  fingerprint.
+- **Two local runs at 1x.** `make scale SCALE=1` twice on a 20-CPU, 15.5 GB WSL2 machine (Python
+  3.14, DuckDB 1.5.6): the same dataset fingerprint, every legacy table and PBM file identical
+  after the seed. The packages took 2.4 s each to write, outside the timed steps (the legacy tables'
+  fingerprint after the seed included). Between the two runs, the comparison found the time per step
+  varying up to 41% (dbt build 106.4 and 150.1 s, total 251.8 and 332.4 s) and one fact differing:
+  the legacy database's image id, which `docker compose up --build` rebuilt from `postgres:16` and an
+  unpinned `apt-get install` (the cause of the difference was not established).
+- **Checks.** `make scale-check`: 38 of 38 (benchmark 20, evidence 11, history 3, dashboard 4).
+  The evidence self-test: 28 of 28. Faults put in one at a time, each failing one check: a byte
+  added to a log (the package no longer verifies), a token added to a log with the sums rewritten
+  (a secret left in the logs), a seed changed in the manifest with the sums rewritten (the seeds
+  no longer equal the report's), a table digest changed with the sums rewritten (the fingerprint no
+  longer recomputes).
+- **Not done yet.** The acceptance's rerun of v3.5.0 (`pipeline_ref: v3.5.0`, three runs one after
+  the other) runs in the week of the 8.2 campaign, so that both stages share the code system cache.
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the

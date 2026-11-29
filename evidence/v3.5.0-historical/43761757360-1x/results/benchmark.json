@@ -1,0 +1,278 @@
+{
+  "scenario": "1x",
+  "factor": 1,
+  "volumes": {
+    "members": 5000,
+    "providers": 300,
+    "claims": 25000,
+    "prior-auths": 3000
+  },
+  "change_batch_events": 330,
+  "started_at": "2026-11-15T21:08:00Z",
+  "total_seconds": 255.0,
+  "steps": [
+    {
+      "step": "seed",
+      "seconds": 1.39,
+      "exit_code": 0,
+      "peak_rss_mb": 72.0,
+      "min_available_mb": 14529.1,
+      "containers": {}
+    },
+    {
+      "step": "pbm",
+      "seconds": 0.28,
+      "exit_code": 0,
+      "peak_rss_mb": 50.9,
+      "min_available_mb": 14542.5,
+      "containers": {}
+    },
+    {
+      "step": "cdc_initial_load",
+      "seconds": 2.17,
+      "exit_code": 0,
+      "peak_rss_mb": 213.8,
+      "min_available_mb": 14386.3,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 41.9,
+          "mean_cpu_pct": 3.8,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 34.3,
+          "mean_cpu_pct": 12.0,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "pbm_load",
+      "seconds": 0.48,
+      "exit_code": 0,
+      "peak_rss_mb": 161.2,
+      "min_available_mb": 14419.3,
+      "containers": {}
+    },
+    {
+      "step": "fhir_terminology_load",
+      "seconds": 5.3,
+      "exit_code": 0,
+      "peak_rss_mb": 1296.5,
+      "min_available_mb": 13387.1,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 41.9,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 27.2,
+          "mean_cpu_pct": 6.2,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "dbt_build",
+      "seconds": 116.59,
+      "exit_code": 0,
+      "peak_rss_mb": 2822.3,
+      "min_available_mb": 12397.9,
+      "failed": [],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 46.6,
+          "mean_cpu_pct": 1.2,
+          "samples": 33
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 48.9,
+          "mean_cpu_pct": 2.8,
+          "samples": 33
+        }
+      }
+    },
+    {
+      "step": "blocking_analysis",
+      "seconds": 0.64,
+      "exit_code": 0,
+      "peak_rss_mb": 253.7,
+      "min_available_mb": 14524.7,
+      "containers": {}
+    },
+    {
+      "step": "change_batch",
+      "seconds": 0.53,
+      "exit_code": 0,
+      "peak_rss_mb": 42.2,
+      "min_available_mb": 14537.8,
+      "containers": {}
+    },
+    {
+      "step": "cdc_incremental_sync",
+      "seconds": 1.04,
+      "exit_code": 0,
+      "peak_rss_mb": 186.0,
+      "min_available_mb": 14504.4,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 44.1,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 31.4,
+          "mean_cpu_pct": 14.1,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "dbt_incremental",
+      "seconds": 7.46,
+      "exit_code": 0,
+      "peak_rss_mb": 703.3,
+      "min_available_mb": 14023.8,
+      "failed": [],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 47.4,
+          "mean_cpu_pct": 2.2,
+          "samples": 2
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 46.9,
+          "mean_cpu_pct": 6.9,
+          "samples": 2
+        }
+      }
+    },
+    {
+      "step": "dbt_rebuild",
+      "seconds": 118.04,
+      "exit_code": 0,
+      "peak_rss_mb": 2919.4,
+      "min_available_mb": 11929.8,
+      "failed": [],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 48.5,
+          "mean_cpu_pct": 1.6,
+          "samples": 34
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 51.0,
+          "mean_cpu_pct": 2.9,
+          "samples": 34
+        }
+      }
+    },
+    {
+      "step": "cdc_reconcile",
+      "seconds": 1.05,
+      "exit_code": 0,
+      "peak_rss_mb": 310.9,
+      "min_available_mb": 14411.3,
+      "containers": {}
+    }
+  ],
+  "legacy_rows": {
+    "mbr_cnsnt": 138,
+    "prv": 300,
+    "pa_req": 3058,
+    "elig_span": 5000,
+    "mbr_mstr": 5094,
+    "clm_hdr": 25070,
+    "clm_ln": 62988
+  },
+  "sizes": {
+    "lakehouse_parquet_mb": 269.5,
+    "lakehouse_parquet_files": 134,
+    "lakehouse_catalog_mb": 12.8,
+    "legacy_db_mb": 22.5,
+    "legacy_wal_mb": 32.0,
+    "pbm_feed_mb": 0.8
+  },
+  "candidate_pairs": {
+    "records": {
+      "legacy": 5000,
+      "pbm": 3269
+    },
+    "link": [
+      {
+        "rule": "birth_date",
+        "marginal": 3393,
+        "cumulative": 3393,
+        "possible": 16345000
+      },
+      {
+        "rule": "first_name_canonical+last_name",
+        "marginal": 71357,
+        "cumulative": 74750,
+        "possible": 16345000
+      },
+      {
+        "rule": "last_name+zip_code",
+        "marginal": 165,
+        "cumulative": 74915,
+        "possible": 16345000
+      },
+      {
+        "rule": "first_name_canonical+zip_code",
+        "marginal": 116,
+        "cumulative": 75031,
+        "possible": 16345000
+      }
+    ],
+    "dedupe": [
+      {
+        "rule": "birth_date",
+        "marginal": 293,
+        "cumulative": 293,
+        "possible": 5341546
+      },
+      {
+        "rule": "first_name_canonical+last_name",
+        "marginal": 21349,
+        "cumulative": 21642,
+        "possible": 5341546
+      },
+      {
+        "rule": "last_name+zip_code",
+        "marginal": 60,
+        "cumulative": 21702,
+        "possible": 5341546
+      },
+      {
+        "rule": "first_name_canonical+zip_code",
+        "marginal": 32,
+        "cumulative": 21734,
+        "possible": 5341546
+      }
+    ]
+  },
+  "splink_model_seconds": {
+    "identity_matches_splink": 2.43,
+    "identity_pbm_duplicates_splink": 3.79
+  },
+  "quality_gates_failed": [],
+  "slowest_models": {
+    "terminology_code_check": 90.23,
+    "vd_synthea__eob_summary": 18.44,
+    "vd_synthea__eob_items": 14.16,
+    "vd_legacy__eob_summary": 7.6,
+    "vd_legacy__eob_items": 5.96,
+    "fhir_explanation_of_benefit_basis": 4.46,
+    "identity_pbm_duplicates_splink": 3.79,
+    "identity_matches_splink": 2.43,
+    "fhir_view_parity": 1.74,
+    "fhir_explanation_of_benefit": 1.55
+  },
+  "machine": {
+    "cpus": 4,
+    "memory_gb": 15.3,
+    "duckdb_memory_limit": "10991MB",
+    "duckdb_threads": 4
+  }
+}

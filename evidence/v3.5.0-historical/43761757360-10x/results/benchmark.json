@@ -1,0 +1,331 @@
+{
+  "scenario": "10x",
+  "factor": 10,
+  "volumes": {
+    "members": 50000,
+    "providers": 3000,
+    "claims": 250000,
+    "prior-auths": 30000
+  },
+  "change_batch_events": 3300,
+  "started_at": "2026-11-15T21:07:28Z",
+  "total_seconds": 1659.7,
+  "steps": [
+    {
+      "step": "seed",
+      "seconds": 9.23,
+      "exit_code": 0,
+      "peak_rss_mb": 359.8,
+      "min_available_mb": 14339.8,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 98.0,
+          "mean_cpu_pct": 32.0,
+          "samples": 2
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 24.5,
+          "mean_cpu_pct": 0.0,
+          "samples": 2
+        }
+      }
+    },
+    {
+      "step": "pbm",
+      "seconds": 1.58,
+      "exit_code": 0,
+      "peak_rss_mb": 139.3,
+      "min_available_mb": 14531.9,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 113.2,
+          "mean_cpu_pct": 4.3,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 24.8,
+          "mean_cpu_pct": 0.1,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "cdc_initial_load",
+      "seconds": 2.82,
+      "exit_code": 0,
+      "peak_rss_mb": 323.0,
+      "min_available_mb": 14333.8,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 115.3,
+          "mean_cpu_pct": 8.6,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 27.2,
+          "mean_cpu_pct": 11.8,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "pbm_load",
+      "seconds": 0.5,
+      "exit_code": 0,
+      "peak_rss_mb": 203.9,
+      "min_available_mb": 14403.0,
+      "containers": {}
+    },
+    {
+      "step": "fhir_terminology_load",
+      "seconds": 4.69,
+      "exit_code": 0,
+      "peak_rss_mb": 1421.0,
+      "min_available_mb": 13478.3,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 116.9,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 31.9,
+          "mean_cpu_pct": 6.2,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "dbt_build",
+      "seconds": 803.81,
+      "exit_code": 1,
+      "peak_rss_mb": 5387.5,
+      "min_available_mb": 10142.1,
+      "failed": [
+        "test.payer_data_readiness.assert_identity_dedupe_quality",
+        "test.payer_data_readiness.assert_identity_match_quality"
+      ],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 128.1,
+          "mean_cpu_pct": 1.2,
+          "samples": 229
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 49.0,
+          "mean_cpu_pct": 1.0,
+          "samples": 229
+        }
+      }
+    },
+    {
+      "step": "blocking_analysis",
+      "seconds": 0.64,
+      "exit_code": 0,
+      "peak_rss_mb": 307.1,
+      "min_available_mb": 14664.6,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 126.7,
+          "mean_cpu_pct": 22.9,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 32.2,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "change_batch",
+      "seconds": 16.1,
+      "exit_code": 0,
+      "peak_rss_mb": 52.2,
+      "min_available_mb": 14701.8,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 146.9,
+          "mean_cpu_pct": 91.7,
+          "samples": 4
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 32.4,
+          "mean_cpu_pct": 0.9,
+          "samples": 4
+        }
+      }
+    },
+    {
+      "step": "cdc_incremental_sync",
+      "seconds": 1.07,
+      "exit_code": 0,
+      "peak_rss_mb": 241.3,
+      "min_available_mb": 14637.2,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 145.7,
+          "mean_cpu_pct": 1.3,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 32.6,
+          "mean_cpu_pct": 1.5,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "dbt_incremental",
+      "seconds": 7.95,
+      "exit_code": 0,
+      "peak_rss_mb": 1768.3,
+      "min_available_mb": 13175.2,
+      "failed": [],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 142.5,
+          "mean_cpu_pct": 1.9,
+          "samples": 2
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 47.5,
+          "mean_cpu_pct": 10.8,
+          "samples": 2
+        }
+      }
+    },
+    {
+      "step": "dbt_rebuild",
+      "seconds": 808.98,
+      "exit_code": 1,
+      "peak_rss_mb": 5675.0,
+      "min_available_mb": 10347.5,
+      "failed": [
+        "test.payer_data_readiness.assert_identity_dedupe_quality",
+        "test.payer_data_readiness.assert_identity_match_quality"
+      ],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 153.7,
+          "mean_cpu_pct": 1.1,
+          "samples": 230
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 52.0,
+          "mean_cpu_pct": 1.3,
+          "samples": 230
+        }
+      }
+    },
+    {
+      "step": "cdc_reconcile",
+      "seconds": 2.31,
+      "exit_code": 0,
+      "peak_rss_mb": 728.7,
+      "min_available_mb": 14247.5,
+      "containers": {}
+    }
+  ],
+  "legacy_rows": {
+    "mbr_cnsnt": 1571,
+    "prv": 3000,
+    "pa_req": 30475,
+    "elig_span": 50000,
+    "mbr_mstr": 50797,
+    "clm_hdr": 250629,
+    "clm_ln": 629774
+  },
+  "sizes": {
+    "lakehouse_parquet_mb": 821.6,
+    "lakehouse_parquet_files": 140,
+    "lakehouse_catalog_mb": 12.8,
+    "legacy_db_mb": 150.9,
+    "legacy_wal_mb": 192.0,
+    "pbm_feed_mb": 8.6
+  },
+  "candidate_pairs": {
+    "records": {
+      "legacy": 50000,
+      "pbm": 33783
+    },
+    "link": [
+      {
+        "rule": "birth_date",
+        "marginal": 84614,
+        "cumulative": 84614,
+        "possible": 1689150000
+      },
+      {
+        "rule": "first_name_canonical+last_name",
+        "marginal": 7372355,
+        "cumulative": 7456969,
+        "possible": 1689150000
+      },
+      {
+        "rule": "last_name+zip_code",
+        "marginal": 16232,
+        "cumulative": 7473201,
+        "possible": 1689150000
+      },
+      {
+        "rule": "first_name_canonical+zip_code",
+        "marginal": 14840,
+        "cumulative": 7488041,
+        "possible": 1689150000
+      }
+    ],
+    "dedupe": [
+      {
+        "rule": "birth_date",
+        "marginal": 23040,
+        "cumulative": 23040,
+        "possible": 570628653
+      },
+      {
+        "rule": "first_name_canonical+last_name",
+        "marginal": 2283057,
+        "cumulative": 2306097,
+        "possible": 570628653
+      },
+      {
+        "rule": "last_name+zip_code",
+        "marginal": 5366,
+        "cumulative": 2311463,
+        "possible": 570628653
+      },
+      {
+        "rule": "first_name_canonical+zip_code",
+        "marginal": 4662,
+        "cumulative": 2316125,
+        "possible": 570628653
+      }
+    ]
+  },
+  "splink_model_seconds": {
+    "identity_matches_splink": 10.72,
+    "identity_pbm_duplicates_splink": 8.59
+  },
+  "quality_gates_failed": [
+    "assert_identity_dedupe_quality",
+    "assert_identity_match_quality"
+  ],
+  "slowest_models": {
+    "terminology_code_check": 761.42,
+    "vd_legacy__eob_summary": 46.47,
+    "vd_legacy__eob_items": 38.22,
+    "fhir_explanation_of_benefit_basis": 21.76,
+    "vd_synthea__eob_summary": 16.31,
+    "vd_synthea__eob_items": 13.93,
+    "identity_matches_splink": 10.72,
+    "identity_pbm_duplicates_splink": 8.59,
+    "fhir_explanation_of_benefit": 8.59,
+    "vd_legacy__prior_auth_summary": 5.2
+  },
+  "machine": {
+    "cpus": 4,
+    "memory_gb": 15.6,
+    "duckdb_memory_limit": "11188MB",
+    "duckdb_threads": 4
+  }
+}

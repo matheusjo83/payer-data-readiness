@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -142,8 +142,14 @@ dq-archive-test: ## Self-test of the quality history archive (append-only branch
 dq-archive-verify: ## Clone or update the quality-history branch into data/quality_history/archive and verify it
 	$(PY) scripts/quality_archive.py verify --fetch
 
+evidence-test: ## Self-test of the evidence packages (checksums, provenance, secrets in logs, comparison) on temporary packages
+	$(PY) scripts/evidence.py selftest
+
+evidence-verify: ## Verify the evidence packages under evidence/ (committed), data/scale/ and data/evidence/
+	$(PY) scripts/evidence.py verify $(wildcard data/scale/*/evidence data/evidence/*/ evidence/*/*/)
+
 SCALE ?= 1 10 30
-scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/)
+scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
 	$(PY) scripts/scale_benchmark.py $(SCALE)
 
 scale-check: ## Check the scale benchmark's results, their place in the quality history and the dashboard's Scale tab (after scale, dq-history, dashboard-up; writes data/scale/check.json)

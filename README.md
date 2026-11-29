@@ -191,7 +191,9 @@ return to the base data):
 ```bash
 make scale SCALE="1 10 30"  # the data pipeline at 1x, 10x and 30x the base volumes: time, memory, disk, Splink pairs (data/scale/)
 make dq-history dashboard-up  # the results in the history and the dashboard's Scale tab
-make scale-check          # check the results, the history and the Scale tab
+make scale-check          # check the results, their evidence packages, the history and the Scale tab
+make evidence-verify      # verify the evidence packages (evidence/, data/scale/*/evidence/): checksums, facts and their provenance
+make evidence-test        # self-test of the evidence packages on temporary packages
 ```
 
 The legacy schema gained columns in Phase 6, `pa_req.req_amt` with the FHIR API, the table
@@ -236,7 +238,11 @@ finished run of `main` and of the scale benchmark, with its artifacts, to the ap
 `quality-history`, from which the history can be rebuilt alone. The scale benchmark has its own workflow
 ([`.github/workflows/scale.yml`](.github/workflows/scale.yml)), run by hand and on pull requests
 that change it: `make synthea scale dq-history dashboard-up scale-check`, each scale factor in a
-job of its own (up to 6 hours each); the main CI collects its snapshots into the history.
+job of its own (up to 6 hours each); the main CI collects its snapshots into the history. Each
+factor leaves an evidence package (manifest with the provenance of each fact, results, sanitized
+logs, reproduction steps, limitations, SHA-256 sums; [ADR 0002](docs/adr/0002-evidence-packages.md)),
+and the workflow's last job gathers them with the jobs' logs and the comparison into the artifact
+`scale-evidence`.
 
 Some data tests are configured as **warnings** on purpose: they flag issues that exist in the
 legacy source. The `gold.dq_issue_summary` model counts them.

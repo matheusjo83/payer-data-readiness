@@ -36,11 +36,25 @@ the base one included: they name cardholders and members of the base data, which
 at another volume are other people. The linkage is measured on the model's own
 decisions.
 
+The generators run with explicit seeds (--seed, 42 by default: their own
+default), so the seeds are recorded, not implied. Between the pbm and the
+cdc_initial_load steps, untimed, the legacy tables are fingerprinted as
+generated (the change batch alters them later); the files the benchmark only
+reads (the PBM feed, Synthea's NDJSON, the code system releases) are fingerprinted
+after the last step, so that reading them does not warm the page cache for the
+timed steps.
+
 Writes, per scale factor (scenario `<factor>x`), under data/scale/:
 
     <scenario>/benchmark.json          steps, resources, sizes, candidate pairs
     <scenario>/dbt_run_results.json    the first dbt build's results
     <scenario>/logs/<step>.log         each step's output
+    <scenario>/evidence/               the run's evidence package (scripts/evidence.py):
+                                       manifest (commit, release, versions, runner,
+                                       limits, parameters, seeds, dataset identity,
+                                       rules version, each with its provenance), the
+                                       results, the sanitized logs, how to reproduce
+                                       it, its limitations and SHA256SUMS
     quality_snapshot_<scenario>.json   the quality snapshot of the run, with
                                        the benchmark's metrics in area `scale`
 
@@ -80,6 +94,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ingestion"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import evidence  # noqa: E402
 import quality_history as qh  # noqa: E402
 
 DATA = ROOT / "data"
@@ -363,7 +378,7 @@ def blocking_analysis() -> dict:
 
 # --- One scale factor ---------------------------------------------------------------
 
-def benchmark(factor: int, events_per_row: float) -> dict:
+def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | None = None) -> dict:
     scenario = scenario_name(factor)
     out = OUT / scenario
     shutil.rmtree(out, ignore_errors=True)
@@ -374,16 +389,26 @@ def benchmark(factor: int, events_per_row: float) -> dict:
 
     fresh_environment()
     shutil.rmtree(SPILL, ignore_errors=True)
+    # The generators' own record of their parameters: this run's only.
+    shutil.rmtree(DATA / "generation", ignore_errors=True)
+    seeds = {"legacy": seed, "pbm": seed, "change_batch": seed}
+    legacy_fingerprint, legacy_fingerprint_seconds = {}, None
     sampler = DockerSampler()
     sampler.start()
     steps = []
     dbt = [DBT, "build", "--profiles-dir", str(PROFILES), "--vars", DBT_VARS]
     started = time.time()
     try:
-        steps.append(run_step("seed", [PY, "legacy_db/seed/generate_legacy_data.py",
+        steps.append(run_step("seed", [PY, "legacy_db/seed/generate_legacy_data.py", "--seed", str(seed),
                                        *[a for k, v in volumes.items() for a in (f"--{k}", str(v))]],
                               logs, sampler))
-        steps.append(run_step("pbm", [PY, "scripts/generate_pbm_feed.py"], logs, sampler))
+        steps.append(run_step("pbm", [PY, "scripts/generate_pbm_feed.py", "--seed", str(seed)], logs, sampler))
+        # Untimed: the legacy tables as generated, before CDC and the change batch.
+        t0 = time.monotonic()
+        legacy_fingerprint = {t: evidence.legacy_table_digest(CONTAINERS["legacy-db"], t)
+                              for t in evidence.LEGACY_TABLES}
+        legacy_fingerprint_seconds = round(time.monotonic() - t0, 2)
+        print(f"  legacy tables fingerprinted (untimed): {legacy_fingerprint_seconds:,.1f} s", flush=True)
         steps.append(run_step("cdc_initial_load", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
         steps.append(run_step("pbm_load", [PY, "ingestion/load_pbm.py"], logs, sampler))
         steps.append(run_step("fhir_terminology_load", ["sh", "-c", f"{PY} ingestion/load_fhir.py && "
@@ -396,7 +421,7 @@ def benchmark(factor: int, events_per_row: float) -> dict:
                       f"open({str(pairs_file)!r}, 'w').write(json.dumps(s.blocking_analysis(), indent=2))"],
             logs, sampler))
         steps.append(run_step("change_batch", [PY, "legacy_db/seed/simulate_changes.py", "--events", str(events),
-                                               "--duration", "0", "--seed", "42"], logs, sampler))
+                                               "--duration", "0", "--seed", str(seed)], logs, sampler))
         steps.append(run_step("cdc_incremental_sync", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
         steps.append(run_step("dbt_incremental", [
             DBT, "build", "--profiles-dir", str(PROFILES), "-s", "path:models/staging/legacy/current",
@@ -434,10 +459,63 @@ def benchmark(factor: int, events_per_row: float) -> dict:
         "machine": {"cpus": os.cpu_count(), "memory_gb": round(TOTAL_MEMORY / 1024 ** 3, 1),
                     "duckdb_memory_limit": yaml_setting("memory_limit"),
                     "duckdb_threads": yaml_setting("threads")},
+        "seeds": seeds,
+        "untimed": {"legacy_fingerprint_seconds": legacy_fingerprint_seconds},
     }
     (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
-    snapshot(report, out)
+    snapshot(report, out, seeds)
+    package(report, out, seeds, legacy_fingerprint, events_per_row, stage)
     return report
+
+
+def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, events_per_row: float,
+            stage: str | None) -> Path:
+    """The run's evidence package, out/evidence/ (scripts/evidence.py)."""
+    t0 = time.monotonic()
+    f = evidence.environment_facts(CONTAINERS)
+    f.update(evidence.dataset_facts(legacy_fingerprint))
+    generated = evidence.generation_params("legacy")
+    pbm_generated = evidence.generation_params("pbm")
+    f.update({
+        "run.started_at": evidence.fact(report["started_at"], "recorded"),
+        "limits.duckdb_memory_limit": evidence.fact(report["machine"]["duckdb_memory_limit"], "recorded",
+                                                    "dbt profile (--memory-limit)"),
+        "limits.duckdb_threads": evidence.fact(report["machine"]["duckdb_threads"], "recorded",
+                                               "dbt profile (--duckdb-threads)"),
+        "limits.watchdog_min_available_mb": evidence.fact(round(MIN_AVAILABLE / 1024 ** 2), "recorded"),
+        "versions.postgres": evidence.fact(psql("legacy-db", "legacy", "payer_legacy", "show server_version"),
+                                           "recorded"),
+        "parameters.factor": evidence.fact(report["factor"], "recorded"),
+        "parameters.volumes": evidence.fact(report["volumes"], "recorded"),
+        "parameters.events_per_row": evidence.fact(events_per_row, "recorded"),
+        "parameters.change_batch_events": evidence.fact(report["change_batch_events"], "recorded"),
+        # As the generator wrote it, when its version records it; else its default,
+        # which the benchmark does not override.
+        "parameters.as_of": (evidence.fact(generated["as_of"], "recorded", "data/generation/legacy.json")
+                             if generated else evidence.unknown("the generator did not record it (an older "
+                                                                "version: its default applies)")),
+        "seeds.legacy": evidence.fact(seeds["legacy"], "recorded", "--seed passed to the generator"),
+        "seeds.pbm": evidence.fact(seeds["pbm"], "recorded", "--seed passed to the generator"),
+        "seeds.change_batch": evidence.fact(seeds["change_batch"], "recorded", "--seed passed to the simulator"),
+    })
+    if ((generated and generated.get("seed") != seeds["legacy"])
+            or (pbm_generated and pbm_generated.get("seed") != seeds["pbm"])):
+        raise SystemExit("The generators recorded other seeds than the benchmark passed them")
+    results = {"benchmark.json": out / "benchmark.json", "dbt_run_results.json": out / "dbt_run_results.json",
+               "candidate_pairs.json": out / "candidate_pairs.json", "cdc_reconcile.json": out / "cdc_reconcile.json",
+               "snapshot.json": OUT / f"quality_snapshot_{report['scenario']}.json"}
+    logs = {p.name: p for p in sorted((out / "logs").glob("*.log"))}
+    manifest = {"kind": "scale-benchmark", "scenario": report["scenario"], "stage": stage,
+                "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "facts": f,
+                "built_from": "recorded by scripts/scale_benchmark.py during the run"}
+    pkg = out / "evidence"
+    evidence.write_package(pkg, manifest, {k: v for k, v in results.items() if v.is_file()}, logs,
+                           evidence.reproduce_text(f, report["scenario"]), evidence.COMMON_LIMITATIONS)
+    problems = evidence.verify(pkg)
+    if problems:
+        raise SystemExit("The evidence package does not verify:\n" + "\n".join(problems))
+    print(f"  evidence package {pkg.relative_to(ROOT)} (untimed, {time.monotonic() - t0:,.1f} s)", flush=True)
+    return pkg
 
 
 def yaml_setting(name: str):
@@ -483,7 +561,7 @@ def scale_metrics(report: dict) -> list[dict]:
     return out
 
 
-def snapshot(report: dict, out: Path) -> dict:
+def snapshot(report: dict, out: Path, seeds: dict | None = None) -> dict:
     """The quality snapshot of this scale run: the lakehouse's quality marts, this
     run's dbt results and CDC reconciliation (not the other reports in data/,
     which come from other runs), the scored Splink pairs and the benchmark."""
@@ -502,7 +580,11 @@ def snapshot(report: dict, out: Path) -> dict:
         metrics.append(qh.metric("scale", "scored_pairs", con.execute(f"select count(*) from {table}").fetchone()[0],
                                  kind))
     metrics += scale_metrics(report)
-    record = qh.make_record(metrics, scenario=report["scenario"], key_suffix=f"-{report['scenario']}")
+    synthea = evidence.generation_params("synthea") or {}
+    seeds = {**(seeds or {}), **({"synthea": synthea["seed"], "synthea_clinician": synthea["clinician_seed"]}
+                                 if "seed" in synthea else {})}
+    record = qh.make_record(metrics, scenario=report["scenario"], key_suffix=f"-{report['scenario']}",
+                            seeds=seeds or None)
     qh.write_snapshot(record, OUT / f"quality_snapshot_{report['scenario']}.json")
     return record
 
@@ -538,13 +620,17 @@ def main() -> None:
                     help="DuckDB memory limit in dbt, as a fraction of the machine's memory (default 0.70)")
     ap.add_argument("--duckdb-threads", type=int, default=4,
                     help="DuckDB threads in dbt (default 4, the GitHub runner's cores)")
+    ap.add_argument("--seed", type=int, default=42,
+                    help="seed of the legacy generator, the PBM feed and the change batch (default 42, their own)")
+    ap.add_argument("--stage", default=os.environ.get("EVIDENCE_STAGE") or None,
+                    help="the campaign stage the run belongs to, for the evidence packages (docs/backlog.md)")
     args = ap.parse_args()
     if not (DATA / "synthea" / "fhir").is_dir():
         raise SystemExit("No Synthea data in data/synthea/fhir/: run make synthea first.")
     OUT.mkdir(parents=True, exist_ok=True)
     write_profile(args.memory_limit, args.duckdb_threads)
     for factor in args.factors:
-        benchmark(factor, args.events_per_row)
+        benchmark(factor, args.events_per_row, args.seed, args.stage)
     summary()
 
 

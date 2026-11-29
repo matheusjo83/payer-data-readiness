@@ -1,0 +1,342 @@
+{
+  "scenario": "30x",
+  "factor": 30,
+  "volumes": {
+    "members": 150000,
+    "providers": 9000,
+    "claims": 750000,
+    "prior-auths": 90000
+  },
+  "change_batch_events": 9900,
+  "started_at": "2026-11-15T21:08:02Z",
+  "total_seconds": 5741.3,
+  "steps": [
+    {
+      "step": "seed",
+      "seconds": 28.77,
+      "exit_code": 0,
+      "peak_rss_mb": 978.6,
+      "min_available_mb": 13454.7,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 178.2,
+          "mean_cpu_pct": 25.9,
+          "samples": 9
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 24.9,
+          "mean_cpu_pct": 1.4,
+          "samples": 9
+        }
+      }
+    },
+    {
+      "step": "pbm",
+      "seconds": 5.37,
+      "exit_code": 0,
+      "peak_rss_mb": 338.3,
+      "min_available_mb": 13964.0,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 178.2,
+          "mean_cpu_pct": 0.1,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 24.5,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "cdc_initial_load",
+      "seconds": 5.52,
+      "exit_code": 0,
+      "peak_rss_mb": 328.1,
+      "min_available_mb": 14056.8,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 193.4,
+          "mean_cpu_pct": 42.3,
+          "samples": 2
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 31.8,
+          "mean_cpu_pct": 4.7,
+          "samples": 2
+        }
+      }
+    },
+    {
+      "step": "pbm_load",
+      "seconds": 0.84,
+      "exit_code": 0,
+      "peak_rss_mb": 293.9,
+      "min_available_mb": 14079.0,
+      "containers": {}
+    },
+    {
+      "step": "fhir_terminology_load",
+      "seconds": 5.29,
+      "exit_code": 0,
+      "peak_rss_mb": 1390.6,
+      "min_available_mb": 13023.7,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 189.9,
+          "mean_cpu_pct": 3.9,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 32.0,
+          "mean_cpu_pct": 3.7,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "dbt_build",
+      "seconds": 2786.23,
+      "exit_code": 1,
+      "peak_rss_mb": 8785.7,
+      "min_available_mb": 8392.1,
+      "failed": [
+        "test.payer_data_readiness.assert_identity_dedupe_quality",
+        "test.payer_data_readiness.assert_identity_match_quality"
+      ],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 181.4,
+          "mean_cpu_pct": 1.0,
+          "samples": 791
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 49.7,
+          "mean_cpu_pct": 1.0,
+          "samples": 791
+        }
+      }
+    },
+    {
+      "step": "blocking_analysis",
+      "seconds": 1.42,
+      "exit_code": 0,
+      "peak_rss_mb": 361.0,
+      "min_available_mb": 14245.8,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 189.4,
+          "mean_cpu_pct": 97.5,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 32.3,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "change_batch",
+      "seconds": 156.39,
+      "exit_code": 0,
+      "peak_rss_mb": 76.0,
+      "min_available_mb": 14258.7,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 193.2,
+          "mean_cpu_pct": 114.7,
+          "samples": 45
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 34.0,
+          "mean_cpu_pct": 0.8,
+          "samples": 45
+        }
+      }
+    },
+    {
+      "step": "cdc_incremental_sync",
+      "seconds": 1.72,
+      "exit_code": 0,
+      "peak_rss_mb": 272.1,
+      "min_available_mb": 14280.7,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 177.9,
+          "mean_cpu_pct": 0.0,
+          "samples": 1
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 32.5,
+          "mean_cpu_pct": 4.1,
+          "samples": 1
+        }
+      }
+    },
+    {
+      "step": "dbt_incremental",
+      "seconds": 13.12,
+      "exit_code": 0,
+      "peak_rss_mb": 3921.1,
+      "min_available_mb": 10821.7,
+      "failed": [],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 178.1,
+          "mean_cpu_pct": 0.1,
+          "samples": 3
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 47.4,
+          "mean_cpu_pct": 8.4,
+          "samples": 3
+        }
+      }
+    },
+    {
+      "step": "dbt_rebuild",
+      "seconds": 2729.86,
+      "exit_code": 1,
+      "peak_rss_mb": 8524.4,
+      "min_available_mb": 7699.7,
+      "failed": [
+        "test.payer_data_readiness.assert_identity_dedupe_quality",
+        "test.payer_data_readiness.assert_identity_match_quality"
+      ],
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 189.2,
+          "mean_cpu_pct": 1.1,
+          "samples": 776
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 53.7,
+          "mean_cpu_pct": 1.1,
+          "samples": 776
+        }
+      }
+    },
+    {
+      "step": "cdc_reconcile",
+      "seconds": 6.81,
+      "exit_code": 0,
+      "peak_rss_mb": 1236.5,
+      "min_available_mb": 13296.7,
+      "containers": {
+        "legacy-db": {
+          "peak_mem_mb": 190.0,
+          "mean_cpu_pct": 18.9,
+          "samples": 2
+        },
+        "lakehouse-catalog": {
+          "peak_mem_mb": 38.8,
+          "mean_cpu_pct": 1.3,
+          "samples": 2
+        }
+      }
+    }
+  ],
+  "legacy_rows": {
+    "mbr_cnsnt": 4728,
+    "prv": 9000,
+    "pa_req": 91407,
+    "elig_span": 150000,
+    "mbr_mstr": 152336,
+    "clm_hdr": 751922,
+    "clm_ln": 1888313
+  },
+  "sizes": {
+    "lakehouse_parquet_mb": 2038.4,
+    "lakehouse_parquet_files": 152,
+    "lakehouse_catalog_mb": 12.9,
+    "legacy_db_mb": 436.9,
+    "legacy_wal_mb": 512.0,
+    "pbm_feed_mb": 25.7
+  },
+  "candidate_pairs": {
+    "records": {
+      "legacy": 150000,
+      "pbm": 101578
+    },
+    "link": [
+      {
+        "rule": "birth_date",
+        "marginal": 582863,
+        "cumulative": 582863,
+        "possible": 15236700000
+      },
+      {
+        "rule": "first_name_canonical+last_name",
+        "marginal": 66514236,
+        "cumulative": 67097099,
+        "possible": 15236700000
+      },
+      {
+        "rule": "last_name+zip_code",
+        "marginal": 146630,
+        "cumulative": 67243729,
+        "possible": 15236700000
+      },
+      {
+        "rule": "first_name_canonical+zip_code",
+        "marginal": 134317,
+        "cumulative": 67378046,
+        "possible": 15236700000
+      }
+    ],
+    "dedupe": [
+      {
+        "rule": "birth_date",
+        "marginal": 199020,
+        "cumulative": 199020,
+        "possible": 5158994253
+      },
+      {
+        "rule": "first_name_canonical+last_name",
+        "marginal": 20658253,
+        "cumulative": 20857273,
+        "possible": 5158994253
+      },
+      {
+        "rule": "last_name+zip_code",
+        "marginal": 47985,
+        "cumulative": 20905258,
+        "possible": 5158994253
+      },
+      {
+        "rule": "first_name_canonical+zip_code",
+        "marginal": 43372,
+        "cumulative": 20948630,
+        "possible": 5158994253
+      }
+    ]
+  },
+  "splink_model_seconds": {
+    "identity_matches_splink": 68.81,
+    "identity_pbm_duplicates_splink": 29.82
+  },
+  "quality_gates_failed": [
+    "assert_identity_dedupe_quality",
+    "assert_identity_match_quality"
+  ],
+  "slowest_models": {
+    "terminology_code_check": 2658.58,
+    "vd_legacy__eob_summary": 154.13,
+    "fhir_explanation_of_benefit_basis": 119.76,
+    "vd_legacy__eob_items": 81.74,
+    "identity_matches_splink": 68.81,
+    "identity_pbm_duplicates_splink": 29.82,
+    "vd_synthea__eob_summary": 25.88,
+    "fhir_explanation_of_benefit": 24.37,
+    "vd_synthea__eob_items": 20.63,
+    "vd_legacy__prior_auth_summary": 18.69
+  },
+  "machine": {
+    "cpus": 4,
+    "memory_gb": 15.3,
+    "duckdb_memory_limit": "10991MB",
+    "duckdb_threads": 4
+  }
+}

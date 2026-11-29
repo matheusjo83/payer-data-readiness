@@ -11,8 +11,17 @@ Scale tab.
                 to Postgres after the change batch; no dbt test failing but
                 the identity quality gates, whose outcome is recorded;
                 precision and recall for both linkage methods
+    evidence    per scale factor: its evidence package verifies (SHA256SUMS,
+                the manifest's facts and their provenance); its results are the
+                benchmark's and the snapshot's files; the seeds the same in the
+                manifest, the report and the snapshot; the dataset fingerprint
+                recomputes from its parts; the legacy tables as generated; the
+                facts not recorded only the ones a local run cannot know; no
+                secret left in its logs; the snapshot's release, seeds and rules
+                version
     history     every scale snapshot in bronze._quality_runs and in
-                gold.quality_history, with all its metrics
+                gold.quality_history, with all its metrics; their release,
+                seeds and rules version
     dashboard   the Scale tab (Streamlit AppTest, in the dashboard container):
                 no error, the benchmark offered, one row per scale factor with
                 the snapshot's values
@@ -31,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ingestion"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import evidence  # noqa: E402
 import lakehouse  # noqa: E402
 import quality_check as qc  # noqa: E402
 import scale_benchmark as sb  # noqa: E402
@@ -107,6 +117,54 @@ def check_benchmark(checks, report, snap):
                  [k for k in v if k[2] == "splink_reviewed"])
 
 
+# What a run outside GitHub Actions cannot know.
+LOCAL_UNKNOWN = {"run.event", "run.ci_run_id", "run.ci_run_attempt", "run.ci_job", "runner.image", "runner.image_version",
+                 "cache.terminology"}
+
+
+def check_evidence(checks, report, snap):
+    scenario = report["scenario"]
+    checks.group = f"evidence {scenario}"
+    pkg = OUT / scenario / "evidence"
+    checks.check("the package verifies", [], evidence.verify(pkg))
+    manifest = json.loads((pkg / evidence.MANIFEST).read_text())
+    facts = manifest["facts"]
+    checks.check("its kind and scenario", ["scale-benchmark", scenario], [manifest.get("kind"), manifest.get("scenario")])
+    same = {name: (pkg / "results" / name).read_bytes() == src.read_bytes()
+            for name, src in (("benchmark.json", OUT / scenario / "benchmark.json"),
+                              ("snapshot.json", OUT / f"quality_snapshot_{scenario}.json"),
+                              ("dbt_run_results.json", OUT / scenario / "dbt_run_results.json"))}
+    checks.check("its results are the run's files", {k: True for k in same}, same)
+    seeds = {k: facts[f"seeds.{k}"]["value"] for k in ("legacy", "pbm", "change_batch", "synthea",
+                                                         "synthea_clinician")}
+    checks.check("the seeds: manifest = report = snapshot",
+                 [seeds, seeds], [{**report["seeds"], **{k: seeds[k] for k in ("synthea", "synthea_clinician")}},
+                                  snap.get("seeds")])
+    checks.check("the seeds recorded, not implied", {k: "recorded" for k in seeds},
+                 {k: facts[f"seeds.{k}"]["provenance"] for k in seeds})
+    d = {k: facts[f"dataset.{k}"]["value"] for k in ("legacy_tables", "pbm_files", "synthea_ndjson", "terminology")}
+    checks.check("the dataset fingerprint recomputes from its parts", facts["dataset.fingerprint"]["value"],
+                 evidence.dataset_fingerprint(d["legacy_tables"], d["pbm_files"], d["synthea_ndjson"],
+                                              d["terminology"]))
+    checks.check("every legacy table and code system release fingerprinted",
+                 [sorted(evidence.LEGACY_TABLES), True],
+                 [sorted(d["legacy_tables"]), len(d["terminology"]) >= 7 and len(d["synthea_ndjson"]) > 0])
+    volumes = report["volumes"]
+    checks.check("the legacy tables fingerprinted as generated (before the change batch)",
+                 {t: volumes[k] for t, k in LEGACY_EXACT.items()},
+                 {t: d["legacy_tables"][t]["rows"] for t in LEGACY_EXACT})
+    unknown = sorted(k for k, f in facts.items() if f["provenance"] == "not_recorded")
+    in_ci = facts["run.source"]["value"] == "ci"
+    # In CI every fact is recorded; a local run lacks only what GitHub would tell.
+    checks.check("no fact unknown" + ("" if in_ci else " but what a local run cannot know"), [],
+                 [k for k in unknown if in_ci or k not in LOCAL_UNKNOWN])
+    left = {p.name: evidence.sanitize(p.read_text(errors="replace"))[1] for p in (pkg / "logs").glob("*.log")}
+    checks.check("no secret left in its logs", {k: 0 for k in left}, left)
+    checks.check("the snapshot's release, seeds and rules version",
+                 [facts["git.release"]["value"], True, facts["rules_version"]["value"]],
+                 [snap.get("release"), bool(snap.get("seeds")), snap.get("rules_version")])
+
+
 def check_history(checks, con, snaps):
     checks.group = "history"
     keys = [s["run_key"] for s in snaps]
@@ -116,6 +174,13 @@ def check_history(checks, con, snaps):
     in_gold = dict(con.execute("select run_key, count(*) from gold.quality_history group by run_key").fetchall())
     checks.check("every metric in gold.quality_history",
                  {s["run_key"]: len(s["metrics"]) for s in snaps}, {k: in_gold.get(k) for k in keys})
+    # From bronze: a run of another ref's pipeline (scale.yml, pipeline_ref) has
+    # that ref's dbt models, which may not have these columns yet.
+    stored = {k: [r, json.loads(s) if s else None, v] for k, r, s, v in con.execute(
+        "select run_key, release, seeds, rules_version from bronze._quality_runs").fetchall()}
+    checks.check("their release, seeds and rules version in bronze._quality_runs",
+                 {s["run_key"]: [s.get("release"), s.get("seeds"), s.get("rules_version")] for s in snaps},
+                 {k: stored.get(k) for k in keys})
 
 
 APP_TEST = """
@@ -168,6 +233,7 @@ def main():
         snap = json.loads((OUT / f"quality_snapshot_{report['scenario']}.json").read_text())
         snaps.append(snap)
         check_benchmark(checks, report, snap)
+        check_evidence(checks, report, snap)
     con = lakehouse.connect(read_only=True)
     try:
         check_history(checks, con, snaps)

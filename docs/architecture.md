@@ -788,5 +788,84 @@ volume and how fast.
   legacy tables at the factor's volumes (claims and prior authorizations within the change batch),
   the PBM feed scaled with the members, Splink's inputs equal to the members and cardholders, the
   candidate pairs adding up and bounded by the possible pairs, the pairs kept bounded by the
-  candidates, the current state equal to Postgres, no dbt test failing. Then every snapshot in the
-  history and the Scale tab (AppTest) showing each factor's values.
+  candidates, the current state equal to Postgres, no dbt test failing. Then each factor's evidence
+  package (below), every snapshot in the history with its release, seeds and rules version, and the
+  Scale tab (AppTest) showing each factor's values.
+- **Seeds.** The benchmark passes its seed (`--seed`, 42 by default, the generators' own default)
+  to the legacy generator, the PBM feed and the change batch, so the seeds are recorded rather than
+  implied.
+- **Campaigns.** The workflow's inputs: `stage` names the campaign stage of the run (backlog,
+  Experimental method); `pipeline_ref` runs another ref's pipeline (`dbt`, `ingestion`,
+  `legacy_db`, `fhir`, `docker-compose.yml`, `requirements.txt`, the PBM generator and the
+  reconciliation) with this commit's harness (the benchmark, its checks, the history and the
+  evidence), as a rerun baseline of a release needs; `terminology_week` reuses the code system cache
+  of an ISO week, so the runs of a campaign read the same NDC directory while the cache lasts (7
+  days unused). Runs of one ref cancel each other, so repeated runs of a stage go one after the
+  other.
+
+## Evidence packages
+
+Each experimental run leaves a package that says what ran, on what, with which inputs, what it
+measured and how to run it again (`scripts/evidence.py`, [ADR 0002](adr/0002-evidence-packages.md)).
+The scale benchmark is the first to write them; the API benchmarks of Phase 9 are to follow.
+
+- **Contents.** `manifest.json`; `results/` (the benchmark's report, dbt's run results, the
+  candidate pairs, the CDC reconciliation, and the run's quality snapshot as `snapshot.json`);
+  `logs/` (each step's log, with secrets removed); `REPRODUCE.md`; `LIMITATIONS.md`; and
+  `SHA256SUMS`, the SHA-256 of every other file, in the format `sha256sum -c` reads.
+- **Facts and their provenance.** The manifest's facts are named by group: `git` (the commit checked
+  out, the release tag, uncommitted changes, the pipeline's commit when another ref's pipeline
+  runs), `run` (source, event, run id and attempt, job, start), `runner` (OS, kernel, CPU model and
+  count, memory, GitHub's image and its version), `limits` (DuckDB's memory limit and threads, the
+  watchdog's threshold), `versions` (Python, the packages that change the results, Docker, the
+  containers' images by id, Postgres, Java, Synthea), `parameters` (factor, volumes, change batch,
+  reference date, Synthea's settings), `seeds` (legacy, PBM, change batch, Synthea, Synthea's
+  clinicians), `dataset` (below), `rules_version` and `cache` (the code system cache key and whether
+  it was hit). Each one is `recorded`, `from_logs`, `derived_from_commit` or `not_recorded` (value
+  null). The generators write what they ran with (`data/generation/legacy.json`, `pbm.json`, and
+  Synthea's `data/synthea/settings.json`), so the seeds of a run are read, not assumed.
+- **Dataset identity.** Per legacy table, the SHA-256 of its rows' md5 in sorted order, read after
+  the seed and before the CDC initial load (untimed: Postgres is the only place the data as
+  generated exists, and the change batch alters it); per PBM file, its SHA-256; per Synthea NDJSON
+  file, the SHA-256 of its lines in sorted order, so that the order Synthea writes them in does not
+  count; per code system release, its SHA-256 and `Last-Modified`. The files are read after the last
+  step, so that hashing them does not warm the page cache for the timed loads. `dataset.fingerprint`
+  combines the stable parts: CarePlan and AllergyIntolerance, which Synthea varies between runs with
+  the same seeds, are left out.
+- **Rules version.** The SHA-256 of the dbt project's definitions on disk (models, tests, macros,
+  seeds, `dbt_project.yml`; not the profile, `target/` or logs). It is the same at two commits whose
+  definitions are equal (v3.5.0 and `main` after item 8.0 have the same), and it follows the files,
+  so a run of another ref's pipeline records that ref's rules.
+- **Secrets.** Logs are copied with the values of secret environment variables (by name: token,
+  secret, password, key) and known shapes of secrets (GitHub tokens, JWTs, `Authorization` headers,
+  `password=` options, credentials in URLs, private keys) replaced by `[REDACTED…]`; the manifest
+  counts the replacements per log.
+- **The snapshot.** Every quality snapshot now has `release`, `seeds` and `rules_version`, kept in
+  `bronze._quality_runs` (columns added to an existing table) and `gold.quality_runs`. Snapshots
+  from before keep them empty: nothing is inferred for them.
+- **In the workflow.** Each factor's job writes `data/scale/<scenario>/evidence/` into its artifact.
+  The last job, `evidence`, downloads them, adds the benchmark jobs' logs from GitHub's API
+  (sanitized), and writes a campaign package: each factor's package unchanged (still verifiable on
+  its own), `comparison.json` and `comparison.md` (also the job's summary) and `SHA256SUMS` over
+  all of it, uploaded as `scale-evidence`. The quality history archive copies every artifact of the
+  run, so the packages outlive GitHub's retention.
+- **Earlier runs.** `python scripts/evidence.py from-run <run id>` builds packages from a run's
+  archived artifacts (else GitHub's) and its job logs, while GitHub keeps them: facts in
+  `benchmark.json` are `recorded`; the runner's image, the OS, Python, Java, the installed packages,
+  the cache key and a pull request's merge commit come `from_logs`; seeds, reference dates,
+  container images and the rules version are `derived_from_commit`; the dataset and whatever else
+  neither shows is `not_recorded`. The v3.5.0 baseline's are committed in
+  [`evidence/`](../evidence/).
+- **Comparison.** `python scripts/evidence.py compare <dirs>` groups packages by stage and scenario
+  and gives, per step, the median, minimum and maximum time and the median peak memory over the
+  runs, and names the facts that should be equal within a stage (dataset, rules, parameters, seeds,
+  package and container versions, runner image, CPUs and memory, DuckDB's limits, the pipeline's
+  commit) and differ, or are not recorded in some run.
+- **Check.** `make evidence-test` (in CI): a self-test on temporary packages (secrets removed and
+  counted; line digests independent of order; the rules version independent of the profile and
+  target; a changed, removed or unlisted file, a missing fact, an unknown provenance and a value on
+  a fact not recorded each failing; medians and ranges; a campaign's nested packages verified;
+  facts read from a job log). `make evidence-verify` verifies the packages on disk, and
+  `make scale-check` each factor's package against the run (its results the run's files, the seeds
+  the same in the manifest, the report and the snapshot, the fingerprint recomputed, the legacy
+  tables as generated, no fact unknown in CI, no secret left in the logs).
