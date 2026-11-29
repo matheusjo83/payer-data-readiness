@@ -1,0 +1,105 @@
+{
+  "branch": "main",
+  "ci_event": "push",
+  "ci_run_id": 36782904929,
+  "commit": "12d0eb9ff38a6fbe9664725728d0eaba2f4c47d3",
+  "conclusion": "success",
+  "duration_seconds": 299.0,
+  "metrics": [
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_passed",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_total",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_passed",
+      "value": 3.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_total",
+      "value": 11.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_validated",
+      "value": 1600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_warnings",
+      "value": 12409.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_terminology_unverified",
+      "value": 800.0
+    },
+    {
+      "area": "tests",
+      "dimension": "pass",
+      "metric": "dbt_tests",
+      "value": 138.0
+    },
+    {
+      "area": "tests",
+      "dimension": "warn",
+      "metric": "dbt_tests",
+      "value": 5.0
+    },
+    {
+      "area": "tests",
+      "dimension": "fail",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "error",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "",
+      "metric": "dbt_models",
+      "value": 40.0
+    },
+    {
+      "area": "performance",
+      "dimension": "",
+      "metric": "dbt_build_seconds",
+      "value": 27.3005051612854
+    }
+  ],
+  "metrics_from": "reports",
+  "run_at": "2026-09-30T21:59:43+00:00",
+  "run_key": "ci-36782904929",
+  "scenario": "base",
+  "source": "ci"
+}
