@@ -1,0 +1,271 @@
+# Backlog after v3.5.0
+
+The original backlog ended with v3.5.0 (2026-11-16). This page plans the next phase: fixing the
+limits the scale benchmark measured, making the FHIR APIs reliable under failure and load, and
+strengthening the security and conformance evidence. It continues the numbering of the README
+roadmap (Phases 1 to 7): Phase 8 is release v3.6.0, Phase 9 v3.7.0 and Phase 10 v3.8.0. v3.8.0
+closes the phase: items found along the way go to the list at the end, not into a release, and
+the scope does not grow past it.
+
+The project stays an experimental reference architecture on synthetic data, runnable locally at
+no cost. It is not a product and does not claim regulatory certification.
+
+## Rules for every item
+
+- **Design first.** Each item starts with a diagnosis and a technical design (alternatives and a
+  recommendation), approved before implementation. Architectural decisions get an ADR in
+  [`docs/adr/`](adr/).
+- **Comparable evidence.** Thresholds, datasets, approval criteria and methods are not changed to
+  get better results. When one has to change, the reason is written down and the old figure stays
+  reproducible next to the new one. Earlier results are never deleted or overwritten, worse ones
+  included; the v3.5.0 results stay as published.
+- **Kinds of statement.** Results say whether a figure is measured, an estimate, a hypothesis, an
+  experimental target or inconclusive, and list the known limitations and the hypotheses that were
+  not confirmed.
+- **Done** means: design approved; implementation, tests (positive, negative, boundary,
+  regression) and CI green; CI time per step compared with the last run of `main`; results,
+  limitations, reproduction steps and documentation updated; evidence tied to the commit; no known
+  critical regression.
+
+Classes: **required**, **recommended**, **optional**, **depends on investigation**. Complexity is
+relative: S, M, L.
+
+## Decisions (2026-11-28)
+
+1. **Quality history:** an orphan branch, `quality-history`, holds the history durably (item 8.0).
+2. **Demographics:** an additional synthetic scenario may use public name frequency distributions
+   (U.S. Census Bureau surnames, Social Security Administration first names). The original
+   scenario, hard cases included, stays as it is, and the new scenario's results are reported apart
+   (item 8.5).
+3. **Authorization server:** the earlier choice (a server written for the project, over Keycloak)
+   is reopened. A comparative ADR decides it without assuming either outcome (item 10.1).
+4. **ADRs:** new decisions get an ADR; the main earlier decisions get retrospective ADRs, marked as
+   such, whose reasons come only from the documentation and the project's history. A reason those
+   sources do not support is recorded as unknown, not reconstructed (item 8.10).
+
+## Experimental method
+
+Comparative campaigns record each stage apart, on the same runner type, configuration, seeds and
+datasets:
+
+| Stage | What it is |
+|---|---|
+| Historical baseline | the v3.5.0 figures as published (run 43761757360), not rerun |
+| Rerun baseline | the v3.5.0 tag rerun with the current harness, in the same campaign |
+| After the join fix | 8.2 alone |
+| After the compiler | 8.2 and 8.3 |
+| After the identity model | 8.2, 8.3, 8.6 and 8.7 |
+| Release | v3.6.0 as released |
+
+The additional demographic scenario (8.5) is reported in its own tables, so that a gain the
+dataset brings is not attributed to the model.
+
+## Diagnosis (2026-11-28)
+
+Confirmed against the artifacts of the v3.5.0 scale benchmark (run
+[43761757360](https://github.com/matheusjo83/payer-data-readiness/actions/runs/43761757360)) and
+measured locally on a 30x lakehouse (DuckDB 1.5.6). Local timings come from a different machine
+than the CI runner and serve only to locate the cost.
+
+- **Terminology check.** At 30x the full dbt build took 2,786.2 s, of which
+  `terminology_code_check` took 2,658.6 s (95.4%). The cause is the join plan, not the volume: a
+  condition on the left table only (`c.code_system = '<system>'`) inside the `on` of each `left
+  join` makes DuckDB use a blockwise nested loop join instead of a hash join, so every code is
+  compared with every row of the NDC (219,258) and ICD-10-CM (580,747) references. On a 50,000-row
+  input the NDC join took 7.7 s with that condition and 0.09 s without it. On a 30,000-resource
+  sample the joins took about 88% of the model's time and the `eob_codes` ViewDefinition (JSON
+  extraction) the rest, about 9 s. The sample's 198,000 coded elements hold only 44 distinct
+  (system, code) pairs, because the generator draws codes from short lists.
+- **Record linkage.** Splink's recall (model alone, before review; denominator: the legacy members
+  the PBM shares, 92,801 at 30x) falls from 96.3% at 1x to 91.9% and 80.0%. At 30x, the cardholders
+  whose ZIP code moved have 2.5% recall and account for 14,124 of the 18,576 false negatives; 15,739
+  of the 17,725 pairs in review are below the automatic link probability (0.95), with a median of
+  0.897. The prior probability that two random records match falls as 1/N, so the same evidence
+  (same name, birth date and gender, another ZIP) is above 0.95 at 1x and below it at 30x. The
+  legacy generator draws 15 first names and 14 last names (210 combinations for 150,000 people at
+  30x) and uniform ZIP codes unrelated to the state, which also explains why 99% of the 67.4 million
+  candidate pairs come from one blocking rule. `state` is not compared.
+- **Deduplication.** The second Splink model, which merges duplicate cardholders within the PBM, has
+  69.2% recall at the base volume (62.8% and 63.8% at 10x and 30x) and merged wrongly at 10x and 30x.
+- **Quality history.** GitHub keeps artifacts 90 days. The first CI runs of `main` are from
+  2026-09-30, so their artifacts expire on **2026-12-29**; every artifact carries GitHub's SHA-256
+  digest. The local cache is under `data/`, which git ignores.
+- **Already done** (not repeated here): the Payer-to-Payer consent is checked again at export, and
+  the new payer revokes it by deleting the match group (v3.4.0); exports expire and a client may
+  run at most two (v3.4.0); PAS notifications are persistent with an outbox and backoff (v3.5.0);
+  the security check runs 74 checks (v3.2.0).
+- **Confirmed gaps.** Export jobs live in memory only (`fhir/gateway/gateway.py`, `JOBS`) and their
+  directory is removed at start; one member of a group cannot be revoked, nor can a member revoke
+  through this payer; the authorization server keeps its signing key and tokens in memory and has
+  no revocation, introspection or TLS; the FHIR APIs are not run at scale (HAPI on embedded H2,
+  republished in full).
+- **Documentation.** `docs/write-up.md` says the Payer-to-Payer consent is checked only at the match
+  and that the PAS subscriptions live in memory (both changed in v3.4.0 and v3.5.0), does not cover
+  the quality history or the scale benchmark, and its "Reproduce it" lists an older set of targets.
+
+## Phase 8 – v3.6.0: Data quality at scale
+
+Critical path: 8.1 → 8.4 → 8.6 / 8.7 → 8.8. Item 8.0 is independent and has a deadline; 8.2 and
+8.3 are independent of the identity items and of each other's measurement.
+
+### 8.0 Durable quality history
+
+- **Class, complexity:** required, S–M. **Deadline:** archived before 2026-12-29.
+- **Problem and evidence:** `make dq-history` rebuilds the history from CI artifacts, which expire
+  after 90 days (see Diagnosis).
+- **Goal:** rebuild the whole history from a clean clone without the artifacts, with every file's
+  integrity checked.
+- **Scope:** the orphan branch `quality-history`, written only by a workflow, append-only; each
+  finished run of `main`'s CI and of the scale benchmark archived with its snapshot and a byte copy
+  of its artifacts (checked against GitHub's digest); the collector and `make dq-check` reading it;
+  a backfill of every artifact still available. **Out of scope:** datasets, lakehouse files, pull
+  request runs, local runs; new snapshot fields (8.1).
+- **Requirements:** idempotence, concurrent CI runs, integrity, no overwrite, recovery.
+- **Acceptance:** `gold.quality_history` rebuilt from the branch alone equals the full collection
+  row for row; a modified, removed or added-but-unlisted file fails the check; archiving twice
+  changes nothing; the branch grows only by the runs' files.
+- **Docs:** ADR, architecture.md (Data quality history), results.md, README.
+
+### 8.1 Evidence package
+
+- **Class, complexity:** required, S–M. **Depends on:** nothing.
+- **Goal:** a common format for every experimental run: a manifest (commit, tag, dependency
+  versions, runner and resource limits, seeds, dataset identity, rules version), raw and summary
+  results, sanitized logs, SHA-256 checksums, reproduction steps and known limitations. The
+  snapshot gains the fields it lacks (release, seeds, rules version); older runs keep them empty
+  rather than inferred.
+- **Scope:** the scale benchmark first, then the API benchmarks; the rerun baseline of v3.5.0.
+- **Acceptance:** a package's checksums verify; the v3.5.0 rerun within the variation of the
+  published figures, or the difference explained.
+
+### 8.2 Terminology check: join plan
+
+- **Class, complexity:** required, S. **Depends on:** 8.1 (for the measurement).
+- **Goal:** remove the nested loop joins and keep the check's semantics.
+- **Alternatives:** joins on (system, code) with the system as a column of each reference; checking
+  distinct (system, code, service date) combinations and joining the counts back; materializing the
+  references. Chosen from the query plans, not assumed.
+- **Equivalence:** the new table against the old one with `except all` in both directions, at 1x,
+  10x and 30x, so duplicate rows count; null codes, systems and service dates; codes valid in one
+  ICD-10-CM fiscal year only, service dates outside every loaded release, NDC marketing start and
+  end dates (inclusive bounds), an invalid code. Each case fails `assert_terminology_codes_valid`
+  when it should.
+- **Target (hypothesis):** at least 90% less time for the terminology check at 30x. Estimate from
+  the local sample: fixing the joins alone gives about 90%, because the JSON extraction remains. The
+  figure measured is reported whether or not it reaches the target.
+
+### 8.3 SQL on FHIR compiler: one extraction per path
+
+- **Class, complexity:** recommended, M. **Depends on:** 8.2, measured separately from it.
+- **Problem:** the generated SQL calls `json_extract` up to three times per path step (null check,
+  type check, cast). Every view built from the compiler pays it, not only the terminology check.
+- **Acceptance:** 133 of 133 shareable tests of the SQL on FHIR suite still pass; view parity
+  unchanged; each view's time measured before and after, and the terminology check's time after 8.2
+  alone and after 8.2 and 8.3.
+
+### 8.4 Identity evaluation method
+
+- **Class, complexity:** required, M. **Depends on:** 8.1.
+- **Goal:** measure before changing, for record linkage and deduplication separately. Calibration
+  and evaluation datasets from different seeds (rules and thresholds tuned on calibration data
+  only); pair metrics (precision, recall, F1, false positives and negatives by injected variation,
+  candidate pairs, reduction ratio, pair completeness, review queue size) and cluster metrics
+  (pairwise and cluster-level precision and recall of the merged persons); time and memory;
+  precision-recall curves.
+- **Acceptance:** the current models' figures reproduced by the new metrics; the baseline dataset,
+  configuration and quality gates kept as they are.
+
+### 8.5 Demographic scenario from public distributions
+
+- **Class, complexity:** depends on investigation, M. **Depends on:** 8.4.
+- **Goal:** an additional scenario whose first and last names follow the SSA and Census frequency
+  distributions and whose ZIP codes agree with the state, keeping homonyms, frequent names, typos,
+  missing values, moved addresses, inconsistent identifiers, duplicates and look-alikes at the
+  original rates.
+- **Constraints:** never a replacement for the original scenario; sources, versions, terms of use
+  and the generation method documented; files pinned by URL and SHA-256, as the code systems are;
+  results reported apart.
+
+### 8.6 Record linkage at scale
+
+- **Class, complexity:** required, L. **Depends on:** 8.4 (and 8.5 for its scenario).
+- **Alternatives:** blocking rules that do not grow with the square of the volume; comparing
+  `state` and partial ZIP codes; calibrating the prior and the thresholds from precision-recall
+  curves on calibration data.
+- **Acceptance:** no wrong automatic link (precision not lower than the baseline); recall higher at
+  10x and 30x; fewer candidate pairs and a smaller review queue; `assert_identity_match_quality`
+  unchanged; the trade-offs between precision, recall and cost documented. A wrong link between two
+  people weighs more than a missed one.
+
+### 8.7 Deduplication recall
+
+- **Class, complexity:** required, M. **Depends on:** 8.4.
+- **Problem:** 69.2% recall at the base volume, and wrong merges at 10x and 30x.
+- **Goal:** find why the model misses duplicates (by injected variation, by threshold, by blocking,
+  by clustering and transitive merges), then improve it.
+- **Acceptance:** no wrong merge (`assert_identity_dedupe_quality` unchanged); recall higher at 1x,
+  10x and 30x, or the reason it cannot be documented; pair and cluster metrics reported.
+
+### 8.8 Consolidated benchmark
+
+- **Class, complexity:** required, M. **Depends on:** 8.0 to 8.7.
+- **Scope:** every stage of the experimental method at 1x, 10x and 30x, three runs each, with
+  dispersion: time per component, full and incremental builds, CPU, memory, volume, throughput,
+  identity quality and gate results.
+
+### 8.9 Write-up up to date
+
+- **Class, complexity:** required, S.
+- **Scope:** the Payer-to-Payer consent at export, the persistent PAS notifications, the quality
+  history, the scale benchmark and the v3.6.0 results; "Reproduce it" with the current targets.
+
+### 8.10 Architecture decision records
+
+- **Class, complexity:** required, S–M.
+- **Scope:** `docs/adr/` with an index; retrospective ADRs for the main decisions already taken
+  (among them DuckLake, CDC from the WAL, the SQL on FHIR compiler, HAPI behind a gateway, Splink with
+  a deterministic baseline, the authorization server, the PAS outbox, the quality history), each
+  marked retrospective, citing its sources (documentation, commits, pull requests).
+- **Also:** a `CHANGELOG.md` and a `CITATION.cff` with v3.6.0.
+
+## Phase 9 – v3.7.0: API reliability and performance
+
+Detailed at design time. 9.1, 9.2 and 9.5 are independent; 9.3 follows 9.0 and 9.1.
+
+| ID | Item | Class | Size | Depends on |
+|---|---|---|---|---|
+| 9.0 | Spike: can HAPI hold the 10x and 30x data? Publishing time, memory and disk on embedded H2, and what PostgreSQL would change; no architectural change assumed | required | S–M | 8.8 |
+| 9.1 | Persistent Bulk Export jobs: IDs, states and transitions, parameters, concurrency, idempotence, recovery after a restart, expiry, file cleanup, ownership (the PAS notifications' pattern) | required | M–L | — |
+| 9.2 | Individual consent and revocation: one member of a group, a member revoking through this payer, audit, exports started before the revocation defined explicitly | required | M | — |
+| 9.3 | FHIR API benchmark with k6 (pinned Docker image): Patient Access, Provider Access, Payer-to-Payer, search, paging, Bulk Export, prior authorization; p50/p95/p99, throughput, errors; the volumes the spike shows feasible | recommended | M–L | 9.0, 9.1 |
+| 9.4 | Failure matrix: restarts, interrupted processing, storage failures, duplicate requests, concurrency, expired tokens, revocation, reprocessing | recommended | M | 9.1, 9.2 |
+| 9.5 | Prior authorization state machine: states, valid and invalid transitions, events, idempotence, concurrency, persistence, audit; a diagram and tests of the transitions implemented | required | S–M | — |
+
+## Phase 10 – v3.8.0: Security and conformance
+
+| ID | Item | Class | Size | Depends on |
+|---|---|---|---|---|
+| 10.1 | Comparative ADR on the authorization server (the project's own, Keycloak, others): SMART App Launch and Backend Services requirements, security, conformance, maintenance, operational complexity, integration with external suites, what the Open Finance API Readiness project learned; then its implementation (for example a persistent signing key with rotation, revocation, introspection) | required | M–L | — |
+| 10.2 | Negative security tests beyond the 74 checks: wrong audience or issuer, invalid signature, credential reuse, another client's export, revoked consent; access audit without tokens in logs | required | S–M | 10.1 |
+| 10.3 | Spike on external conformance suites (Inferno test kits for SMART, Bulk Data, CARIN Blue Button, PDex, CRD, DTR, PAS): kits, versions, coverage, effect of the missing TLS; passed, failed, skipped, not applicable and inconclusive kept apart | depends on investigation | M | 10.1 |
+| 10.4 | Controlled security defect injection: a clean baseline, labelled defects, external suites and probes, expected against detected, masked and inconclusive cases | recommended, if 10.3 shows it feasible | L | 10.3 |
+| 10.5 | Traceability matrix: guide, version, requirement, reference, component, test, result, evidence, limitation; built up from v3.6.0 on | recommended | M | — |
+
+## Future perspectives (not planned)
+
+Extensions of the prior authorization exchange (more services per request, partial decisions,
+updates, cancellations, more documentation, reprocessing, dynamic questionnaires, CQL) are not part
+of this phase and carry no commitment. The state machine of the current flow is item 9.5.
+
+## Found along the way
+
+Problems outside the current items. They are not added to a release automatically.
+
+- A `logs/` directory (dbt's log) appears in the repository root and is not ignored by git.
+
+## Status
+
+| ID | Status |
+|---|---|
+| 8.0 | implemented, in review (branch `quality-history-archive`) |
+| 8.1–8.10, 9.x, 10.x | not started |
