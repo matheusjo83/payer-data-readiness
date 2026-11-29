@@ -1,0 +1,32 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-11-15T20:24:17Z",
+      "digest": "sha256:c4ba5440d28c70e2fad0c7de7922260479ae7eef8ac732a1267becc731485e6a",
+      "expires_at": "2027-02-13T17:24:00Z",
+      "file": "scale-results.zip",
+      "id": 14179162110,
+      "name": "scale-results",
+      "size_in_bytes": 307878
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "cancelled",
+    "created_at": "2026-11-15T17:24:00Z",
+    "event": "pull_request",
+    "head_branch": "scale-benchmark",
+    "head_sha": "2e4cd1258e18e54b77c6b95bd993a64eafe534be",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/43740885392",
+    "id": 43740885392,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 1,
+    "run_started_at": "2026-11-15T17:24:00Z",
+    "status": "completed",
+    "updated_at": "2026-11-15T20:24:21Z"
+  },
+  "snapshot": "snapshots.json"
+}
