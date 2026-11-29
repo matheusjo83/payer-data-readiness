@@ -12,6 +12,13 @@ taken from scripts/quality_history.py:
              hand); a run rebuilt from its reports has no lakehouse metric, and
              its values equal its reports artifact, downloaded again here; this
              run is there with all its metrics;
+  archive    the archive branch (scripts/quality_archive.py) verifies; every
+             archived snapshot is collected as archived; every finished run of
+             main and of the scale benchmark is archived (finished before the
+             latest sweep, or 26 hours ago), so the history can be rebuilt from
+             it alone; the newest and oldest archived runs whose artifacts GitHub
+             still has equal their artifacts, downloaded again. Before the
+             archive's workflow is on main, there is no branch to check;
   gold       gold.quality_history has every metric once, and the previous value
              of a metric is the one the previous run of its series had;
   dashboard  the container answers its health check, and the app, run headless
@@ -23,12 +30,14 @@ Writes data/quality_check.json.
 
 import io
 import json
+import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,9 +45,11 @@ sys.path.insert(0, str(ROOT / "ingestion"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import lakehouse  # noqa: E402
+import quality_archive as qa  # noqa: E402  (the archive's layout and its verification)
 import quality_history as qh  # noqa: E402  (only for the GitHub client and paths)
 
 DATA = ROOT / "data"
+ARCHIVE_WORKFLOW = ".github/workflows/quality-history.yml"
 REPORT = DATA / "quality_check.json"
 CONTAINER = "payer-quality-dashboard"
 DASHBOARD = "http://localhost:8501"
@@ -161,9 +172,17 @@ def check_history(checks, con, snap):
         check_rebuilt(checks, con, gh, key, runs[key][3])
 
 
+def reports_zip(gh, run_id):
+    """A run's reports artifact: from GitHub while it keeps it, then the archive's copy."""
+    live = [a for a in gh.json(f"actions/runs/{run_id}/artifacts")["artifacts"]
+            if a["name"] == "reports" and not a["expired"]]
+    if live:
+        return gh.download(live[0]["id"])
+    return (qa.ARCHIVE_DIR / "ci" / str(run_id) / "reports.zip").read_bytes()
+
+
 def check_rebuilt(checks, con, gh, key, run_id):
-    artifacts = gh.json(f"actions/runs/{run_id}/artifacts")["artifacts"]
-    z = zipfile.ZipFile(io.BytesIO(gh.download(next(a["id"] for a in artifacts if a["name"] == "reports"))))
+    z = zipfile.ZipFile(io.BytesIO(reports_zip(gh, run_id)))
     names = set(z.namelist())
     stored = {(m, d): val for m, d, val in con.execute(
         "select metric, dimension, value from bronze._quality_metrics where run_key = ?", [key]).fetchall()}
@@ -185,6 +204,82 @@ def check_rebuilt(checks, con, gh, key, run_id):
                                                   if r["unique_id"].startswith("test.") and r["status"] == "pass"))
         actual["dbt tests passing"] = stored.get(("dbt_tests", "pass"))
     checks.check(f"{key} equal to its reports artifact", expected, actual, passed=expected and expected == actual)
+
+
+def archive_workflow_on_main(gh):
+    """Whether the archive's workflow is on main: until it is, nothing can have
+    written the branch (a pull request's CI runs before the merge)."""
+    try:
+        gh.json(f"contents/{ARCHIVE_WORKFLOW}?ref=main")
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+
+
+def archive_dir(run_key):
+    """The archive directory a collected CI run comes from: ci-<id> is a run of
+    main, ci-<id>-<factor> one factor of a scale benchmark run."""
+    m = re.fullmatch(r"ci-(\d+)(-.+)?", run_key)
+    return None if m is None else f"{'scale' if m.group(2) else 'ci'}/{m.group(1)}"
+
+
+def check_archive(checks, con, snap):
+    checks.group = "archive"
+    clone = qa.ARCHIVE_DIR
+    repo, tok = qh.repository(), qh.token()
+    gh = qh.GitHub(repo, tok) if repo and tok else None
+    if not (clone / ".git").is_dir():
+        if gh is not None and not archive_workflow_on_main(gh):
+            checks.check(f"no archive yet ({ARCHIVE_WORKFLOW} is not on main)", True, True)
+        else:
+            checks.check(f"the {qa.BRANCH} branch cloned into data/quality_history/archive", True, False)
+        return
+
+    problems = qa.verify(clone)
+    checks.check("the archive verifies: sums, GitHub digests, snapshots rebuilt from the zips, "
+                 "commits that only add one run each", [], problems[:20])
+    archived = {r["run_key"]: r for r in qa.records(clone)}
+    bronze = defaultdict(dict)
+    for key, area, metric, dim, value in con.execute(
+            "select run_key, area, metric, dimension, value from bronze._quality_metrics").fetchall():
+        bronze[key][(area, metric, dim)] = value
+    checks.check(f"every archived snapshot collected as archived ({len(archived)})", [],
+                 [k for k, r in archived.items() if values(r["metrics"]) != bronze.get(k, {})][:10])
+
+    cached = {}
+    for f in sorted(qh.CI_DIR.glob("*.json")):
+        content = json.loads(f.read_text())
+        for r in content if isinstance(content, list) else [content]:
+            cached[r["run_key"]] = r
+    both = sorted(set(cached) & set(archived))
+    checks.check(f"archived snapshots equal to the ones downloaded before ({len(both)})", [],
+                 [k for k in both if cached[k] != archived[k]])
+
+    if gh is None:
+        return
+    expected = qa.expected_runs(gh, clone)
+    checks.check("every finished run of main and of the scale benchmark archived "
+                 "(finished before the latest sweep, or 26 hours ago)", [],
+                 [d for d in expected if not (clone / d).is_dir()])
+    collected = [k for (k,) in con.execute("select run_key from bronze._quality_runs where source = 'ci'").fetchall()]
+    checks.check("every collected CI run can be rebuilt from the archive alone, "
+                 "apart from the ones not expected in it yet", [],
+                 [k for k in collected if k != snap["run_key"] and archive_dir(k) in expected and k not in archived])
+
+    # The newest and the oldest archived runs of main whose artifacts GitHub still
+    # has, rebuilt here from the artifacts downloaded again.
+    live, now = [], datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for kind, d in qa.run_dirs(clone):
+        meta = json.loads((d / qa.RUN_FILE).read_text())
+        if kind == "ci" and f"ci-{d.name}" in archived and any(
+                a["archived"] and (a.get("expires_at") or "") > now for a in meta["artifacts"]):
+            live.append(int(d.name))
+    for run_id in dict.fromkeys(sorted(live)[-1:] + sorted(live)[:1]):
+        run = gh.json(f"actions/runs/{run_id}")
+        checks.check(f"ci-{run_id} archived equal to its artifacts on GitHub", True,
+                     qh.ci_record(gh, run) == archived[f"ci-{run_id}"])
 
 
 def check_gold(checks, con):
@@ -295,6 +390,7 @@ def main():
     try:
         check_snapshot(checks, con, snap)
         check_history(checks, con, snap)
+        check_archive(checks, con, snap)
         check_gold(checks, con)
         check_dashboard(checks, con, snap)
     finally:

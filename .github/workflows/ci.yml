@@ -162,7 +162,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          make dq-snapshot dq-history
+          make dq-archive-test dq-snapshot dq-history
           make dashboard-up
           make dq-check
 

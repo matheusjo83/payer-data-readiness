@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -126,8 +126,8 @@ dq-snapshot: ## Record this run's quality metrics (the reports in data/ and the 
 	cd dbt && dbt build --profiles-dir . -s load_reliability cdc_latency cdc_slot_lag > /dev/null
 	$(PY) scripts/quality_history.py snapshot
 
-dq-history: ## Collect the quality snapshots (CI runs of main from GitHub, local runs, this run) into the lakehouse and build gold.quality_runs and gold.quality_history
-	$(PY) scripts/quality_history.py collect
+dq-history: ## Collect the quality snapshots (the archive branch, CI runs of main not archived yet, local runs, this run) into the lakehouse and build gold.quality_runs and gold.quality_history; ARCHIVE_ONLY=1 takes the CI runs from the archive alone
+	$(PY) scripts/quality_history.py collect $(if $(ARCHIVE_ONLY),--archive-only)
 	cd dbt && dbt build --profiles-dir . -s quality_runs quality_history assert_quality_history_unique
 
 dashboard-up: ## Start the data quality history dashboard at http://localhost:8501 (after dq-history)
@@ -135,6 +135,12 @@ dashboard-up: ## Start the data quality history dashboard at http://localhost:85
 
 dq-check: ## Check the quality snapshot, the history and the dashboard against their sources (writes data/quality_check.json)
 	$(PY) scripts/quality_check.py
+
+dq-archive-test: ## Self-test of the quality history archive (append-only branch, hashes, concurrent writers) on temporary repositories
+	$(PY) scripts/quality_archive.py selftest
+
+dq-archive-verify: ## Clone or update the quality-history branch into data/quality_history/archive and verify it
+	$(PY) scripts/quality_archive.py verify --fetch
 
 SCALE ?= 1 10 30
 scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/)
