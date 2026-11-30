@@ -65,9 +65,15 @@ def bind(sql: str, body) -> str:
 
 
 def items(value: str) -> str:
-    """A JSON value (possibly an array or missing) as a FHIRPath collection."""
-    return (f"(CASE WHEN {value} IS NULL OR json_type({value}) = 'NULL' THEN {EMPTY} "
-            f"WHEN json_type({value}) = 'ARRAY' THEN CAST({value} AS JSON[]) ELSE [{value}] END)")
+    """A JSON value (possibly an array or missing) as a FHIRPath collection.
+
+    The value (a json_extract) is bound once: the CASE reads it up to five
+    times, and DuckDB does not share a repeated expression inside a lambda, so
+    each mention was a JSON extraction of its own (item 8.3 measurements:
+    about half of every view's time)."""
+    return bind(value, lambda v: (
+        f"(CASE WHEN {v} IS NULL OR json_type({v}) = 'NULL' THEN {EMPTY} "
+        f"WHEN json_type({v}) = 'ARRAY' THEN CAST({v} AS JSON[]) ELSE [{v}] END)"))
 
 
 def nav(coll: str, name: str) -> str:

@@ -286,4 +286,5 @@ Problems outside the current items. They are not added to a release automaticall
 | 8.1 | done for the scale benchmark (PR #34, 2026-11-30; results in [results.md](results.md#evidence-packages-item-81); ADR [0002](adr/0002-evidence-packages.md); the v3.5.0 historical baseline packaged in [`evidence/`](../evidence/)); the acceptance rerun of v3.5.0 runs in the week of the 8.2 campaign; the API benchmarks' packages come with 9.3 |
 | 8.2 | in progress (2026-11-30): alternative A chosen from the plans (hash joins, EXCEPT ALL 0 both ways at 1x); unit tests and the equivalence script in place; 10x/30x and the campaign pending |
 | 8.4 | in progress (2026-11-30): identity_eval_metrics, identity_pr_curve, blocking completeness, seed input; evaluation runs (3 seeds at 1x, 1 at 10x and 30x) pending |
-| 8.3, 8.5–8.10, 9.x, 10.x | not started |
+| 8.3 | in progress (2026-11-30): one json_extract per path step (bound once); at 1x the views 48–60% faster, output equal, 133/133 shareable tests; 10x/30x in the campaign's after-compiler stage |
+| 8.5–8.10, 9.x, 10.x | not started |
