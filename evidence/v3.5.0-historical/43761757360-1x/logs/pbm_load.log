@@ -1,0 +1,4 @@
+[success] pbm.pbm_members -> bronze.pbm_members (3269 rows, 0.03s)
+[success] pbm.pbm_pharmacies -> bronze.pbm_pharmacies (25 rows, 0.02s)
+[success] pbm.pbm_claims -> bronze.pbm_claims (5275 rows, 0.05s)
+[success] pbm.truth -> bronze.pbm_truth (3269 rows, 0.02s)

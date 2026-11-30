@@ -38,7 +38,10 @@ def connect() -> duckdb.DuckDBPyConnection:
             ci_event         VARCHAR,
             conclusion       VARCHAR,
             duration_seconds DOUBLE,
-            metrics_from     VARCHAR
+            metrics_from     VARCHAR,
+            release          VARCHAR,
+            seeds            VARCHAR,
+            rules_version    VARCHAR
         )
     """)
     con.execute("""

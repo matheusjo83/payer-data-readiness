@@ -13,9 +13,19 @@
 # its time limit (30x alone takes hours). Each job has GitHub's maximum, 6 hours,
 # and a factor that fails or times out does not stop the others.
 #
+# Each factor's job writes an evidence package (scripts/evidence.py) into its
+# artifact; the last job, evidence, gathers them with the jobs' logs (secrets
+# removed) and the comparison into the artifact scale-evidence. A campaign stage
+# (docs/backlog.md, Experimental method) is named with the input stage. The input
+# pipeline_ref runs another ref's pipeline (dbt, ingestion, generators) with this
+# commit's harness (the benchmark, its checks and the evidence), as the rerun
+# baseline of a release needs; terminology_week reuses an ISO week's code system
+# cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused).
+#
 # Run by hand (Actions > Scale benchmark > Run workflow), and on pull requests
 # that change the benchmark. Not on every push: at 30x it takes far longer than
-# the CI.
+# the CI. Runs of one ref cancel each other (concurrency): repeated runs of a
+# stage go one after the other.
 name: Scale benchmark
 
 on:
@@ -24,10 +34,20 @@ on:
       scales:
         description: Scale factors, separated by spaces (1 = the base volumes)
         default: "1 10 30"
+      stage:
+        description: Campaign stage of this run, for the evidence (e.g. rerun-baseline, after-joins)
+        default: ""
+      pipeline_ref:
+        description: Run this ref's pipeline (tag, branch or commit) with this commit's harness; empty = this commit
+        default: ""
+      terminology_week:
+        description: ISO week (YYYY-WW) of the code system cache to use; empty = this week
+        default: ""
   pull_request:
     paths:
       - scripts/scale_benchmark.py
       - scripts/scale_check.py
+      - scripts/evidence.py
       - .github/workflows/scale.yml
 
 permissions:
@@ -66,8 +86,25 @@ jobs:
       GIT_CONFIG_KEY_0: init.defaultBranch
       GIT_CONFIG_VALUE_0: main
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      EVIDENCE_STAGE: ${{ inputs.stage }}
     steps:
       - uses: actions/checkout@v7
+
+      # The pipeline of another ref, with this commit's harness: the files the
+      # benchmark runs, not the ones that measure and package it.
+      - name: Pipeline of another ref
+        if: inputs.pipeline_ref != ''
+        env:
+          REF: ${{ inputs.pipeline_ref }}
+        run: |
+          git fetch --depth 1 origin "$REF"
+          git checkout FETCH_HEAD -- dbt ingestion legacy_db fhir docker-compose.yml requirements.txt \
+            scripts/generate_pbm_feed.py scripts/cdc_reconcile.py
+          echo "EVIDENCE_PIPELINE_COMMIT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
+          if git ls-remote --exit-code --tags origin "refs/tags/$REF" > /dev/null; then
+            echo "DQ_RELEASE=$REF" >> "$GITHUB_ENV"
+          fi
+          git status --short
 
       - uses: actions/setup-python@v7
         with:
@@ -87,9 +124,12 @@ jobs:
 
       - name: Week
         id: week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+        env:
+          WEEK: ${{ inputs.terminology_week }}
+        run: echo "week=${WEEK:-$(date -u +%G-%V)}" >> "$GITHUB_OUTPUT"
 
       - name: Cache code system releases
+        id: terminology
         uses: actions/cache@v6
         with:
           path: |
@@ -111,6 +151,10 @@ jobs:
         run: make synthea
 
       - name: Scale benchmark
+        env:
+          EVIDENCE_TERMINOLOGY_CACHE: >-
+            {"key": "terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}",
+            "hit": ${{ steps.terminology.outputs.cache-hit == 'true' }}}
         run: make scale SCALE="${{ matrix.factor }}"
 
       - name: Data quality history and dashboard
@@ -132,3 +176,41 @@ jobs:
       - name: Stop containers
         if: always()
         run: docker compose --profile dashboard down -v
+
+  # The run's evidence: each factor's package, unchanged, with the jobs' logs
+  # (secrets removed), the comparison and SHA256SUMS over all of it.
+  evidence:
+    needs: benchmark
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EVIDENCE_STAGE: ${{ inputs.stage }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: scale-results-*
+          path: artifacts
+
+      - name: Campaign package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/evidence.py campaign artifacts data/evidence/campaign \
+            --stage "$EVIDENCE_STAGE" --run-id "$GITHUB_RUN_ID"
+          python scripts/evidence.py verify data/evidence/campaign
+          cat data/evidence/campaign/comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scale-evidence
+          if-no-files-found: ignore
+          path: data/evidence/campaign/

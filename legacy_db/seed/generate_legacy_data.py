@@ -14,10 +14,12 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import random
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import psycopg
 
@@ -103,6 +105,18 @@ def copy_rows(cur, table: str, cols: list[str], rows: list[tuple]) -> None:
     with cur.copy(f"COPY {table} ({', '.join(cols)}) FROM STDIN") as cp:
         for row in rows:
             cp.write_row(row)
+
+
+def write_generation(name: str, params: dict) -> None:
+    """Records a generator's parameters in data/generation/<name>.json, for the
+    quality snapshot and the evidence packages (scripts/evidence.py): the seed and
+    the reference date the data came from, as the run used them."""
+    path = Path(__file__).resolve().parents[2] / "data" / "generation" / f"{name}.json"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(params, indent=2, sort_keys=True) + "\n")
+    except OSError as e:   # e.g. a read-only checkout in a container: the data is still generated
+        print(f"Could not record the parameters in {path}: {e}")
 
 
 def main() -> None:
@@ -284,6 +298,9 @@ def main() -> None:
           f"{len(providers)} providers, {len(claims)} claims, {len(lines)} claim lines "
           f"({n_orphans} orphans), {len(pas)} prior auths ({pas_moved} moved into coverage), "
           f"{len(consents)} Provider Access opt-outs, as of {today}.")
+    write_generation("legacy", {"seed": args.seed, "as_of": today.isoformat(), "members": args.members,
+                                "providers": args.providers, "claims": args.claims,
+                                "prior_auths": args.prior_auths})
 
 
 if __name__ == "__main__":

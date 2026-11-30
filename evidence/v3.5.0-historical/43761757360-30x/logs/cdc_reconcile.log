@@ -1,0 +1,10 @@
+pln              5 rows   only in source    0   only in lakehouse    0
+mbr_mstr    152336 rows   only in source    0   only in lakehouse    0
+elig_span   150000 rows   only in source    0   only in lakehouse    0
+prv           9000 rows   only in source    0   only in lakehouse    0
+clm_hdr     751922 rows   only in source    0   only in lakehouse    0
+clm_ln     1888313 rows   only in source    0   only in lakehouse    0
+pa_req       91407 rows   only in source    0   only in lakehouse    0
+pa_doc           0 rows   only in source    0   only in lakehouse    0
+mbr_cnsnt     4728 rows   only in source    0   only in lakehouse    0
+Every table matches Postgres row for row. Written to data/cdc_reconcile.json

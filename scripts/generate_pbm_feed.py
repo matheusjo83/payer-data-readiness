@@ -39,7 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "legacy_db" / "seed"))
 from claim_details import NDC_CODES  # noqa: E402
 from generate_legacy_data import (  # noqa: E402
-    DEFAULT_AS_OF, FIRST, LAST, PG_DSN, STATES, connect_with_retry, npi_with_check_digit,
+    DEFAULT_AS_OF, FIRST, LAST, PG_DSN, STATES, connect_with_retry, npi_with_check_digit, write_generation,
 )
 
 OUT_DIR = Path("data/pbm")
@@ -307,6 +307,7 @@ def main() -> None:
     cases["duplicate"] = len(duplicates)
     print(f"PBM feed: {len(members_rows)} cardholders ({cases}), {len(pharmacies)} pharmacies, "
           f"{len(claim_rows)} claims, as of {args.as_of}. Written to {OUT_DIR}/")
+    write_generation("pbm", {"seed": args.seed, "as_of": args.as_of.isoformat()})
 
 
 if __name__ == "__main__":

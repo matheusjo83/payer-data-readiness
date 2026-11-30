@@ -37,4 +37,11 @@ rm -rf data/synthea/fhir
 
 java -jar "$JAR" -c scripts/synthea.properties \
   -s "$SEED" -cs "$CLINICIAN_SEED" -r "$REFERENCE_DATE" -e "$END_DATE" -p "$POPULATION" "$STATE" "$CITY"
+# What this run used, for the quality snapshot and the evidence packages
+# (scripts/evidence.py).
+cat > data/synthea/settings.json <<EOF
+{"version": "${SYNTHEA_VERSION}", "jar_sha256": "${SYNTHEA_SHA256}", "population": ${POPULATION},
+ "seed": ${SEED}, "clinician_seed": ${CLINICIAN_SEED}, "reference_date": "${REFERENCE_DATE}",
+ "end_date": "${END_DATE}", "state": "${STATE}", "city": "${CITY}"}
+EOF
 echo "FHIR NDJSON files written to data/synthea/fhir/ (Synthea ${SYNTHEA_VERSION}, reference date ${REFERENCE_DATE}, end date ${END_DATE})"

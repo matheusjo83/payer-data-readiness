@@ -1,0 +1,6 @@
+[success] legacy.cdc.mbr_mstr -> bronze.legacy_mbr_mstr_changes (34 rows, 0.09s)
+[success] legacy.cdc.clm_hdr -> bronze.legacy_clm_hdr_changes (152 rows, 0.09s)
+[success] legacy.cdc.clm_ln -> bronze.legacy_clm_ln_changes (383 rows, 0.09s)
+[success] legacy.cdc.pa_req -> bronze.legacy_pa_req_changes (127 rows, 0.09s)
+[success] legacy.cdc.mbr_cnsnt -> bronze.legacy_mbr_cnsnt_changes (17 rows, 0.09s)
+Applied 713 changes.
