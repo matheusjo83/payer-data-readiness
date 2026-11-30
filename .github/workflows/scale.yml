@@ -18,7 +18,7 @@
 # removed) and the comparison into the artifact scale-evidence. A campaign stage
 # (docs/backlog.md, Experimental method) is named with the input stage. The input
 # pipeline_ref runs another ref's pipeline (dbt, ingestion, generators) with this
-# commit's harness (the benchmark, its checks and the evidence), as the rerun
+# commit's harness (the benchmark, its checks, the evidence and the change batch), as the rerun
 # baseline of a release needs; terminology_week reuses an ISO week's code system
 # cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused).
 #
@@ -43,11 +43,15 @@ on:
       terminology_week:
         description: ISO week (YYYY-WW) of the code system cache to use; empty = this week
         default: ""
+      terminology_equivalence_ref:
+        description: After the timed steps, compare the terminology check with this ref's version (e.g. v3.5.0); empty = skip
+        default: ""
   pull_request:
     paths:
       - scripts/scale_benchmark.py
       - scripts/scale_check.py
       - scripts/evidence.py
+      - legacy_db/seed/simulate_changes.py
       - .github/workflows/scale.yml
 
 permissions:
@@ -100,6 +104,9 @@ jobs:
           git fetch --depth 1 origin "$REF"
           git checkout FETCH_HEAD -- dbt ingestion legacy_db fhir docker-compose.yml requirements.txt \
             scripts/generate_pbm_feed.py scripts/cdc_reconcile.py
+          # The change batch is the benchmark's workload, not the pipeline: every stage
+          # gets the same batch, from this commit's (repeatable) simulator.
+          git checkout HEAD -- legacy_db/seed/simulate_changes.py
           echo "EVIDENCE_PIPELINE_COMMIT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           if git ls-remote --exit-code --tags origin "refs/tags/$REF" > /dev/null; then
             echo "DQ_RELEASE=$REF" >> "$GITHUB_ENV"
@@ -164,6 +171,18 @@ jobs:
           make dq-history
           make dashboard-up
           make scale-check
+
+      # Untimed, after the benchmark: the earlier version's nested loop joins take
+      # about as long as the full build did (item 8.2).
+      - name: Terminology check equivalence
+        if: inputs.terminology_equivalence_ref != ''
+        env:
+          BASE: ${{ inputs.terminology_equivalence_ref }}
+        run: |
+          if git fetch --depth 1 origin "refs/tags/$BASE:refs/tags/$BASE"; then REF="$BASE"
+          else git fetch --depth 1 origin "$BASE" && REF=$(git rev-parse FETCH_HEAD); fi
+          python scripts/terminology_equivalence.py --base "$REF" --profiles-dir data/scale/profiles \
+            --out "data/scale/terminology_equivalence_${{ matrix.factor }}x.json"
 
       - name: Upload results
         if: always()

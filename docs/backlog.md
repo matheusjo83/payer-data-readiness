@@ -268,7 +268,15 @@ Problems outside the current items. They are not added to a release automaticall
 - The change batch (`legacy_db/seed/simulate_changes.py`) is not repeatable with a seed: it picks
   rows with Postgres's `ORDER BY random()` and uses the clock, so the figures after it vary between
   runs with the same seed (found by the first `scale-evidence` comparison). It bears on 8.2's
-  campaign.
+  campaign. **Fixed** (2026-11-30, before the campaign): with `--seed` and `--as-of` the batch
+  picks rows with Python's seeded generator over rows read in a fixed order and runs on a fixed
+  clock; `make change-batch-test` (in CI) runs it twice in throwaway databases and compares every
+  table row for row, and two local 1x benchmarks gave the same data metrics after it (only times,
+  resources and CDC latencies differ).
+- One of four local 1x benchmarks (2026-11-30) failed in `dbt_rebuild`: DuckLake could not commit
+  `fct_claims` (`duplicate key value violates unique constraint "ducklake_snapshot_pkey"`, after
+  the 10 retries of `ducklake_max_retry_count`); the rerun passed. dbt runs 4 models at once
+  against one catalog; whether that is the cause is not established.
 
 ## Status
 
@@ -276,4 +284,5 @@ Problems outside the current items. They are not added to a release automaticall
 |---|---|
 | 8.0 | done (PR #32, 2026-11-29; results in [results.md](results.md#durable-archive-item-80)) |
 | 8.1 | done for the scale benchmark (PR #34, 2026-11-30; results in [results.md](results.md#evidence-packages-item-81); ADR [0002](adr/0002-evidence-packages.md); the v3.5.0 historical baseline packaged in [`evidence/`](../evidence/)); the acceptance rerun of v3.5.0 runs in the week of the 8.2 campaign; the API benchmarks' packages come with 9.3 |
-| 8.2–8.10, 9.x, 10.x | not started |
+| 8.2 | in progress (2026-11-30): alternative A chosen from the plans (hash joins, EXCEPT ALL 0 both ways at 1x); unit tests and the equivalence script in place; 10x/30x and the campaign pending |
+| 8.3–8.10, 9.x, 10.x | not started |

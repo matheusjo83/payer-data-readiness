@@ -160,6 +160,11 @@ def check_evidence(checks, report, snap):
                  [k for k in unknown if in_ci or k not in LOCAL_UNKNOWN])
     left = {p.name: evidence.sanitize(p.read_text(errors="replace"))[1] for p in (pkg / "logs").glob("*.log")}
     checks.check("no secret left in its logs", {k: 0 for k in left}, left)
+    checks.check("the facts added since the first packages stated", [],
+                 [k for k in evidence.SCALE_FIELDS_SINCE if k not in facts])
+    checks.check("the change batch on a fixed clock at the generator's reference date",
+                 [evidence.fixed_clock(facts["parameters.as_of"]["value"]), "recorded"],
+                 [facts["parameters.change_batch_clock"]["value"], facts["parameters.change_batch_clock"]["provenance"]])
     checks.check("the snapshot's release, seeds and rules version",
                  [facts["git.release"]["value"], True, facts["rules_version"]["value"]],
                  [snap.get("release"), bool(snap.get("seeds")), snap.get("rules_version")])

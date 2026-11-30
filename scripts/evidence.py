@@ -88,11 +88,15 @@ SCALE_FIELDS = [
     "dataset.legacy_tables", "dataset.pbm_files", "dataset.synthea_ndjson", "dataset.terminology",
     "dataset.fingerprint", "rules_version", "cache.terminology",
 ]
+# Facts added after the first packages: stated by the newer ones, not required of
+# the older (the v3.5.0 historical baseline in evidence/ predates them).
+SCALE_FIELDS_SINCE = ["parameters.change_batch_clock"]
 # Facts that should be equal across the runs of one stage, for them to compare.
 SAME_IN_STAGE = [
     "dataset.fingerprint", "rules_version", "parameters.factor", "parameters.volumes",
-    "parameters.events_per_row", "seeds.legacy", "seeds.pbm", "seeds.change_batch", "seeds.synthea",
-    "versions.packages", "versions.containers", "versions.synthea", "runner.image", "runner.cpus",
+    "parameters.events_per_row", "parameters.change_batch_clock", "seeds.legacy", "seeds.pbm",
+    "seeds.change_batch", "seeds.synthea", "versions.packages", "versions.containers", "versions.synthea",
+    "runner.image", "runner.cpus",
     "runner.memory_gb", "limits.duckdb_memory_limit", "limits.duckdb_threads", "git.pipeline_commit",
 ]
 # Synthea resource types whose content varies between runs with the same seeds
@@ -239,6 +243,14 @@ def container_images(containers: dict[str, str]) -> dict:
             tag, image_id = image.split(" ", 1)
             out[service] = {"image": tag, "id": image_id}
     return out
+
+
+WALL_CLOCK = "wall clock (rows chosen by Postgres's random(): not repeatable)"
+
+
+def fixed_clock(as_of: str) -> str:
+    """The change batch's clock with --as-of (legacy_db/seed/simulate_changes.py)."""
+    return f"fixed: {as_of}T12:00:00 plus one second per event"
 
 
 def generation_params(name: str) -> dict | None:
@@ -809,6 +821,9 @@ def historical_facts(run_info: dict, bench: dict, from_commit: dict, from_logs: 
         f["parameters.events_per_row"] = fact(round(bench["change_batch_events"] / rows, 6), "recorded",
                                               "benchmark.json: change_batch_events over the rows it scales")
     f["seeds.change_batch"] = fact(42, "derived_from_commit", "scale_benchmark.py passes --seed 42 to the simulator")
+    f["parameters.change_batch_clock"] = (
+        fact(fixed_clock(bench["change_batch_as_of"]), "recorded", "benchmark.json") if bench.get("change_batch_as_of")
+        else fact(WALL_CLOCK, "derived_from_commit", "scale_benchmark.py passes the simulator no --as-of"))
     return f
 
 

@@ -73,7 +73,10 @@ project file), which works for a run of another ref's pipeline with this harness
   two runs with the same value ran the same rules, two with different values may not have.
 - Synthea's CarePlan and AllergyIntolerance differ between runs with the same seeds (checked: two
   runs a fortnight apart differed in those two files only), so they are fingerprinted but left out
-  of the dataset fingerprint; the change batch uses Postgres's `random()` and the clock, so the
-  data after it is not part of the identity either.
+  of the dataset fingerprint. The data after the change batch is not part of the identity either:
+  until 2026-11-30 the batch used Postgres's `random()` and the clock and was not repeatable; it
+  now runs on the generator's reference date with a fixed clock (`parameters.change_batch_clock`,
+  a fact added later, not required of the older packages), but the identity stays the data as
+  generated.
 - The committed historical packages grow the repository once (about 3.3 MB of files); a run's
   package afterwards goes only into its artifact and the archive.
