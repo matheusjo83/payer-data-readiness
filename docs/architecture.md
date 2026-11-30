@@ -64,7 +64,12 @@ documentation a PAS request brings (the Da Vinci DTR answers, one row per item, 
 
 `legacy_db/seed/simulate_changes.py` generates day-to-day activity, one transaction per event:
 prior authorization decisions and new requests, claim adjudication, new claims, member address
-changes and deletion of voided claims.
+changes, deletion of voided claims and Provider Access opt-outs. With `--seed` and `--as-of` the
+batch is repeatable: every choice comes from Python's seeded generator over rows read in a fixed
+order (not from Postgres's `random()`), and the clock is the reference date at noon plus one second
+per event; without `--as-of` the events carry the wall clock, as a live source would (`make
+changes`, `make cdc-check`). `make change-batch-test` (in CI) runs the batch twice from the same
+data in throwaway databases and compares every table row for row.
 
 ## Change data capture
 
@@ -793,12 +798,14 @@ volume and how fast.
   Scale tab (AppTest) showing each factor's values.
 - **Seeds.** The benchmark passes its seed (`--seed`, 42 by default, the generators' own default)
   to the legacy generator, the PBM feed and the change batch, so the seeds are recorded rather than
-  implied.
+  implied. The change batch also gets the generator's reference date (`--as-of`), so it runs on a
+  fixed clock and the same commit gives the same batch; the package records its clock
+  (`parameters.change_batch_clock`; the wall clock for the v3.5.0 historical baseline).
 - **Campaigns.** The workflow's inputs: `stage` names the campaign stage of the run (backlog,
   Experimental method); `pipeline_ref` runs another ref's pipeline (`dbt`, `ingestion`,
   `legacy_db`, `fhir`, `docker-compose.yml`, `requirements.txt`, the PBM generator and the
-  reconciliation) with this commit's harness (the benchmark, its checks, the history and the
-  evidence), as a rerun baseline of a release needs; `terminology_week` reuses the code system cache
+  reconciliation) with this commit's harness (the benchmark, its checks, the history, the
+  evidence and the change batch simulator, so every stage gets the same batch), as a rerun baseline of a release needs; `terminology_week` reuses the code system cache
   of an ISO week, so the runs of a campaign read the same NDC directory while the cache lasts (7
   days unused). Runs of one ref cancel each other, so repeated runs of a stage go one after the
   other.

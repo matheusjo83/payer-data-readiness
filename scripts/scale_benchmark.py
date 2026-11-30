@@ -37,8 +37,11 @@ at another volume are other people. The linkage is measured on the model's own
 decisions.
 
 The generators run with explicit seeds (--seed, 42 by default: their own
-default), so the seeds are recorded, not implied. Between the pbm and the
-cdc_initial_load steps, untimed, the legacy tables are fingerprinted as
+default), so the seeds are recorded, not implied. The change batch runs with the
+same seed and the generator's reference date (--as-of, read from the generator
+the run uses), on a fixed clock: the same commit gives the same batch. Between
+the pbm and the cdc_initial_load steps, untimed, the legacy tables are
+fingerprinted as
 generated (the change batch alters them later); the files the benchmark only
 reads (the PBM feed, Synthea's NDJSON, the code system releases) are fingerprinted
 after the last step, so that reading them does not warm the page cache for the
@@ -83,6 +86,7 @@ Usage (from the repository root, after make synthea):
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -392,6 +396,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     # The generators' own record of their parameters: this run's only.
     shutil.rmtree(DATA / "generation", ignore_errors=True)
     seeds = {"legacy": seed, "pbm": seed, "change_batch": seed}
+    as_of = generator_as_of()
     legacy_fingerprint, legacy_fingerprint_seconds = {}, None
     sampler = DockerSampler()
     sampler.start()
@@ -421,7 +426,8 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
                       f"open({str(pairs_file)!r}, 'w').write(json.dumps(s.blocking_analysis(), indent=2))"],
             logs, sampler))
         steps.append(run_step("change_batch", [PY, "legacy_db/seed/simulate_changes.py", "--events", str(events),
-                                               "--duration", "0", "--seed", str(seed)], logs, sampler))
+                                               "--duration", "0", "--seed", str(seed), "--as-of", as_of],
+                              logs, sampler))
         steps.append(run_step("cdc_incremental_sync", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
         steps.append(run_step("dbt_incremental", [
             DBT, "build", "--profiles-dir", str(PROFILES), "-s", "path:models/staging/legacy/current",
@@ -447,6 +453,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
         "factor": factor,
         "volumes": volumes,
         "change_batch_events": events,
+        "change_batch_as_of": as_of,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
         "total_seconds": round(sum(s["seconds"] for s in steps), 1),
         "steps": steps,
@@ -466,6 +473,17 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     snapshot(report, out, seeds)
     package(report, out, seeds, legacy_fingerprint, events_per_row, stage)
     return report
+
+
+def generator_as_of() -> str:
+    """The legacy generator's reference date (its DEFAULT_AS_OF, which the run does
+    not override), as the file the run uses states it: another ref's, with
+    pipeline_ref."""
+    gen = (ROOT / "legacy_db" / "seed" / "generate_legacy_data.py").read_text()
+    m = re.search(r"DEFAULT_AS_OF = date\((\d+), (\d+), (\d+)\)", gen)
+    if not m:
+        raise SystemExit("generate_legacy_data.py states no DEFAULT_AS_OF")
+    return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
 
 
 def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, events_per_row: float,
@@ -489,6 +507,8 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
         "parameters.volumes": evidence.fact(report["volumes"], "recorded"),
         "parameters.events_per_row": evidence.fact(events_per_row, "recorded"),
         "parameters.change_batch_events": evidence.fact(report["change_batch_events"], "recorded"),
+        "parameters.change_batch_clock": evidence.fact(evidence.fixed_clock(report["change_batch_as_of"]), "recorded",
+                                                       "--as-of passed to the simulator"),
         # As the generator wrote it, when its version records it; else its default,
         # which the benchmark does not override.
         "parameters.as_of": (evidence.fact(generated["as_of"], "recorded", "data/generation/legacy.json")

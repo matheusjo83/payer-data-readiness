@@ -268,7 +268,15 @@ Problems outside the current items. They are not added to a release automaticall
 - The change batch (`legacy_db/seed/simulate_changes.py`) is not repeatable with a seed: it picks
   rows with Postgres's `ORDER BY random()` and uses the clock, so the figures after it vary between
   runs with the same seed (found by the first `scale-evidence` comparison). It bears on 8.2's
-  campaign.
+  campaign. **Fixed** (2026-11-30, before the campaign): with `--seed` and `--as-of` the batch
+  picks rows with Python's seeded generator over rows read in a fixed order and runs on a fixed
+  clock; `make change-batch-test` (in CI) runs it twice in throwaway databases and compares every
+  table row for row, and two local 1x benchmarks gave the same data metrics after it (only times,
+  resources and CDC latencies differ).
+- One of four local 1x benchmarks (2026-11-30) failed in `dbt_rebuild`: DuckLake could not commit
+  `fct_claims` (`duplicate key value violates unique constraint "ducklake_snapshot_pkey"`, after
+  the 10 retries of `ducklake_max_retry_count`); the rerun passed. dbt runs 4 models at once
+  against one catalog; whether that is the cause is not established.
 
 ## Status
 
