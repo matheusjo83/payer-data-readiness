@@ -265,11 +265,15 @@ Problems outside the current items. They are not added to a release automaticall
 - The legacy database image is built from `postgres:16` (a moving tag) with an unpinned
   `apt-get install postgresql-16-wal2json`; two local runs of 8.1 recorded different image ids for
   it (found by the evidence comparison).
+- The change batch (`legacy_db/seed/simulate_changes.py`) is not repeatable with a seed: it picks
+  rows with Postgres's `ORDER BY random()` and uses the clock, so the figures after it vary between
+  runs with the same seed (found by the first `scale-evidence` comparison). It bears on 8.2's
+  campaign.
 
 ## Status
 
 | ID | Status |
 |---|---|
 | 8.0 | done (PR #32, 2026-11-29; results in [results.md](results.md#durable-archive-item-80)) |
-| 8.1 | implemented for the scale benchmark (ADR [0002](adr/0002-evidence-packages.md); the v3.5.0 historical baseline packaged in [`evidence/`](../evidence/)); the acceptance rerun of v3.5.0 runs in the week of the 8.2 campaign; the API benchmarks' packages come with 9.3 |
+| 8.1 | done for the scale benchmark (PR #34, 2026-11-30; results in [results.md](results.md#evidence-packages-item-81); ADR [0002](adr/0002-evidence-packages.md); the v3.5.0 historical baseline packaged in [`evidence/`](../evidence/)); the acceptance rerun of v3.5.0 runs in the week of the 8.2 campaign; the API benchmarks' packages come with 9.3 |
 | 8.2–8.10, 9.x, 10.x | not started |
