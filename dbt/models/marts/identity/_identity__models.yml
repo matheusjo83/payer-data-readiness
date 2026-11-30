@@ -362,3 +362,92 @@ models:
         description: merged_correct / (merged_correct + merged_wrong).
       - name: recall
         description: merged_correct / true_pairs.
+
+  - name: identity_eval_metrics
+    description: >
+      Identity resolution measured against the ground truth (item 8.4), by task and level: the
+      linkage (cardholder to member) and the dedupe (cardholders of one person) as pairs, by scope
+      (all, each injected variation, each kind of record); the dedupe's PBM persons and the persons
+      after both tasks ('persons': a member with its linked cardholders, a PBM person otherwise) as
+      clusters, compared both as the pairs of records they put together (cluster_pairwise) and
+      exactly (cluster: a person of two or more records is correct only with exactly the records of
+      one true person). The pair figures equal identity_match_quality and identity_dedupe_quality
+      (test assert_identity_eval_consistent).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [task, method, level, scope]
+    columns:
+      - name: task
+        description: linkage, dedupe or persons.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [linkage, dedupe, persons]
+      - name: method
+        description: deterministic (linkage only), splink (the model alone) or splink_reviewed (after the review decisions).
+        data_tests: [not_null]
+      - name: level
+        description: pair, cluster_pairwise or cluster.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [pair, cluster_pairwise, cluster]
+      - name: scope
+        description: all, an injected variation or a kind of record (pair level only; all otherwise).
+        data_tests: [not_null]
+      - name: true_count
+        description: True links, true pairs, pairs of records truly together, or true persons of two or more records.
+      - name: predicted
+        description: Links made, pairs merged, pairs of records put together, or persons of two or more records formed.
+      - name: correct
+        description: Of the predicted, those in the truth (for cluster, persons formed exactly).
+      - name: false_positives
+        description: predicted - correct.
+      - name: false_negatives
+        description: true_count - correct.
+      - name: in_review
+        description: Waiting for human review (pair level; null for clusters).
+      - name: precision
+        description: correct / predicted.
+      - name: recall
+        description: correct / true_count.
+      - name: f1
+        description: 2 correct / (predicted + true_count).
+
+  - name: identity_pr_curve
+    description: >
+      Precision and recall of the Splink scores alone at thresholds from 0.01 to 0.999 (item 8.4),
+      for the linkage (each cardholder's best candidate) and the dedupe (pairs of cardholders),
+      against the ground truth. The guards of member_xref and pbm_duplicate_pairs and the review
+      are left out, so the point at the automatic link probability is the score's, not the
+      pipeline's. Recall counts every true link or pair, scored or not.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [task, threshold]
+    columns:
+      - name: task
+        description: linkage or dedupe.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [linkage, dedupe]
+      - name: threshold
+        description: Match probability from which a link or a merge is made.
+        data_tests: [not_null]
+      - name: true_count
+        description: True links (members the PBM shares) or true pairs.
+      - name: predicted
+        description: Links or merges at the threshold.
+      - name: correct
+        description: Of those, the ones in the truth.
+      - name: precision
+        description: correct / predicted.
+      - name: recall
+        description: correct / true_count.
+      - name: f1
+        description: 2 correct / (predicted + true_count).

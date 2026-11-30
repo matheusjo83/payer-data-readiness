@@ -380,6 +380,76 @@ def blocking_analysis() -> dict:
     return counts
 
 
+def blocking_completeness(pairs: dict) -> dict:
+    """Pair completeness of the blocking rules (item 8.4): how many of the true
+    links (cardholder, member) and true duplicate pairs (cardholders of one
+    person) the rules make candidates, rule by rule and cumulatively, from
+    gold.identity_people and the generator's truth; and the reduction ratio, 1 -
+    candidate pairs / possible pairs, from the counts blocking_analysis made.
+    Untimed (it reads the truth, which no timed step does)."""
+    import lakehouse
+
+    con = lakehouse.connect(read_only=True)
+    con.execute("""
+        create temp table truth as
+        select cardholder_id, nullif(member_id, '') as member_id,
+               coalesce(nullif(member_id, ''), nullif(duplicate_of, ''), cardholder_id) as person_key
+        from bronze.pbm_truth""")
+    con.execute("create temp table people as select * from gold.identity_people")
+    true_pairs = {
+        "link": """select t.cardholder_id as id_l, t.member_id as id_r from truth t where t.member_id is not null""",
+        "dedupe": """select a.cardholder_id as id_l, b.cardholder_id as id_r from truth a
+                     join truth b on a.person_key = b.person_key and a.cardholder_id < b.cardholder_id""",
+    }
+    out = {}
+    for kind, module in (("link", "identity_matches_splink"), ("dedupe", "identity_pbm_duplicates_splink")):
+        rules = [rule_name(r).split("+") for r in load_module(module).BLOCKING_RULES]
+        flags = ", ".join(
+            "(" + " and ".join(f'l."{c}" = r."{c}"' for c in cols) + f") as rule_{i}" for i, cols in enumerate(rules))
+        con.execute(f"""
+            create or replace temp table covered as
+            select {flags}
+            from ({true_pairs[kind]}) p
+            join people l on l.unique_id = p.id_l and l.source_dataset = 'pbm'
+            join people r on r.unique_id = p.id_r and r.source_dataset = '{"legacy" if kind == "link" else "pbm"}'""")
+        total = con.execute(f"select count(*) from ({true_pairs[kind]})").fetchone()[0]
+        rows = []
+        for i, cols in enumerate(rules):
+            any_so_far = " or ".join(f"coalesce(rule_{j}, false)" for j in range(i + 1))
+            alone, cumulative = con.execute(
+                f"select count(*) filter (where coalesce(rule_{i}, false)), count(*) filter (where {any_so_far}) "
+                "from covered").fetchone()
+            counted = pairs[kind][i]
+            rows.append({"rule": "+".join(cols), "true_pairs_by_rule": alone, "true_pairs_cumulative": cumulative,
+                         "pair_completeness": round(cumulative / total, 4) if total else None,
+                         "reduction_ratio": round(1 - counted["cumulative"] / counted["possible"], 6)
+                         if counted["possible"] else None})
+        out[kind] = {"true_pairs": total, "rules": rows}
+    return out
+
+
+def identity_evaluation(completeness: dict) -> dict:
+    """The run's identity evaluation (item 8.4): the blocking's completeness and
+    reduction ratio, and, after the last build, gold.identity_eval_metrics (scope
+    all) and gold.identity_pr_curve."""
+    import lakehouse
+
+    con = lakehouse.connect(read_only=True)
+    as_dicts = lambda sql: [dict(zip([d[0] for d in cur.description], r))  # noqa: E731
+                            for cur in [con.execute(sql)] for r in cur.fetchall()]
+    present = {r[0] for r in con.execute(
+        "select table_name from information_schema.tables where table_schema = 'gold' "
+        "and table_name in ('identity_eval_metrics', 'identity_pr_curve')").fetchall()}
+    if len(present) < 2:   # a release before item 8.4 (pipeline_ref)
+        return {"blocking": completeness, "metrics": None, "pr_curve": None}
+    return {"blocking": completeness,
+            # Without the review decisions, splink_reviewed is the model itself (as in the snapshot).
+            "metrics": as_dicts("select * from gold.identity_eval_metrics where scope = 'all' "
+                                "and method <> 'splink_reviewed' order by task, method, level"),
+            "pr_curve": [{**r, "threshold": float(r["threshold"])}
+                         for r in as_dicts("select * from gold.identity_pr_curve order by task, threshold")]}
+
+
 # --- One scale factor ---------------------------------------------------------------
 
 def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | None = None) -> dict:
@@ -425,6 +495,10 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
             PY, "-c", "import json, sys; sys.path.insert(0, 'scripts'); import scale_benchmark as s; "
                       f"open({str(pairs_file)!r}, 'w').write(json.dumps(s.blocking_analysis(), indent=2))"],
             logs, sampler))
+        # Untimed: the truth is read only to measure, never by a timed step.
+        t0 = time.monotonic()
+        completeness = blocking_completeness(json.loads(pairs_file.read_text()))
+        completeness_seconds = round(time.monotonic() - t0, 1)
         steps.append(run_step("change_batch", [PY, "legacy_db/seed/simulate_changes.py", "--events", str(events),
                                                "--duration", "0", "--seed", str(seed), "--as-of", as_of],
                               logs, sampler))
@@ -470,6 +544,10 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
         "untimed": {"legacy_fingerprint_seconds": legacy_fingerprint_seconds},
     }
     (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
+    t0 = time.monotonic()
+    (out / "identity_eval.json").write_text(json.dumps(identity_evaluation(completeness), indent=2, default=float) + "\n")
+    report["untimed"]["identity_evaluation_seconds"] = round(completeness_seconds + time.monotonic() - t0, 1)
+    (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
     snapshot(report, out, seeds)
     package(report, out, seeds, legacy_fingerprint, events_per_row, stage)
     return report
@@ -511,9 +589,12 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
                                                        "--as-of passed to the simulator"),
         # As the generator wrote it, when its version records it; else its default,
         # which the benchmark does not override.
+        # An older generator (a release before 8.1, run with pipeline_ref) records
+        # nothing: its DEFAULT_AS_OF applies, read from the file the run used.
         "parameters.as_of": (evidence.fact(generated["as_of"], "recorded", "data/generation/legacy.json")
-                             if generated else evidence.unknown("the generator did not record it (an older "
-                                                                "version: its default applies)")),
+                             if generated else evidence.fact(report["change_batch_as_of"], "derived_from_commit",
+                                                             "DEFAULT_AS_OF of the generator the run used, which "
+                                                             "records no parameters (a release before 8.1)")),
         "seeds.legacy": evidence.fact(seeds["legacy"], "recorded", "--seed passed to the generator"),
         "seeds.pbm": evidence.fact(seeds["pbm"], "recorded", "--seed passed to the generator"),
         "seeds.change_batch": evidence.fact(seeds["change_batch"], "recorded", "--seed passed to the simulator"),
@@ -523,6 +604,7 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
         raise SystemExit("The generators recorded other seeds than the benchmark passed them")
     results = {"benchmark.json": out / "benchmark.json", "dbt_run_results.json": out / "dbt_run_results.json",
                "candidate_pairs.json": out / "candidate_pairs.json", "cdc_reconcile.json": out / "cdc_reconcile.json",
+               "identity_eval.json": out / "identity_eval.json",
                "snapshot.json": OUT / f"quality_snapshot_{report['scenario']}.json"}
     logs = {p.name: p for p in sorted((out / "logs").glob("*.log"))}
     manifest = {"kind": "scale-benchmark", "scenario": report["scenario"], "stage": stage,

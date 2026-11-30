@@ -116,6 +116,11 @@ def check_snapshot(checks, con, snap):
             "select method, precision, recall from gold.identity_match_quality where scope = 'all'").fetchall():
         checks.check(f"linkage precision and recall, {method}", [precision, recall],
                      [v.get(("linkage", "match_precision", method)), v.get(("linkage", "match_recall", method))])
+    for task, level, method, precision, recall, f1 in con.execute(
+            "select task, level, method, precision, recall, f1 from gold.identity_eval_metrics "
+            "where scope = 'all'").fetchall():
+        checks.check(f"identity evaluation {task} {level}, {method}", [precision, recall, f1],
+                     [v.get(("linkage", f"eval_{task}_{level}_{k}", method)) for k in ("precision", "recall", "f1")])
     for name, count in con.execute("select check_name, issue_count from gold.dq_issue_summary").fetchall():
         checks.check(f"data quality issues, {name}", float(count), v.get(("data_quality", "issue_count", name)))
 

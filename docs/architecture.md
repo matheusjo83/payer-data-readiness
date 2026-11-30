@@ -37,7 +37,8 @@ Gold models: `dim_member`, `dim_plan`, `dim_provider`, `fct_claims`, `fct_pbm_cl
 `terminology_code_check`; the identity resolution models (`identity_people`,
 `identity_matches_deterministic`, `identity_matches_splink`, `identity_pbm_duplicates_splink`,
 `pbm_duplicate_pairs`, `pbm_persons`, `member_xref`, `identity_review_queue`,
-`identity_review_audit`, `identity_match_quality`, `identity_dedupe_quality`); the FHIR resources built from the
+`identity_review_audit`, `identity_match_quality`, `identity_dedupe_quality`, `identity_eval_metrics`,
+`identity_pr_curve`); the FHIR resources built from the
 legacy and PBM data (`fhir_patient`, `fhir_coverage`, `fhir_explanation_of_benefit`,
 `fhir_prior_authorization`, `fhir_organization`); and the SQL on FHIR view outputs (`vd_synthea__*`, `vd_legacy__*`).
 
@@ -640,6 +641,21 @@ Identity resolution happens in the data layer, before anything reaches the API:
   fails the build if an automatic link is wrong or recall falls below 95%, or if a link is wrong
   after review; `assert_identity_dedupe_quality` fails on a wrong merge, and
   `assert_member_linked_to_one_person` if two PBM persons share a member.
+- **Evaluation method (item 8.4).** Record linkage and deduplication are measured apart, before any
+  of them changes. `identity_eval_metrics` gives precision, recall, F1, false positives and
+  negatives and the review queue for each task, method and scope, at three levels: pairs (links,
+  merged pairs), the persons formed compared as the pairs of records they put together
+  (`cluster_pairwise`, where transitive merges show) and the persons compared exactly (`cluster`);
+  the persons are the dedupe's PBM persons and, as `persons`, the people after both tasks (a member
+  with its linked cardholders). Its pair figures reproduce the two models above
+  (`assert_identity_eval_consistent`). `identity_pr_curve` gives the scores' precision and recall at
+  thresholds from 0.01 to 0.999, without the guards and the review. The scale benchmark adds the
+  blocking's pair completeness (true links and duplicate pairs each rule makes candidates,
+  cumulatively) and reduction ratio, untimed, in `identity_eval.json`. The data generated with seed
+  42 is the **calibration** dataset: the current rules and thresholds were set on it, and later
+  changes (8.6, 8.7) may be tuned on it only. Other seeds are **evaluation** datasets (`make scale
+  SEED=...`, input `seed` of the scale workflow), on which those changes are reported; the quality
+  gates stay as they are, on seed 42.
 - **FHIR.** A linked member's Patient carries each of the person's PBM cardholder IDs as a member identifier.
   PBM claims of linked members with coverage on the fill date become ExplanationOfBenefit
   resources (Pharmacy profile) that reference the member's Patient and Coverage and the pharmacy's
