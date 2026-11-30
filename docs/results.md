@@ -1104,9 +1104,10 @@ From 2026-11-29, item 8.1 (merged on 2026-11-30, `a2d45a2`). The format and the 
   rules version changed because the item added three columns to `quality_runs` and their
   descriptions, which the rules version covers; no test or quality rule changed. The metrics
   differ slightly outside time: 8 at 1x, 10 at 10x and 19 at 30x (at 30x Splink's recall 79.97%
-  and 79.94%, 17,747 and 17,768 pairs in review). The legacy tables as generated are the same; the
-  differences come after the change batch, which is not repeatable (below), and in the valid code
-  counts, from the code system releases of another week.
+  and 79.94%, 17,747 and 17,768 pairs in review). Whether the legacy tables as generated are the
+  same cannot be told (the historical run recorded no fingerprint); the differing metrics are
+  counted after the change batch, which is not repeatable (below), and the valid code counts also
+  depend on the code system releases, of another week.
 - **Found: the change batch is not repeatable.** `simulate_changes.py` seeds Python's `random` but
   also picks rows with Postgres's `ORDER BY random()` and stamps them with the clock, so two runs
   with the same seed change other rows (at 1x 383 and 373 claim line changes, historical first). A campaign
