@@ -195,6 +195,7 @@ make scale-check          # check the results, their evidence packages, the hist
 make evidence-verify      # verify the evidence packages (evidence/, data/scale/*/evidence/): checksums, facts and their provenance
 make evidence-test        # self-test of the evidence packages on temporary packages
 make change-batch-test    # the change batch is repeatable: the same tables twice from the same data (throwaway databases)
+make terminology-equivalence  # the terminology check against its v3.5.0 version on the built lakehouse (rows and aggregate, EXCEPT ALL)
 ```
 
 The legacy schema gained columns in Phase 6, `pa_req.req_amt` with the FHIR API, the table

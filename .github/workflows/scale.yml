@@ -43,6 +43,9 @@ on:
       terminology_week:
         description: ISO week (YYYY-WW) of the code system cache to use; empty = this week
         default: ""
+      terminology_equivalence_ref:
+        description: After the timed steps, compare the terminology check with this ref's version (e.g. v3.5.0); empty = skip
+        default: ""
   pull_request:
     paths:
       - scripts/scale_benchmark.py
@@ -168,6 +171,18 @@ jobs:
           make dq-history
           make dashboard-up
           make scale-check
+
+      # Untimed, after the benchmark: the earlier version's nested loop joins take
+      # about as long as the full build did (item 8.2).
+      - name: Terminology check equivalence
+        if: inputs.terminology_equivalence_ref != ''
+        env:
+          BASE: ${{ inputs.terminology_equivalence_ref }}
+        run: |
+          if git fetch --depth 1 origin "refs/tags/$BASE:refs/tags/$BASE"; then REF="$BASE"
+          else git fetch --depth 1 origin "$BASE" && REF=$(git rev-parse FETCH_HEAD); fi
+          python scripts/terminology_equivalence.py --base "$REF" --profiles-dir data/scale/profiles \
+            --out "data/scale/terminology_equivalence_${{ matrix.factor }}x.json"
 
       - name: Upload results
         if: always()

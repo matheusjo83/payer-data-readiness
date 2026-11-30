@@ -1,0 +1,116 @@
+# Unit tests of gold.terminology_code_check (item 8.2): the boundary cases of the
+# check, written and run against the model before its joins changed, so that the
+# change keeps its semantics (each fixture row is one case; the expected rows were
+# worked out by hand from the model's rules). `dbt build` runs them before the
+# model; alone: `dbt test --select terminology_code_check,test_type:unit`.
+version: 2
+
+unit_tests:
+  - name: terminology_code_check_icd10cm
+    model: terminology_code_check
+    description: >
+      ICD-10-CM: the fiscal year that applies on each side of October 1, a code valid in one fiscal year only, a category (not billable), a code not in the code system, and service dates before the first and after the last loaded release (unverified).
+    given:
+      - input: ref('fhir_explanation_of_benefit')
+        rows:
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i1\",\"billablePeriod\":{\"start\":\"2025-03-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11.9\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i2\",\"billablePeriod\":{\"start\":\"2025-09-30\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11.9\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i3\",\"billablePeriod\":{\"start\":\"2025-10-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11.9\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i4\",\"billablePeriod\":{\"start\":\"2025-09-30\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"A00.0\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i5\",\"billablePeriod\":{\"start\":\"2025-10-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"A00.0\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i6\",\"billablePeriod\":{\"start\":\"2025-03-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i7\",\"billablePeriod\":{\"start\":\"2025-03-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"ZZZ.9\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i8\",\"billablePeriod\":{\"start\":\"2024-09-30\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11.9\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"i9\",\"billablePeriod\":{\"start\":\"2026-10-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11.9\"}]}}]}"}
+      - input: ref('stg_terminology__icd10cm')
+        rows: &icd10cm
+          - {fiscal_year: 2025, code: "E11.9", is_billable: true, valid_from: "2024-10-01", valid_to: "2025-09-30"}
+          - {fiscal_year: 2026, code: "E11.9", is_billable: true, valid_from: "2025-10-01", valid_to: "2026-09-30"}
+          - {fiscal_year: 2025, code: "A00.0", is_billable: true, valid_from: "2024-10-01", valid_to: "2025-09-30"}
+          - {fiscal_year: 2025, code: "E11", is_billable: false, valid_from: "2024-10-01", valid_to: "2025-09-30"}
+          - {fiscal_year: 2026, code: "E11", is_billable: false, valid_from: "2025-10-01", valid_to: "2026-09-30"}
+      - input: ref('stg_terminology__ndc')
+        rows: &ndc
+          - {ndc: "00003000101", marketing_start_date: "2024-01-01", marketing_end_date: "2024-12-31"}
+          - {ndc: "00002143380", marketing_start_date: "2020-01-01", marketing_end_date: null}
+      - input: ref('place_of_service_codes')
+        rows: &place_of_service
+          - {code: "11", name: "Office"}
+    expect:
+      rows:
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "E11.9", status: "valid", reason: "billable on the service date (FY2025)", resources: 2, occurrences: 2, first_service_date: "2025-03-01", last_service_date: "2025-09-30"}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "E11.9", status: "valid", reason: "billable on the service date (FY2026)", resources: 1, occurrences: 1, first_service_date: "2025-10-01", last_service_date: "2025-10-01"}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "A00.0", status: "valid", reason: "billable on the service date (FY2025)", resources: 1, occurrences: 1, first_service_date: "2025-09-30", last_service_date: "2025-09-30"}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "A00.0", status: "invalid", reason: "not in ICD-10-CM on the service date", resources: 1, occurrences: 1, first_service_date: "2025-10-01", last_service_date: "2025-10-01"}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "E11", status: "invalid", reason: "ICD-10-CM category, not billable on the service date", resources: 1, occurrences: 1, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "ZZZ.9", status: "invalid", reason: "not in ICD-10-CM on the service date", resources: 1, occurrences: 1, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "E11.9", status: "unverified", reason: "no ICD-10-CM release loaded for the service date", resources: 2, occurrences: 2, first_service_date: "2024-09-30", last_service_date: "2026-10-01"}
+  - name: terminology_code_check_ndc
+    model: terminology_code_check
+    description: >
+      NDC: the marketing start and end dates are inclusive (valid on both, invalid the day before and the day after), a package with no end date, and a code not in the directory.
+    given:
+      - input: ref('fhir_explanation_of_benefit')
+        rows:
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"n1\",\"billablePeriod\":{\"start\":\"2024-01-01\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"00003000101\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"n2\",\"billablePeriod\":{\"start\":\"2024-12-31\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"00003000101\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"n3\",\"billablePeriod\":{\"start\":\"2023-12-31\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"00003000101\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"n4\",\"billablePeriod\":{\"start\":\"2025-01-01\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"00003000101\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"n5\",\"billablePeriod\":{\"start\":\"2026-06-01\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"00002143380\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"n6\",\"billablePeriod\":{\"start\":\"2026-06-01\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"99999999999\"}]}}]}"}
+      - input: ref('stg_terminology__icd10cm')
+        rows: *icd10cm
+      - input: ref('stg_terminology__ndc')
+        rows: *ndc
+      - input: ref('place_of_service_codes')
+        rows: *place_of_service
+    expect:
+      rows:
+        - {element: "item.productOrService", code_system: "http://hl7.org/fhir/sid/ndc", code: "00003000101", status: "valid", reason: "listed in the FDA NDC Directory", resources: 2, occurrences: 2, first_service_date: "2024-01-01", last_service_date: "2024-12-31"}
+        - {element: "item.productOrService", code_system: "http://hl7.org/fhir/sid/ndc", code: "00003000101", status: "invalid", reason: "not marketed on the service date", resources: 2, occurrences: 2, first_service_date: "2023-12-31", last_service_date: "2025-01-01"}
+        - {element: "item.productOrService", code_system: "http://hl7.org/fhir/sid/ndc", code: "00002143380", status: "valid", reason: "listed in the FDA NDC Directory", resources: 1, occurrences: 1, first_service_date: "2026-06-01", last_service_date: "2026-06-01"}
+        - {element: "item.productOrService", code_system: "http://hl7.org/fhir/sid/ndc", code: "99999999999", status: "invalid", reason: "not in the FDA NDC Directory", resources: 1, occurrences: 1, first_service_date: "2026-06-01", last_service_date: "2026-06-01"}
+  - name: terminology_code_check_other_systems
+    model: terminology_code_check
+    description: >
+      Place of service (valid and invalid), the unverified code systems with their reasons, a coding with no system, and multiplicity: a code twice in one resource counts one resource and two occurrences.
+    given:
+      - input: ref('fhir_explanation_of_benefit')
+        rows:
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"o1\",\"billablePeriod\":{\"start\":\"2025-03-01\"},\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://www.ama-assn.org/go/cpt\",\"code\":\"99213\"}]},\"locationCodeableConcept\":{\"coding\":[{\"system\":\"https://www.cms.gov/Medicare/Coding/place-of-service-codes/Place_of_Service_Code_Set\",\"code\":\"11\"}]}},{\"sequence\":2,\"productOrService\":{\"coding\":[{\"system\":\"http://www.ama-assn.org/go/cpt\",\"code\":\"99213\"}]},\"revenue\":{\"coding\":[{\"system\":\"https://www.nubc.org/CodeSystem/RevenueCodes\",\"code\":\"0450\"}]},\"locationCodeableConcept\":{\"coding\":[{\"system\":\"https://www.cms.gov/Medicare/Coding/place-of-service-codes/Place_of_Service_Code_Set\",\"code\":\"11\"}]}}],\"supportingInfo\":[{\"sequence\":1,\"code\":{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/NCPDPDispensedAsWrittenOrProductSelectionCode\",\"code\":\"0\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"o2\",\"billablePeriod\":{\"start\":\"2025-04-01\"},\"item\":[{\"sequence\":1,\"locationCodeableConcept\":{\"coding\":[{\"system\":\"https://www.cms.gov/Medicare/Coding/place-of-service-codes/Place_of_Service_Code_Set\",\"code\":\"99\"}]}},{\"sequence\":2,\"locationCodeableConcept\":{\"coding\":[{\"code\":\"11\"}]}}]}"}
+      - input: ref('stg_terminology__icd10cm')
+        rows: *icd10cm
+      - input: ref('stg_terminology__ndc')
+        rows: *ndc
+      - input: ref('place_of_service_codes')
+        rows: *place_of_service
+    expect:
+      rows:
+        - {element: "item.location", code_system: "https://www.cms.gov/Medicare/Coding/place-of-service-codes/Place_of_Service_Code_Set", code: "11", status: "valid", reason: "CMS place of service code", resources: 1, occurrences: 2, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}
+        - {element: "item.location", code_system: "https://www.cms.gov/Medicare/Coding/place-of-service-codes/Place_of_Service_Code_Set", code: "99", status: "invalid", reason: "not a CMS place of service code", resources: 1, occurrences: 1, first_service_date: "2025-04-01", last_service_date: "2025-04-01"}
+        - {element: "item.location", code_system: null, code: "11", status: "unverified", reason: "no reference loaded", resources: 1, occurrences: 1, first_service_date: "2025-04-01", last_service_date: "2025-04-01"}
+        - {element: "item.productOrService", code_system: "http://www.ama-assn.org/go/cpt", code: "99213", status: "unverified", reason: "licensed code system (AMA), no reference loaded", resources: 1, occurrences: 2, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}
+        - {element: "item.revenue", code_system: "https://www.nubc.org/CodeSystem/RevenueCodes", code: "0450", status: "unverified", reason: "licensed code system (NUBC), no reference loaded", resources: 1, occurrences: 1, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}
+        - {element: "supportingInfo.code", code_system: "http://terminology.hl7.org/CodeSystem/NCPDPDispensedAsWrittenOrProductSelectionCode", code: "0", status: "unverified", reason: "code system distributed only as a stub (NCPDP)", resources: 1, occurrences: 1, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}
+  - name: terminology_code_check_nulls
+    model: terminology_code_check
+    description: >
+      Nulls, as the model has always treated them (pinned, not endorsed): with no service date an ICD-10-CM code is invalid (no fiscal year matches) while a listed NDC is valid (its date comparisons are unknown); a coding with no code is invalid.
+    given:
+      - input: ref('fhir_explanation_of_benefit')
+        rows:
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"z1\",\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\",\"code\":\"E11.9\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"z2\",\"item\":[{\"sequence\":1,\"productOrService\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/ndc\",\"code\":\"00002143380\"}]}}]}"}
+          - {resource: "{\"resourceType\":\"ExplanationOfBenefit\",\"id\":\"z3\",\"billablePeriod\":{\"start\":\"2025-03-01\"},\"diagnosis\":[{\"sequence\":1,\"diagnosisCodeableConcept\":{\"coding\":[{\"system\":\"http://hl7.org/fhir/sid/icd-10-cm\"}]}}]}"}
+      - input: ref('stg_terminology__icd10cm')
+        rows: *icd10cm
+      - input: ref('stg_terminology__ndc')
+        rows: *ndc
+      - input: ref('place_of_service_codes')
+        rows: *place_of_service
+    expect:
+      rows:
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: "E11.9", status: "invalid", reason: "not in ICD-10-CM on the service date", resources: 1, occurrences: 1, first_service_date: null, last_service_date: null}
+        - {element: "item.productOrService", code_system: "http://hl7.org/fhir/sid/ndc", code: "00002143380", status: "valid", reason: "listed in the FDA NDC Directory", resources: 1, occurrences: 1, first_service_date: null, last_service_date: null}
+        - {element: "diagnosis", code_system: "http://hl7.org/fhir/sid/icd-10-cm", code: null, status: "invalid", reason: "not in ICD-10-CM on the service date", resources: 1, occurrences: 1, first_service_date: "2025-03-01", last_service_date: "2025-03-01"}

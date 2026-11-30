@@ -10,6 +10,11 @@
 --   unverified  no reference to check against: licensed code systems (CPT,
 --               NUBC), code systems distributed only as a stub (NCPDP), or a
 --               service date outside the loaded ICD-10-CM releases
+--
+-- Each reference carries its code system as a column and joins on (system,
+-- code): with the system as a constant on the codes' side of the join
+-- condition, DuckDB planned a blockwise nested loop join, comparing every code
+-- with every row of the reference (item 8.2, docs/results.md).
 {% set icd10cm = 'http://hl7.org/fhir/sid/icd-10-cm' %}
 {% set ndc = 'http://hl7.org/fhir/sid/ndc' %}
 {% set pos = 'https://www.cms.gov/Medicare/Coding/place-of-service-codes/Place_of_Service_Code_Set' %}
@@ -21,6 +26,18 @@ with codes as (
 icd_releases as (
     select min(valid_from) as first_day, max(valid_to) as last_day
     from {{ ref('stg_terminology__icd10cm') }}
+),
+
+icd10cm as (
+    select '{{ icd10cm }}' as code_system, * from {{ ref('stg_terminology__icd10cm') }}
+),
+
+ndc as (
+    select '{{ ndc }}' as code_system, * from {{ ref('stg_terminology__ndc') }}
+),
+
+place_of_service as (
+    select '{{ pos }}' as code_system, * from {{ ref('place_of_service_codes') }}
 ),
 
 checked as (
@@ -62,15 +79,15 @@ checked as (
         end as reason
     from codes c
     cross join icd_releases r
-    left join {{ ref('stg_terminology__icd10cm') }} i
-        on c.code_system = '{{ icd10cm }}'
+    left join icd10cm i
+        on i.code_system = c.code_system
        and i.code = c.code
        and c.service_date between i.valid_from and i.valid_to
-    left join {{ ref('stg_terminology__ndc') }} n
-        on c.code_system = '{{ ndc }}'
+    left join ndc n
+        on n.code_system = c.code_system
        and n.ndc = c.code
-    left join {{ ref('place_of_service_codes') }} p
-        on c.code_system = '{{ pos }}'
+    left join place_of_service p
+        on p.code_system = c.code_system
        and p.code = c.code
 )
 

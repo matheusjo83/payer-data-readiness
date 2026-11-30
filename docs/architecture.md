@@ -241,6 +241,17 @@ exported as a data-absent reason (`unknown`) instead of being left out.
   checks it on the service date: an ICD-10-CM code must be billable in that fiscal year's release,
   and an NDC listed and marketed. Licensed code systems (CPT, NUBC) and the NCPDP stub are
   reported as unverified. `assert_terminology_codes_valid` fails the build on an invalid code.
+  Each reference carries its code system as a column and the joins are on (system, code), so
+  DuckDB plans hash joins; until v3.5.0 the system was a constant in the join condition and the
+  plan was a blockwise nested loop, 95% of the full build at 30x (item 8.2). Four dbt unit tests
+  (`_terminology_code_check__unit_tests.yml`) pin the boundary cases: the fiscal year on each side
+  of October 1, a code valid in one fiscal year only, a category, service dates outside every
+  release, NDC marketing dates (inclusive), a package with no end date, unknown codes, the
+  unverified code systems, multiplicity and nulls (with no service date an ICD-10-CM code is
+  invalid and a listed NDC valid, as the model has always treated them). `make
+  terminology-equivalence` (`BASE=v3.5.0` by default) runs the earlier version from git against
+  the built lakehouse and compares its rows and its aggregate with EXCEPT ALL both ways; the scale
+  workflow runs it at each factor after the timed steps when given `terminology_equivalence_ref`.
 
 ## The FHIR API
 
