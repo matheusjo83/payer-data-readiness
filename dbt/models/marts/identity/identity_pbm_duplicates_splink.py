@@ -5,6 +5,11 @@ link_type dedupe_only on the PBM cardholders alone: a PBM can reissue a card
 after re-enrollment and key the person again. Trained without labels, on an
 in-memory DuckDB with one thread (see identity_matches_splink).
 
+Besides the linkage's comparisons, the dedupe compares the state: a duplicate is
+the same person keyed again, usually after a move within the state, while two
+people with the same name and birth date (frequent at 10x and 30x) often live in
+different states (item 8.7).
+
 The m probabilities (how one person's records differ between two keyings) come
 from the linkage of the PBM to the payer, trained here exactly as in
 identity_matches_splink: that linkage has thousands of true pairs, the PBM's
@@ -43,6 +48,7 @@ COMPARISONS = [
     cl.DateOfBirthComparison("birth_date", input_is_string=False),
     cl.ExactMatch("gender"),
     cl.ExactMatch("zip_code"),
+    cl.ExactMatch("state"),
 ]
 BLOCKING_RULES = [
     block_on("birth_date"),
@@ -109,7 +115,8 @@ def model(dbt, session):
             gamma_last_name,
             gamma_birth_date,
             gamma_gender,
-            gamma_zip_code
+            gamma_zip_code,
+            gamma_state
         FROM {predictions.physical_name}
         ORDER BY cardholder_id, other_cardholder_id
     """).to_arrow_table()

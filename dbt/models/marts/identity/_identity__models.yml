@@ -116,6 +116,8 @@ models:
         description: Gender comparison level.
       - name: gamma_zip_code
         description: ZIP code comparison level.
+      - name: gamma_state
+        description: State comparison level (dedupe only).
 
   - name: pbm_duplicate_pairs
     description: >
@@ -137,7 +139,7 @@ models:
       - name: match_probability
         description: Probability that the two cardholders are the same person.
       - name: first_name_disagrees
-        description: True when the first names disagree completely.
+        description: True when the first names are not alike (Jaro-Winkler similarity below 0.88, neither the same name nor a nickname of it).
       - name: linked_to_different_members
         description: True when each cardholder has a strong legacy candidate and the candidates are different members.
       - name: same_legacy_candidate
