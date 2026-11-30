@@ -20,4 +20,4 @@ sources:
         identifier: pbm_truth
         description: >
           Ground truth from the synthetic generator: the legacy member behind each cardholder, if
-          any, and the variations injected. Read only by gold.identity_match_quality.
+          any, and the variations injected. Read only by the gold models that measure the identity resolution (identity_match_quality, identity_dedupe_quality, identity_eval_metrics, identity_pr_curve).

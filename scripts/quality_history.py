@@ -224,6 +224,11 @@ def read_zip(data: bytes):
 
 # --- Metrics from the lakehouse -----------------------------------------------
 
+def has_table(con, schema, table):
+    return con.execute("select count(*) from information_schema.tables where table_schema = ? and table_name = ?",
+                       [schema, table]).fetchone()[0] > 0
+
+
 def rows(con, sql):
     cur = con.execute(sql)
     cols = [d[0] for d in cur.description]
@@ -270,6 +275,12 @@ def from_lakehouse(con) -> list[dict]:
         out.append(metric("linkage", "dedupe_precision", r["precision"], r["method"]))
         out.append(metric("linkage", "dedupe_recall", r["recall"], r["method"]))
         out.append(metric("linkage", "dedupe_in_review", r["in_review"], r["method"]))
+    # Item 8.4's evaluation, by task and level (pair, cluster_pairwise, cluster):
+    # absent from the models of earlier releases (a campaign's rerun baseline).
+    if has_table(con, "gold", "identity_eval_metrics"):
+        for r in rows(con, "select * from gold.identity_eval_metrics where scope = 'all' order by task, level, method"):
+            for k in ("precision", "recall", "f1"):
+                out.append(metric("linkage", f"eval_{r['task']}_{r['level']}_{k}", r[k], r["method"]))
 
     for r in rows(con, "select * from gold.dq_issue_summary order by check_name"):
         out.append(metric("data_quality", "issue_count", r["issue_count"], r["check_name"]))

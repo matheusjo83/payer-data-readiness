@@ -19,6 +19,9 @@ Scale tab.
                 facts not recorded only the ones a local run cannot know; no
                 secret left in its logs; the snapshot's release, seeds and rules
                 version
+    identity    per scale factor (item 8.4): the blocking's completeness, one
+                row per rule, never falling; the evaluation's metrics as the
+                snapshot recorded them; recall never rising with the threshold
     history     every scale snapshot in bronze._quality_runs and in
                 gold.quality_history, with all its metrics; their release,
                 seeds and rules version
@@ -133,7 +136,8 @@ def check_evidence(checks, report, snap):
     same = {name: (pkg / "results" / name).read_bytes() == src.read_bytes()
             for name, src in (("benchmark.json", OUT / scenario / "benchmark.json"),
                               ("snapshot.json", OUT / f"quality_snapshot_{scenario}.json"),
-                              ("dbt_run_results.json", OUT / scenario / "dbt_run_results.json"))}
+                              ("dbt_run_results.json", OUT / scenario / "dbt_run_results.json"),
+                              ("identity_eval.json", OUT / scenario / "identity_eval.json"))}
     checks.check("its results are the run's files", {k: True for k in same}, same)
     seeds = {k: facts[f"seeds.{k}"]["value"] for k in ("legacy", "pbm", "change_batch", "synthea",
                                                          "synthea_clinician")}
@@ -168,6 +172,33 @@ def check_evidence(checks, report, snap):
     checks.check("the snapshot's release, seeds and rules version",
                  [facts["git.release"]["value"], True, facts["rules_version"]["value"]],
                  [snap.get("release"), bool(snap.get("seeds")), snap.get("rules_version")])
+
+
+def check_identity_eval(checks, report, snap):
+    """Item 8.4's evaluation of the run: the blocking's completeness, and the
+    metrics and curve as the snapshot recorded them."""
+    scenario = report["scenario"]
+    checks.group = f"identity evaluation {scenario}"
+    ev = json.loads((OUT / scenario / "identity_eval.json").read_text())
+    for kind in ("link", "dedupe"):
+        b = ev["blocking"][kind]
+        cumulative = [r["true_pairs_cumulative"] for r in b["rules"]]
+        checks.check(f"{kind}: one completeness row per blocking rule",
+                     [r["rule"] for r in report["candidate_pairs"][kind]], [r["rule"] for r in b["rules"]])
+        checks.check(f"{kind}: true pairs covered never fall from rule to rule, nor exceed the true pairs",
+                     True, cumulative == sorted(cumulative) and all(0 <= c <= b["true_pairs"] for c in cumulative))
+    if ev["metrics"] is None:   # a pipeline before item 8.4 (pipeline_ref): no evaluation models
+        checks.check("no evaluation models: a pipeline before item 8.4", True,
+                     not any(m["metric"].startswith("eval_") for m in snap["metrics"]))
+        return
+    values = {(m["metric"], m["dimension"]): m["value"] for m in snap["metrics"] if m["area"] == "linkage"}
+    checks.check("the metrics as the snapshot recorded them",
+                 [[m[k] for k in ("precision", "recall", "f1")] for m in ev["metrics"]],
+                 [[values.get((f"eval_{m['task']}_{m['level']}_{k}", m["method"])) for k in ("precision", "recall", "f1")]
+                  for m in ev["metrics"]])
+    curve = {t: [r["recall"] for r in ev["pr_curve"] if r["task"] == t] for t in ("linkage", "dedupe")}
+    checks.check("the precision-recall curves: recall never rises with the threshold", {t: True for t in curve},
+                 {t: all(a is None or b is None or a >= b for a, b in zip(v, v[1:])) for t, v in curve.items()})
 
 
 def check_history(checks, con, snaps):
@@ -239,6 +270,7 @@ def main():
         snaps.append(snap)
         check_benchmark(checks, report, snap)
         check_evidence(checks, report, snap)
+        check_identity_eval(checks, report, snap)
     con = lakehouse.connect(read_only=True)
     try:
         check_history(checks, con, snaps)

@@ -155,8 +155,8 @@ evidence-verify: ## Verify the evidence packages under evidence/ (committed), da
 	$(PY) scripts/evidence.py verify $(wildcard data/scale/*/evidence data/evidence/*/ evidence/*/*/)
 
 SCALE ?= 1 10 30
-scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
-	$(PY) scripts/scale_benchmark.py $(SCALE)
+scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
+	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED))
 
 scale-check: ## Check the scale benchmark's results, their place in the quality history and the dashboard's Scale tab (after scale, dq-history, dashboard-up; writes data/scale/check.json)
 	$(PY) scripts/scale_check.py

@@ -190,6 +190,7 @@ return to the base data):
 
 ```bash
 make scale SCALE="1 10 30"  # the data pipeline at 1x, 10x and 30x the base volumes: time, memory, disk, Splink pairs (data/scale/)
+make scale SCALE=1 SEED=1001  # the same on an evaluation dataset (seed 42, the default, is the calibration one); identity evaluation in identity_eval.json
 make dq-history dashboard-up  # the results in the history and the dashboard's Scale tab
 make scale-check          # check the results, their evidence packages, the history and the Scale tab
 make evidence-verify      # verify the evidence packages (evidence/, data/scale/*/evidence/): checksums, facts and their provenance
