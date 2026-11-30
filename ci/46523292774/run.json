@@ -1,0 +1,42 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-11-30T22:26:45Z",
+      "digest": "sha256:a42c1cfe49e38cf1b5c79478c7d956a3ead7bbf2c0cc7f5b410c9a5533eddec1",
+      "expires_at": "2027-02-28T22:04:21Z",
+      "file": "quality-snapshot.zip",
+      "id": 15429827651,
+      "name": "quality-snapshot",
+      "size_in_bytes": 3346
+    },
+    {
+      "archived": true,
+      "created_at": "2026-11-30T22:26:46Z",
+      "digest": "sha256:ebbdf787dabb3b7ad9a305c85bf98c281a128fd0845b06f7f7074d78456fea27",
+      "expires_at": "2027-02-28T22:04:21Z",
+      "file": "reports.zip",
+      "id": 15428329202,
+      "name": "reports",
+      "size_in_bytes": 234037
+    }
+  ],
+  "kind": "ci",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-11-30T22:04:21Z",
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "d6e237a5a689366e6cd5ecfd7edb1a50027bf670",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/46523292774",
+    "id": 46523292774,
+    "name": "CI",
+    "path": ".github/workflows/ci.yml",
+    "run_attempt": 1,
+    "run_number": 58,
+    "run_started_at": "2026-11-30T22:04:21Z",
+    "status": "completed",
+    "updated_at": "2026-11-30T22:27:12Z"
+  },
+  "snapshot": "snapshot.json"
+}
