@@ -1050,7 +1050,7 @@ architecture.md):
 
 ### Evidence packages (item 8.1)
 
-From 2026-11-29, on the branch of item 8.1. The format and the provenance of each fact are in ADR
+From 2026-11-29, item 8.1 (merged on 2026-11-30, `a2d45a2`). The format and the provenance of each fact are in ADR
 [0002](adr/0002-evidence-packages.md) and [architecture.md](architecture.md#evidence-packages).
 
 - **Historical baseline.** The v3.5.0 run above,
@@ -1084,6 +1084,38 @@ From 2026-11-29, on the branch of item 8.1. The format and the provenance of eac
   (a secret left in the logs), a seed changed in the manifest with the sums rewritten (the seeds
   no longer equal the report's), a table digest changed with the sums rewritten (the fingerprint no
   longer recomputes).
+- **First run of the workflow.** The pull request's `Scale benchmark` run,
+  [46309537390](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46309537390)
+  (1h40m), left a package per factor and the `scale-evidence` artifact (3.2 MB: the three packages,
+  the three jobs' logs, the comparison and a manifest of its own); the `evidence` job took 13 s.
+  Downloaded, its four packages verify with 0 problems. Every one of the 45 facts is `recorded`,
+  against 14 in the historical packages: the 10 the old run left unrecorded (the dataset's identity,
+  the CPU model, the kernel, Docker's and Postgres's versions, the watchdog's limit) are now
+  recorded, as are the ones taken from its log or its commit.
+- **Against the historical baseline**, factor by factor (n = 1 each, so not yet a measure of
+  variation): total 255 and 260 s at 1x, 1,660 and 2,270 s at 10x (dbt build 804 and 1,108 s),
+  5,741 and 5,813 s at 30x; the incremental current state 7.5 and 7.5 s, 8.0 and 10.4 s, 13.1 and 14.1 s. The
+  candidate pairs are the same at every factor (75,031, 7,488,041 and 67,378,046) and so are the
+  quality gates that fail. Why the 10x build took 38% longer was not established (the runner's CPU
+  model was not recorded in the historical run; this one ran on an Intel Xeon Platinum 8573C).
+- **What the comparison shows apart from time.** Facts that differ from the historical packages: the
+  commit, the rules version, the runner image (20261111.370.1 and 20261122.23.1), `sqlglot` and
+  `pyyaml`'s versions, Java's build and the code system cache's week (2026-46 and 2026-48). The
+  rules version changed because the item added three columns to `quality_runs` and their
+  descriptions, which the rules version covers; no test or quality rule changed. The metrics
+  differ slightly outside time: 8 at 1x, 10 at 10x and 19 at 30x (at 30x Splink's recall 79.97%
+  and 79.94%, 17,747 and 17,768 pairs in review). The legacy tables as generated are the same; the
+  differences come after the change batch, which is not repeatable (below), and in the valid code
+  counts, from the code system releases of another week.
+- **Found: the change batch is not repeatable.** `simulate_changes.py` seeds Python's `random` but
+  also picks rows with Postgres's `ORDER BY random()` and stamps them with the clock, so two runs
+  with the same seed change other rows (at 1x 383 and 373 claim line changes, historical first). A campaign
+  comparing stages therefore compares after-batch figures with this noise in them; the item that
+  measures 8.2 must make the batch repeatable or compare the figures before it.
+- **Time in CI.** The pull request's CI run took 23m01s, with no step more than 30 s off the last
+  run of `main` before the item (46284952674, 30m43s), and the CI run of the merge
+  (46332686437) 29m48s, also with no step more than 30 s off: `make evidence-test` adds no
+  measurable time.
 - **Not done yet.** The acceptance's rerun of v3.5.0 (`pipeline_ref: v3.5.0`, three runs one after
   the other) runs in the week of the 8.2 campaign, so that both stages share the code system cache.
 
