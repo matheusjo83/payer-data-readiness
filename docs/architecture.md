@@ -167,6 +167,13 @@ SQL, so the views run inside the lakehouse on the raw FHIR JSON in bronze.
   `unionAll` concatenates lists and nested selects are combined with a cartesian product. The query
   then unnests the rows of each resource and projects the columns. Everything is an expression over
   the resource, with no joins, because DuckDB does not allow subqueries inside lambdas.
+- **One extraction per path step.** Each step of a path turns a JSON value (possibly an array or
+  missing) into a collection with a `CASE` that reads the value up to five times; DuckDB does not
+  share a repeated expression inside a lambda, so each mention was a `json_extract` of its own. The
+  value is bound once (`list_transform([value], lambda v: ...)[1]`), the pattern the compiler
+  already used for columns and operators (item 8.3). At 1x the views took 48 to 60% less time,
+  with the same output (EXCEPT ALL both ways), the same 133 shareable tests passing and the same
+  view parity; a simple `CASE` on `json_type` (two extractions) gained about half as much.
 - **Conformance.** `make conformance` runs the specification's shared test suite
   ([sql-on-fhir.js](https://github.com/FHIR/sql-on-fhir.js), pinned to commit `0821b67`) and
   compares results the way the reference runner does. Not supported: `lowBoundary()` and
@@ -176,7 +183,7 @@ SQL, so the views run inside the lakehouse on the raw FHIR JSON in bronze.
   `select * from {{ vd_eob_summary(ref('fhir_explanation_of_benefit')) }}`. The generated macros are
   committed; Airflow's `views_check` task fails if they are out of date.
 
-Four views are defined: `patient_demographics`, `coverage_summary`, `eob_summary` and `eob_items`.
+Six views are defined: `patient_demographics`, `coverage_summary`, `eob_summary`, `eob_items`, `prior_auth_summary` and `eob_codes` (the terminology check's input).
 
 ## Legacy data as FHIR
 
