@@ -337,12 +337,17 @@ def load_module(name: str):
 
 
 def rule_name(rule) -> str:
+    """The rule's keys joined by '+': columns, or expressions such as
+    YEAR(birth_date)."""
     sql = rule.get_blocking_rule("duckdb").blocking_rule_sql
-    cols = []
+    keys = []
     for part in sql.split(" AND "):
-        col = part.strip().strip("()").split("=")[0].strip()
-        cols.append(col.removeprefix("l.").strip('"'))
-    return "+".join(cols)
+        part = part.strip()
+        if part.startswith("(") and part.endswith(")"):
+            part = part[1:-1]
+        left = part.split("=")[0].strip()
+        keys.append(re.sub(r'\bl\.', "", left).replace('"', ""))
+    return "+".join(keys)
 
 
 def blocking_analysis() -> dict:
@@ -403,9 +408,10 @@ def blocking_completeness(pairs: dict) -> dict:
     }
     out = {}
     for kind, module in (("link", "identity_matches_splink"), ("dedupe", "identity_pbm_duplicates_splink")):
-        rules = [rule_name(r).split("+") for r in load_module(module).BLOCKING_RULES]
-        flags = ", ".join(
-            "(" + " and ".join(f'l."{c}" = r."{c}"' for c in cols) + f") as rule_{i}" for i, cols in enumerate(rules))
+        rules = load_module(module).BLOCKING_RULES
+        # Each rule's own SQL, over the true pair's two records as l and r.
+        flags = ", ".join(f"({r.get_blocking_rule('duckdb').blocking_rule_sql}) as rule_{i}"
+                          for i, r in enumerate(rules))
         con.execute(f"""
             create or replace temp table covered as
             select {flags}
@@ -414,13 +420,13 @@ def blocking_completeness(pairs: dict) -> dict:
             join people r on r.unique_id = p.id_r and r.source_dataset = '{"legacy" if kind == "link" else "pbm"}'""")
         total = con.execute(f"select count(*) from ({true_pairs[kind]})").fetchone()[0]
         rows = []
-        for i, cols in enumerate(rules):
+        for i, rule in enumerate(rules):
             any_so_far = " or ".join(f"coalesce(rule_{j}, false)" for j in range(i + 1))
             alone, cumulative = con.execute(
                 f"select count(*) filter (where coalesce(rule_{i}, false)), count(*) filter (where {any_so_far}) "
                 "from covered").fetchone()
             counted = pairs[kind][i]
-            rows.append({"rule": "+".join(cols), "true_pairs_by_rule": alone, "true_pairs_cumulative": cumulative,
+            rows.append({"rule": rule_name(rule), "true_pairs_by_rule": alone, "true_pairs_cumulative": cumulative,
                          "pair_completeness": round(cumulative / total, 4) if total else None,
                          "reduction_ratio": round(1 - counted["cumulative"] / counted["possible"], 6)
                          if counted["possible"] else None})

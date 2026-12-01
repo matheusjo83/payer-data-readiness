@@ -288,4 +288,5 @@ Problems outside the current items. They are not added to a release automaticall
 | 8.4 | in progress (2026-11-30): identity_eval_metrics, identity_pr_curve, blocking completeness, seed input; evaluation runs (3 seeds at 1x, 1 at 10x and 30x) pending |
 | 8.3 | in progress (2026-11-30): one json_extract per path step (bound once); at 1x the views 48–60% faster, output equal, 133/133 shareable tests; 10x/30x in the campaign's after-compiler stage |
 | 8.7 | in progress (2026-11-30): first-name guard (level >= 2) and state comparison in the dedupe; 1x recall 67.0% -> 96.8% (seed 42), 70.1% -> 95.9% (seed 1001), 0 wrong merges; 10x wrong merges 3 -> 0 and 30x 4 -> 2, recall unchanged at both (reason in architecture.md) |
-| 8.5, 8.6, 8.8–8.10, 9.x, 10.x | not started |
+| 8.6 | in progress (2026-11-30): state comparison, day-month swapped birth date level, first-name guard (level >= 2), blocking first+last name+birth year; 10x recall 91.9% -> 95.4%, wrong links 6 -> 1 (a look-alike vs a member with an invalid birth date, a documented limit), review queue -34%, candidate pairs -97%; 1x recall -0.0 to -0.6 points; 30x pending |
+| 8.5, 8.8–8.10, 9.x, 10.x | not started |

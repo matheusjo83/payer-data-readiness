@@ -2,8 +2,10 @@
 -- from the Splink scores. A cardholder is linked automatically only when all of
 -- these hold; otherwise a likely match goes to human review, not to a merge:
 --   * the best candidate's match probability reaches identity_auto_link_probability;
---   * the first names do not disagree completely (guard against relatives who
---     share last name, birth date and address, e.g. twins);
+--   * the first names are alike: the same name, a nickname of it or a
+--     Jaro-Winkler similarity of at least 0.88 (guard against relatives who
+--     share last name, birth date and address, e.g. twins, whose first names can
+--     be as close as mary and maria; item 8.6);
 --   * no second candidate reaches identity_review_probability;
 --   * no other PBM person is linked to the same member. Cardholders of one
 --     person (gold.pbm_persons: duplicate cardholder IDs) may share a member.
@@ -36,11 +38,11 @@ proposed as (
         b.match_probability,
         b.match_weight,
         b.second_probability,
-        b.gamma_first_name = 0 as first_name_disagrees,
+        b.gamma_first_name in (0, 1) as first_name_disagrees,
         case
             when b.match_probability is null or b.match_probability < {{ review }} then 'unmatched'
             when b.match_probability < {{ auto }} then 'review'
-            when b.gamma_first_name = 0 then 'review'
+            when b.gamma_first_name in (0, 1) then 'review'
             when coalesce(b.second_probability, 0) >= {{ review }} then 'review'
             else 'linked'
         end                    as proposed_status
