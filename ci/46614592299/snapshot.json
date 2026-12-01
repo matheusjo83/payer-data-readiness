@@ -1,0 +1,369 @@
+{
+  "branch": "main",
+  "ci_event": "push",
+  "ci_run_id": 46614592299,
+  "commit": "f5e036c315da693fb3efabf0dfb49ed79e9f9490",
+  "conclusion": "failure",
+  "duration_seconds": 1174.0,
+  "metrics": [
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_passed",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_total",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_passed",
+      "value": 3.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_total",
+      "value": 11.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_validated",
+      "value": 1600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_terminology_unverified",
+      "value": 1384.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_validated",
+      "value": 547.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_errors",
+      "value": 5.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_resources_with_errors",
+      "value": 5.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_terminology_unverified",
+      "value": 1094.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_validated",
+      "value": 157.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_terminology_unverified",
+      "value": 135.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_validated",
+      "value": 2.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_terminology_unverified",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_validated",
+      "value": 10.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_errors",
+      "value": 64.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_warnings",
+      "value": 15.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_resources_with_errors",
+      "value": 9.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_terminology_unverified",
+      "value": 27.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "patient-access",
+      "metric": "api_checks_passed",
+      "value": 143.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "patient-access",
+      "metric": "api_checks_total",
+      "value": 143.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "api_checks_passed",
+      "value": 154.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "api_checks_total",
+      "value": 154.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "security",
+      "metric": "api_checks_passed",
+      "value": 74.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "security",
+      "metric": "api_checks_total",
+      "value": 74.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "api_checks_passed",
+      "value": 102.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "api_checks_total",
+      "value": 102.0
+    },
+    {
+      "area": "performance",
+      "dimension": "patient-access",
+      "metric": "bulk_export_seconds",
+      "value": 48.5
+    },
+    {
+      "area": "performance",
+      "dimension": "payer-to-payer",
+      "metric": "bulk_export_seconds",
+      "value": 20.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Coverage",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:ExplanationOfBenefit (claims)",
+      "metric": "fhir_resources_published",
+      "value": 29194.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:ExplanationOfBenefit (prior authorizations)",
+      "metric": "fhir_resources_published",
+      "value": 3000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Organization",
+      "metric": "fhir_resources_published",
+      "value": 326.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Patient",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Consent (Provider Access opt-outs)",
+      "metric": "fhir_resources_published",
+      "value": 132.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Coverage",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:ExplanationOfBenefit (claims, without financial data)",
+      "metric": "fhir_resources_published",
+      "value": 29194.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:ExplanationOfBenefit (prior authorizations)",
+      "metric": "fhir_resources_published",
+      "value": 3000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Group (attribution lists)",
+      "metric": "fhir_resources_published",
+      "value": 300.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Organization",
+      "metric": "fhir_resources_published",
+      "value": 326.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Patient",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_passed",
+      "value": 1.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_alert_retained_mb",
+      "value": 517.3
+    },
+    {
+      "area": "tests",
+      "dimension": "pass",
+      "metric": "dbt_tests",
+      "value": 294.0
+    },
+    {
+      "area": "tests",
+      "dimension": "warn",
+      "metric": "dbt_tests",
+      "value": 7.0
+    },
+    {
+      "area": "tests",
+      "dimension": "fail",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "error",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "",
+      "metric": "dbt_models",
+      "value": 70.0
+    },
+    {
+      "area": "performance",
+      "dimension": "",
+      "metric": "dbt_build_seconds",
+      "value": 24.313124418258667
+    }
+  ],
+  "metrics_from": "reports",
+  "run_at": "2026-12-01T09:15:08+00:00",
+  "run_key": "ci-46614592299",
+  "scenario": "base",
+  "source": "ci"
+}
