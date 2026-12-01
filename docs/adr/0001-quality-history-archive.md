@@ -67,6 +67,8 @@ The requirements set for it, and how each is met:
   comparing either with the archive would fail every re-run (as it did for run 46614592299,
   whose first attempt failed on a tx.fhir.org outage). The comparison with GitHub's artifacts
   takes the newest and oldest archived runs whose attempt is still the one GitHub serves.
+  The history check of a run rebuilt from its reports reads such a run's `reports` from the
+  archive, the attempt the history collected.
 - The ruleset protects the branch from accidents and from every workflow, not from the
   repository's owner, who can turn it off; what shows a change then is `verify`, which rejects any
   history that did more than add runs, and the copies of the branch in other clones.

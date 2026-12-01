@@ -10,7 +10,8 @@ taken from scripts/quality_history.py:
   history    bronze._quality_runs has every snapshot collected and every
              finished CI run of main that GitHub lists (when a token is at
              hand); a run rebuilt from its reports has no lakehouse metric, and
-             its values equal its reports artifact, downloaded again here; this
+             its values equal its reports artifact, downloaded again here (the
+             archive's copy for a run re-run after it was archived); this
              run is there with all its metrics;
   archive    the archive branch (scripts/quality_archive.py) verifies; every
              archived snapshot is collected as archived; every finished run of
@@ -183,7 +184,12 @@ def check_history(checks, con, snap):
 
 
 def reports_zip(gh, run_id):
-    """A run's reports artifact: from GitHub while it keeps it, then the archive's copy."""
+    """A run's reports artifact: from GitHub while it keeps it, then the archive's
+    copy. A run re-run after it was archived is collected from the archive, the
+    earlier attempt, while GitHub serves the later attempt's: the archive's copy."""
+    archived_at = archived_attempt(qa.ARCHIVE_DIR, f"ci-{run_id}")
+    if archived_at is not None and gh.json(f"actions/runs/{run_id}").get("run_attempt") != archived_at:
+        return (qa.ARCHIVE_DIR / "ci" / str(run_id) / "reports.zip").read_bytes()
     live = [a for a in gh.json(f"actions/runs/{run_id}/artifacts")["artifacts"]
             if a["name"] == "reports" and not a["expired"]]
     if live:
