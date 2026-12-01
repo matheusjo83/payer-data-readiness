@@ -61,7 +61,14 @@ The requirements set for it, and how each is met:
   branch's files), so the first archive is written after the merge; until then `make dq-check`
   reports that there is no archive to check, and from then on a missing archive fails it.
 - Pull request runs and local runs are not archived, as they were not part of the history before.
-- A run re-run after it was archived keeps its first archived state.
+- A run re-run after it was archived keeps its first archived state. The re-run's own
+  `make dq-check` leaves that run out of its archive comparisons: its snapshot replaces the
+  archived one in its own history, and GitHub then serves the later attempt's artifacts, so
+  comparing either with the archive would fail every re-run (as it did for run 46614592299,
+  whose first attempt failed on a tx.fhir.org outage). The comparison with GitHub's artifacts
+  takes the newest and oldest archived runs whose attempt is still the one GitHub serves.
+  The history check of a run rebuilt from its reports reads such a run's `reports` from the
+  archive, the attempt the history collected.
 - The ruleset protects the branch from accidents and from every workflow, not from the
   repository's owner, who can turn it off; what shows a change then is `verify`, which rejects any
   history that did more than add runs, and the copies of the branch in other clones.
