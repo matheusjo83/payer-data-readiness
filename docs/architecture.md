@@ -636,8 +636,9 @@ Identity resolution happens in the data layer, before anything reaches the API:
   the automatic link probability. Comparing the state lifted the dedupe's recall at 1x from 67.0% to
   96.8% on the calibration dataset (seed 42) and from 70.1% to 95.9% on an evaluation one (seed
   1001), with no wrong merge, and the linkage's recall with it (fewer members claimed by two PBM
-  persons). At 10x the first-name guard removed the three wrong merges (twins), but recall stayed
-  at 62.5%: the same evidence scores lower as the volume grows (the prior that two random records
+  persons). At 10x the first-name guard removed the three wrong merges (twins), and at 30x two of
+  the four (the scale run keeps no lakehouse to tell what the other two are), but recall stayed
+  at 62.5% and 62.7%: the same evidence scores lower as the volume grows (the prior that two random records
   match falls as 1/N), and the fields cannot settle it, since 242 true pairs and 29 pairs of
   different people (same first and last name, birth date and gender, another ZIP) look alike, and
   the state separates only 19 of the 29 (the generator uses five states). Merging the pairs whose
