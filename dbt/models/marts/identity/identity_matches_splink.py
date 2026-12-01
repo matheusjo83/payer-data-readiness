@@ -2,8 +2,10 @@
 
 A Fellegi-Sunter model (Splink, on an in-memory DuckDB) scores every candidate
 pair that shares a birth date, a full name and birth year, or a last name or
-first name plus ZIP code. Besides names, birth date (with day and month swapped
-as a level of its own), gender and ZIP code, it compares the state (item 8.6). It is trained without labels: u probabilities from random pairs (fixed
+first name plus ZIP code. It compares names, birth date (with day and month
+swapped as a level of its own, item 8.6), gender and ZIP code; not the state,
+which at 30x pushed homonyms (same name, birth date and state) over the automatic
+link probability (item 8.6). It is trained without labels: u probabilities from random pairs (fixed
 seed) and m probabilities by expectation maximisation. The ground truth is not
 used here. Returns every scored pair with a match probability of at least 0.01;
 gold.member_xref decides which ones to link.
@@ -87,7 +89,6 @@ def model(dbt, session):
             BIRTH_DATE,
             cl.ExactMatch("gender"),
             cl.ExactMatch("zip_code"),
-            cl.ExactMatch("state"),
         ],
         blocking_rules_to_generate_predictions=BLOCKING_RULES,
         retain_intermediate_calculation_columns=False,
@@ -115,8 +116,7 @@ def model(dbt, session):
             gamma_last_name,
             gamma_birth_date,
             gamma_gender,
-            gamma_zip_code,
-            gamma_state
+            gamma_zip_code
         FROM {predictions.physical_name}
         ORDER BY cardholder_id, match_probability DESC, member_id
     """).to_arrow_table()
