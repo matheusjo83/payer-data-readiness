@@ -662,7 +662,7 @@ Identity resolution happens in the data layer, before anything reaches the API:
   the blocking with the birth year took the wrong links from 6 to 3 at 10x and from 2 to 1 at 30x
   and the candidate pairs down by 97% (7.5 million to 204,000 at 10x, about 67 million to 1.7
   million at 30x), with recall about where it was (1x 97.9% to 97.3%, seed 1001 98.0% to 97.3%,
-  10x 91.9% to 91.8%, 30x 80.0% to 80.4%): the guard sends first-name typos to review, a wrong link
+  10x 91.9% to 91.8%, 30x 80.0% to 80.0%): the guard sends first-name typos to review, a wrong link
   weighing more than a missed one. First and last name alone made 99% of the candidate pairs (the
   generator draws from 210 name combinations), and 0.4% of the true links are no longer
   candidates. Comparing the state, as the dedupe does, raised recall at 30x to 92.8% but made 19
