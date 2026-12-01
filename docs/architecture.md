@@ -619,11 +619,14 @@ Identity resolution happens in the data layer, before anything reaches the API:
   [Splink](https://moj-analytical-services.github.io/splink/) (Fellegi-Sunter) on an in-memory
   DuckDB with one thread and its input sorted by ID, so its working tables stay out of the
   lakehouse and its scores are the same on every run (the random samples depend on the row order,
-  which the lakehouse does not fix). It is trained without labels.
+  which the lakehouse does not fix). It is trained without labels. It compares first name
+  (exact, nickname, Jaro-Winkler levels), last name, birth date (Splink's levels with day and month
+  swapped as a level of its own), gender and ZIP code, and scores the pairs that share a
+  birth date, a first and last name and birth year, or a last or first name and ZIP code.
 - **Deduplication within the PBM.** A PBM can reissue a card and key the same person again.
-  `identity_pbm_duplicates_splink` runs the same comparisons with Splink's `dedupe_only` link type
-  on the cardholders alone, plus the state (a duplicate is usually the same person keyed again
-  after a move within the state). Its m probabilities come from the PBM-to-payer linkage, trained
+  `identity_pbm_duplicates_splink` runs the same kind of comparisons with Splink's `dedupe_only`
+  link type on the cardholders alone, the state included (a duplicate is usually the same person
+  keyed again after a move within the state). Its m probabilities come from the PBM-to-payer linkage, trained
   the same way inside the model, because the PBM's own duplicates are too few to train every
   comparison level; u and the prior come from the PBM's random pairs. `pbm_duplicate_pairs` merges
   a pair automatically only when the match is strong, the first names are alike (the same name, a
@@ -646,11 +649,28 @@ Identity resolution happens in the data layer, before anything reaches the API:
   merges inherited from the linkage's own errors; more recall needs data that tells such people
   apart (8.5) or a better linkage (8.6).
 - **Decisions.** `member_xref` links a cardholder automatically only when the match is strong, the
-  first names do not disagree completely (relatives such as twins share last name, birth date and
-  address), there is no second likely candidate and no other PBM person claims the member (the
+  first names are alike (the same name, a nickname of it or a Jaro-Winkler similarity of at least
+  0.88: relatives such as twins share last name, birth date and address, and mary and maria passed
+  the 0.7 level), there is no second likely candidate and no other PBM person claims the member (the
   cardholder IDs of one person may share a member). Likely matches and likely duplicates that fail a
   condition go to `identity_review_queue`, with both records side by side, instead of being merged.
   Thresholds are dbt variables (`identity_auto_link_probability`, `identity_review_probability`).
+- **Linkage at scale (item 8.6).** At 10x the links the model missed were mostly a member with
+  every field equal but the ZIP code (score about 0.91), members claimed by two PBM persons, and
+  birth dates with day and month swapped (188 of 203 missed); its wrong links were twins whose
+  first names passed the 0.7 Jaro-Winkler level. The first-name guard, the swapped-date level and
+  the blocking with the birth year took the wrong links from 6 to 3 at 10x and from 2 to 1 at 30x
+  and the candidate pairs down by 97% (7.5 million to 204,000 at 10x, about 67 million to 1.7
+  million at 30x), with recall about where it was (1x 97.9% to 97.3%, seed 1001 98.0% to 97.3%,
+  10x 91.9% to 91.8%, 30x 80.0% to 80.0%): the guard sends first-name typos to review, a wrong link
+  weighing more than a missed one. First and last name alone made 99% of the candidate pairs (the
+  generator draws from 210 name combinations), and 0.4% of the true links are no longer
+  candidates. Comparing the state, as the dedupe does, raised recall at 30x to 92.8% but made 19
+  wrong links: with 210 names and five states, people with the same name, birth date and state are
+  common at that volume, and so are look-alikes of members whose birth date is missing; no
+  threshold separates them, since the score depends on the comparison profile alone. The state is
+  therefore left out of the linkage, and the recall it would bring is for a dataset that tells such
+  people apart (8.5) to show. Thresholds did not change.
 - **Review.** Reviewers' decisions are a versioned dbt seed, `identity_review_decisions`, applied
   over the model: a `match` can pick any scored candidate, a `no_match` keeps the records apart.
   `member_xref` and `pbm_duplicate_pairs` keep the model's own decision next to the final one and

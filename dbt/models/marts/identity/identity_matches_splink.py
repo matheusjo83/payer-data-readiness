@@ -1,8 +1,11 @@
 """Probabilistic matching of PBM cardholders to legacy members with Splink.
 
 A Fellegi-Sunter model (Splink, on an in-memory DuckDB) scores every candidate
-pair that shares a birth date, a full name, or a last name or first name plus ZIP
-code. It is trained without labels: u probabilities from random pairs (fixed
+pair that shares a birth date, a full name and birth year, or a last name or
+first name plus ZIP code. It compares names, birth date (with day and month
+swapped as a level of its own, item 8.6), gender and ZIP code; not the state,
+which at 30x pushed homonyms (same name, birth date and state) over the automatic
+link probability (item 8.6). It is trained without labels: u probabilities from random pairs (fixed
 seed) and m probabilities by expectation maximisation. The ground truth is not
 used here. Returns every scored pair with a match probability of at least 0.01;
 gold.member_xref decides which ones to link.
@@ -31,11 +34,27 @@ FIRST_NAME = cl.CustomComparison(
 )
 
 
+# Birth dates: Splink's date of birth levels, with day and month swapped (a
+# keying slip, 03/05 for 05/03) right after the exact match: as Levenshtein,
+# it is two characters apart and fell to the one-year level (item 8.6).
+_dob = cl.DateOfBirthComparison("birth_date", input_is_string=False).get_comparison("duckdb").as_dict()
+_dob_levels = _dob["comparison_levels"]
+_dob_levels.insert(2, {
+    "sql_condition": ('year("birth_date_l") = year("birth_date_r") AND month("birth_date_l") = day("birth_date_r") '
+                      'AND day("birth_date_l") = month("birth_date_r")'),
+    "label_for_charts": "Day and month swapped",
+})
+BIRTH_DATE = cl.CustomComparison(output_column_name="birth_date", comparison_levels=_dob_levels,
+                                 comparison_description="Date of birth, with day and month swapped")
+
+
 # Candidate pairs: a pair is scored when it meets any of these rules (also read
 # by scripts/scale_benchmark.py, which counts the pairs each rule adds).
 BLOCKING_RULES = [
     block_on("birth_date"),
-    block_on("first_name_canonical", "last_name"),
+    # With the birth year: first and last name alone made 99% of the pairs at 30x
+    # (the generator draws from 210 name combinations), most of them hopeless.
+    block_on("first_name_canonical", "last_name", "year(birth_date)"),
     block_on("last_name", "zip_code"),
     block_on("first_name_canonical", "zip_code"),
 ]
@@ -67,7 +86,7 @@ def model(dbt, session):
         comparisons=[
             FIRST_NAME,
             cl.NameComparison("last_name").configure(term_frequency_adjustments=True),
-            cl.DateOfBirthComparison("birth_date", input_is_string=False),
+            BIRTH_DATE,
             cl.ExactMatch("gender"),
             cl.ExactMatch("zip_code"),
         ],
