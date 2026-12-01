@@ -1,8 +1,10 @@
 -- Pairs of PBM cardholders that may be the same person, from the Splink dedupe
 -- scores, with the decision for each pair. The rules mirror member_xref: a pair
 -- is merged automatically only when the match probability reaches
--- identity_auto_link_probability and the first names do not disagree completely
--- (relatives such as twins share last name, birth date and address); a likely
+-- identity_auto_link_probability and the first names are alike: the same name, a
+-- nickname of it or a Jaro-Winkler similarity of at least 0.88 (relatives such as
+-- twins share last name, birth date and address, and their first names can be as
+-- close as mary and maria, which the 0.7 level let through at 10x; item 8.7); a likely
 -- pair that fails a condition goes to human review. The payer's records weigh
 -- in too, both ways, and never merge on their own: when each cardholder has a
 -- strong legacy candidate and the candidates are different members, the payer
@@ -48,12 +50,12 @@ scored as (
         case
             when match_probability < {{ review }} then 'same_legacy_candidate'
             when match_probability < {{ auto }} then 'probability_below_auto_link'
-            when gamma_first_name = 0 then 'first_name_disagrees'
+            when gamma_first_name in (0, 1) then 'first_name_disagrees'
             when different_members then 'different_legacy_members'
         end as review_reason,
         case
             when match_probability < {{ auto }} then 'review'
-            when gamma_first_name = 0 then 'review'
+            when gamma_first_name in (0, 1) then 'review'
             when different_members then 'review'
             else 'duplicate'
         end as model_status
@@ -70,7 +72,7 @@ select
     s.cardholder_id,
     s.other_cardholder_id,
     round(s.match_probability, 6)                           as match_probability,
-    s.gamma_first_name = 0                                  as first_name_disagrees,
+    s.gamma_first_name in (0, 1)                            as first_name_disagrees,
     s.different_members                                     as linked_to_different_members,
     s.same_member                                           as same_legacy_candidate,
     s.model_status,
