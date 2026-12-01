@@ -17,8 +17,12 @@ taken from scripts/quality_history.py:
              main and of the scale benchmark is archived (finished before the
              latest sweep, or 26 hours ago), so the history can be rebuilt from
              it alone; the newest and oldest archived runs whose artifacts GitHub
-             still has equal their artifacts, downloaded again. Before the
-             archive's workflow is on main, there is no branch to check;
+             still has equal their artifacts, downloaded again. A re-run of a run
+             the archive already holds (an earlier attempt finished and was
+             archived, never changed after) is left out of the comparisons: this
+             attempt's snapshot replaces the archived one in this run's history,
+             and GitHub serves this attempt's artifacts. Before the archive's
+             workflow is on main, there is no branch to check;
   gold       gold.quality_history has every metric once, and the previous value
              of a metric is the one the previous run of its series had;
   dashboard  the container answers its health check, and the app, run headless
@@ -30,6 +34,7 @@ Writes data/quality_check.json.
 
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -230,6 +235,13 @@ def archive_dir(run_key):
     return None if m is None else f"{'scale' if m.group(2) else 'ci'}/{m.group(1)}"
 
 
+def archived_attempt(clone, run_key):
+    """The attempt of a CI run of main the archive holds (None: not archived)."""
+    d = archive_dir(run_key)
+    f = clone / d / qa.RUN_FILE if d and d.startswith("ci/") else None
+    return json.loads(f.read_text())["run"].get("run_attempt") if f and f.is_file() else None
+
+
 def check_archive(checks, con, snap):
     checks.group = "archive"
     clone = qa.ARCHIVE_DIR
@@ -246,12 +258,20 @@ def check_archive(checks, con, snap):
     checks.check("the archive verifies: sums, GitHub digests, snapshots rebuilt from the zips, "
                  "commits that only add one run each", [], problems[:20])
     archived = {r["run_key"]: r for r in qa.records(clone)}
+    # This run re-runs one the archive holds from an earlier attempt: its own
+    # snapshot is collected in place of the archived one.
+    attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+    rerun = archived_attempt(clone, snap["run_key"]) not in (None, attempt)
+    if rerun:
+        print(f"{snap['run_key']} is attempt {attempt}; the archive holds attempt "
+              f"{archived_attempt(clone, snap['run_key'])}: left out of the archive comparisons")
     bronze = defaultdict(dict)
     for key, area, metric, dim, value in con.execute(
             "select run_key, area, metric, dimension, value from bronze._quality_metrics").fetchall():
         bronze[key][(area, metric, dim)] = value
     checks.check(f"every archived snapshot collected as archived ({len(archived)})", [],
-                 [k for k, r in archived.items() if values(r["metrics"]) != bronze.get(k, {})][:10])
+                 [k for k, r in archived.items()
+                  if not (rerun and k == snap["run_key"]) and values(r["metrics"]) != bronze.get(k, {})][:10])
 
     cached = {}
     for f in sorted(qh.CI_DIR.glob("*.json")):
@@ -274,15 +294,23 @@ def check_archive(checks, con, snap):
                  [k for k in collected if k != snap["run_key"] and archive_dir(k) in expected and k not in archived])
 
     # The newest and the oldest archived runs of main whose artifacts GitHub still
-    # has, rebuilt here from the artifacts downloaded again.
+    # has, rebuilt here from the artifacts downloaded again. A run re-run after it
+    # was archived has the later attempt's artifacts on GitHub: passed over.
     live, now = [], datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for kind, d in qa.run_dirs(clone):
         meta = json.loads((d / qa.RUN_FILE).read_text())
         if kind == "ci" and f"ci-{d.name}" in archived and any(
                 a["archived"] and (a.get("expires_at") or "") > now for a in meta["artifacts"]):
-            live.append(int(d.name))
-    for run_id in dict.fromkeys(sorted(live)[-1:] + sorted(live)[:1]):
-        run = gh.json(f"actions/runs/{run_id}")
+            live.append((int(d.name), meta["run"].get("run_attempt")))
+    live.sort()
+    picked = {}
+    for order in (live[::-1], live):
+        for run_id, archived_at in order:
+            run = picked.get(run_id) or gh.json(f"actions/runs/{run_id}")
+            if run.get("run_attempt") == archived_at:
+                picked[run_id] = run
+                break
+    for run_id, run in picked.items():
         checks.check(f"ci-{run_id} archived equal to its artifacts on GitHub", True,
                      qh.ci_record(gh, run) == archived[f"ci-{run_id}"])
 
