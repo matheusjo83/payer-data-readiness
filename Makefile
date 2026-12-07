@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test terminology-equivalence dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test terminology-equivalence dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -147,6 +147,9 @@ evidence-test: ## Self-test of the evidence packages (checksums, provenance, sec
 
 terminology-equivalence: ## Compare the terminology check with an earlier version (BASE=v3.5.0) on the built lakehouse: EXCEPT ALL both ways on its rows and its aggregate (writes data/terminology_equivalence.json)
 	$(PY) scripts/terminology_equivalence.py --base $(or $(BASE),v3.5.0)
+
+fhir-validate-test: ## Self-test of how fhir/validate.py counts codes of code systems the terminology server does not have (no validator run)
+	$(PY) fhir/validate.py selftest
 
 change-batch-test: ## Check that the change batch is repeatable: twice from the same data with --seed and --as-of, the same tables row for row, in throwaway databases (after up)
 	$(PY) scripts/change_batch_test.py

@@ -277,6 +277,14 @@ Problems outside the current items. They are not added to a release automaticall
   `fct_claims` (`duplicate key value violates unique constraint "ducklake_snapshot_pkey"`, after
   the 10 retries of `ducklake_max_retry_count`); the rerun passed. dbt runs 4 models at once
   against one catalog; whether that is the cause is not established.
+- 2026-12-07: tx.fhir.org changed its answer for the NUBC revenue codes (licensed, not
+  distributed): instead of "could not be found" it reports each code as unknown in a version 1.0.0
+  of the code system, with an information issue that the code system could not be resolved, and
+  the CARIN required binding then fails on it. The FHIR validation failed in CI with no change in
+  the data (pull request #42, documentation only). **Fixed**: `fhir/validate.py` counts these two
+  errors as unverified only when the same outcome says the server could not resolve that
+  undistributed code system, and a binding error only when all its codes are from such code
+  systems; `make fhir-validate-test` (in CI) checks the classification, both ways.
 
 ## Status
 
