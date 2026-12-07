@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-07T18:09:07Z",
+      "digest": "sha256:7f905310f43256537747bf084c77ce1f96b0a862134e928cc0cb9077027a667e",
+      "expires_at": "2027-03-07T17:53:00Z",
+      "file": "scale-evidence.zip",
+      "id": 16089911462,
+      "name": "scale-evidence",
+      "size_in_bytes": 532262
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T18:00:16Z",
+      "digest": "sha256:cbf2a424b2295a2d5b2750f46968733526d567912914c3d6d44b98980526ed01",
+      "expires_at": "2027-03-07T17:53:00Z",
+      "file": "scale-results-10x.zip",
+      "id": 16088163522,
+      "name": "scale-results-10x",
+      "size_in_bytes": 245452
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T17:59:02Z",
+      "digest": "sha256:b4f8be6f5fd7b1d0b90f93e65579b5d29e78f1959361f827fe3222ddba949c1c",
+      "expires_at": "2027-03-07T17:53:00Z",
+      "file": "scale-results-1x.zip",
+      "id": 16089302624,
+      "name": "scale-results-1x",
+      "size_in_bytes": 245402
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T18:08:39Z",
+      "digest": "sha256:d338a1853f65d90cf2a32c43a4bf9a2f88c199d47e19ef56be7f2a74cb6912b4",
+      "expires_at": "2027-03-07T17:53:00Z",
+      "file": "scale-results-30x.zip",
+      "id": 16091045957,
+      "name": "scale-results-30x",
+      "size_in_bytes": 250334
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-07T17:52:59Z",
+    "event": "workflow_dispatch",
+    "head_branch": "demographic-scenario",
+    "head_sha": "d01c782588b18361afe5b7d00b1965ce9c5b46ad",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/47884053127",
+    "id": 47884053127,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 23,
+    "run_started_at": "2026-12-07T17:52:59Z",
+    "status": "completed",
+    "updated_at": "2026-12-07T18:09:14Z"
+  },
+  "snapshot": "snapshots.json"
+}
