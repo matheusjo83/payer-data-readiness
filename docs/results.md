@@ -1308,6 +1308,52 @@ Splink, by the model alone, original against public names (seed 42, same volumes
   (47863627644); only the data quality step moved by more than 20 s (+20 s: `make names-test`
   added to it).
 
+### Birth date guard (item 8.11)
+
+Neither identity model links or merges automatically when both birth dates are known and more than
+a year apart (Splink's birth date levels 0 and 1); the pair goes to review with reason
+`birth_date_disagrees` (pull request #46; [architecture.md](architecture.md#the-pbm-feed-and-identity-resolution)).
+It answers the wrong links of the public-names scenario (item 8.5): at 1x every one of them had birth
+dates more than a year apart, against 1 correct link of 2,981.
+
+- **The runs.** Scale benchmark, stage `birth-date-guard`, the guard's code (the branch of pull
+  request #46, then `phase-8-closeout`, the same models): seed 42 with public names
+  [47895269783](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47895269783) and with the original names [47898556663](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47898556663) at 1x,
+  10x and 30x; the evaluation seeds of item 8.4, 1001 at 1x, 10x and 30x
+  [47906531063](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47906531063), 1002 [47909273513](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47909273513) and 1003
+  [47910565769](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47910565769) at 1x. All green, every package 0 problems. Compared with the runs
+  of items 8.5 and 8.4 on the same seeds and data, before the guard.
+- **The original scenario does not change.** Seed 42 at 1x, 10x and 30x and seeds 1001, 1002 and
+  1003: every identity metric equal to the run before the guard, the review queues included. With
+  names shared by hundreds, no automatic link or merge had birth dates years apart; the wrong links of
+  this scenario (3 and 1 at 10x and 30x for seed 42, 5 and 1 for seed 1001, 1 for seed 1002 at 1x)
+  are untouched.
+
+Public names, seed 42, Splink by the model alone, before and after the guard:
+
+| Factor | Wrong links | Linkage precision | Linkage recall | Linkage review | Wrong merges | Dedupe precision | Dedupe recall | Dedupe review | Identity gates failed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1x | 27 → 0 | 99.10% → 100% | 96.79% → 96.85% | 102 → 127 | 13 → 0 | 88.07% → 100% | 98.97% | 12 → 25 | both → none |
+| 10x | 263 → 2 | 99.13% → 99.99% | 96.56% → 96.64% | 1,023 → 1,258 | 133 → 0 | 87.55% → 100% | 95.60% | 157 → 290 | both → linkage |
+| 30x | 732 → 9 | 99.19% → 99.99% | 96.42% → 96.55% | 3,182 → 3,786 | 388 → 8 | 87.94% → 99.72% | 96.52% | 502 → 882 | both → both |
+
+- **What the guard took away.** 99% of the wrong links and 98–100% of the wrong merges; the
+  linkage recall rose slightly (a look-alike no longer takes the link a true record would have),
+  and no true duplicate was lost. The cost is review: 25, 235 and 604 more cardholders in the
+  linkage queue and 13, 133 and 380 more pairs in the dedupe queue at 1x, 10x and 30x, each the
+  look-alike the model would have linked.
+- **What is left.** Inspected in local runs that generated the same data: at 10x both wrong links,
+  and at 30x 7 of 9 wrong links and 6 of 8 wrong merges, are a look-alike or a duplicate against a
+  record with **no birth date** (Splink's level -1), where a rare shared name and ZIP code still
+  decide, as in seed 1002's wrong link (item 8.4); the guard leaves missing birth dates alone by
+  design. The other 2 links and 2 merges at 30x are twins with the same birth date whose first
+  names pass the first-name guard. The 30x dedupe gate in the original scenario failed before the
+  guard as well (recall 62.7%).
+- **Time.** The guard is two conditions in two SQL models. One run per factor cannot show its cost:
+  between these runs and those before it the full dbt build moved by up to 40% either way on equal
+  code paths (1x 29.8–44.6 s, 10x 74.6–118.7 s), with the runner. The consolidated benchmark
+  (item 8.8) runs each factor three times.
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the
