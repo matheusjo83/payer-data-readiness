@@ -216,6 +216,38 @@ UNDISTRIBUTED_CODE_SYSTEMS = {
 }
 # Value sets in the same situation (the validator reports them as not found).
 UNDISTRIBUTED_VALUE_SET_PREFIXES = ("https://valueset.x12.org/",)
+# Since 2026-12 tx.fhir.org answers some of these code systems differently: it
+# names a version (NUBC 1.0.0), reports each code as unknown in it, and adds an
+# information issue that the code system "could not be resolved"; the required
+# binding then fails on the same codes. Those two errors count as unverified only
+# when the same outcome has that information issue for the code system, and the
+# binding error only when every code it lists is from such a code system.
+UNRESOLVED_CODE_SYSTEM = re.compile(r"A usable code system with URL (\S+?)(?:\|\S*)? could not be resolved")
+UNKNOWN_CODE = re.compile(r"Unknown code '[^']*' in the CodeSystem '([^']+)'")
+BINDING_CODES = re.compile(r"None of the codings provided are in the value set .*\(codes = ([^)]*)\)$")
+
+
+def unresolved_code_systems(oo: dict) -> set[str]:
+    """The undistributed code systems the terminology server said it could not resolve."""
+    found = set()
+    for issue in oo.get("issue", []):
+        text = issue.get("details", {}).get("text") or issue.get("diagnostics", "")
+        found.update(m.group(1) for m in UNRESOLVED_CODE_SYSTEM.finditer(text))
+    return found & UNDISTRIBUTED_CODE_SYSTEMS
+
+
+def is_undistributed(text: str, unresolved: set[str]) -> bool:
+    """Whether an issue only says that a code of an undistributed code system could not be checked."""
+    if any(f"CodeSystem '{cs}'" in text and "could not be found" in text for cs in UNDISTRIBUTED_CODE_SYSTEMS):
+        return True
+    if any(f"ValueSet '{vs}" in text and "not found" in text for vs in UNDISTRIBUTED_VALUE_SET_PREFIXES):
+        return True
+    if (m := UNKNOWN_CODE.search(text)) and m.group(1) in unresolved:
+        return True
+    if m := BINDING_CODES.search(text):
+        systems = {c.strip().rpartition("#")[0] for c in m.group(1).split(",")}
+        return bool(systems) and systems <= unresolved
+    return False
 # Warnings that the data cannot remove, each with the reason. They are counted
 # apart (known_warnings), listed in the summary, and never cover an error.
 KNOWN_WARNINGS = {
@@ -414,13 +446,11 @@ def summarize(outcomes: list[dict], counts: dict, unresolved: dict, out_dir: Pat
     for oo in outcomes:
         rtype = source_file(oo).name.split("-", 1)[0]
         files_with_errors = False
+        unresolved_cs = unresolved_code_systems(oo)
         for issue in oo.get("issue", []):
             severity = issue.get("severity")
             text = issue.get("details", {}).get("text") or issue.get("diagnostics", "")
-            undistributed = (any(f"CodeSystem '{cs}'" in text and "could not be found" in text
-                                 for cs in UNDISTRIBUTED_CODE_SYSTEMS)
-                             or any(f"ValueSet '{vs}" in text and "not found" in text
-                                    for vs in UNDISTRIBUTED_VALUE_SET_PREFIXES))
+            undistributed = is_undistributed(text, unresolved_cs)
             if severity in ("error", "warning") and undistributed:
                 per_type.setdefault(rtype, Counter())["terminology_unverified"] += 1
                 continue
@@ -497,7 +527,40 @@ def report(summary: dict, out_dir: Path) -> list[str]:
     return []
 
 
+def selftest() -> None:
+    """The terminology classification above, on the messages tx.fhir.org gives (no validator run)."""
+    nubc = "https://www.nubc.org/CodeSystem/RevenueCodes"
+    info = {"severity": "information",
+            "details": {"text": f"[x]: A usable code system with URL {nubc}|1.0.0 could not be resolved.; X-Request-Id: y"}}
+    unknown = f"Unknown code '0450' in the CodeSystem '{nubc}' version '1.0.0'"
+    binding = ("None of the codings provided are in the value set 'NUBC Revenue Codes Value Set' "
+               "(http://hl7.org/fhir/us/carin-bb/ValueSet/AHANUBCRevenueCodes|2.1.0), and a coding from this "
+               "value set is required) (codes = {})")
+    unresolved = unresolved_code_systems({"issue": [info]})
+    checks = {
+        "the server's information issue names the code system": unresolved == {nubc},
+        "an unresolved code system's unknown code is unverified": is_undistributed(unknown, unresolved),
+        "its required binding failing on its codes is unverified": is_undistributed(binding.format(f"{nubc}#0450"), unresolved),
+        "the older message (could not be found) is unverified": is_undistributed(
+            f"A definition for CodeSystem '{nubc}' could not be found, so the code cannot be validated", set()),
+        "an unknown code without the information issue is an error": not is_undistributed(unknown, set()),
+        "an unknown code of another code system is an error": not is_undistributed(
+            "Unknown code 'Z99.999' in the CodeSystem 'http://hl7.org/fhir/sid/icd-10-cm' version '2024'", unresolved),
+        "a binding failing on a code of another code system too is an error": not is_undistributed(
+            binding.format(f"{nubc}#0450, http://loinc.org#1-8"), unresolved),
+        "a distributed code system the server cannot resolve is not trusted": unresolved_code_systems(
+            {"issue": [{"details": {"text": "A usable code system with URL http://loinc.org|2.7 could not be resolved."}}]}) == set(),
+    }
+    for name, ok in checks.items():
+        print(f"{'ok  ' if ok else 'FAIL'} {name}")
+    failed = [n for n, ok in checks.items() if not ok]
+    print(f"{len(checks) - len(failed)} of {len(checks)} checks passed")
+    raise SystemExit(1 if failed else 0)
+
+
 def main() -> None:
+    if sys.argv[1:] == ["selftest"]:
+        selftest()
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", type=int, help="resources per sample (default 200, 20 for provider-access)")
     ap.add_argument("--ig", nargs="+", choices=sorted(IGS),
