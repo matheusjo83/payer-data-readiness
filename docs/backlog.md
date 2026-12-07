@@ -282,6 +282,15 @@ of this phase and carry no commitment. The state machine of the current flow is 
 Problems outside the current items. They are not added to a release automatically.
 
 - A `logs/` directory (dbt's log) appears in the repository root and is not ignored by git.
+- The scale benchmark's "pipeline of another ref" laid the ref's `dbt`, `ingestion`, `legacy_db`
+  and `fhir` over the harness commit's, so files only the harness had stayed: the first run of 8.8's
+  campaign (47930189592, pipeline `026d9cc`) failed at 10x on 8.11's unit tests run against the
+  older models. In 8.2's campaign both stages also built `identity_eval_metrics` and
+  `identity_pr_curve` (item 8.4) and their test, and the rerun baseline ran 8.2's unit tests: at
+  30x about 9 s of model time (0.2% of the rerun baseline's build, 2% of the after-joins one), and
+  the rules version of those runs is not their pipeline's. **Fixed** (2026-12-07, before 8.8's
+  campaign): the step removes those directories before checking out the ref's; 8.8's results
+  report the extra models' time in the reused runs.
 - The legacy database image is built from `postgres:16` (a moving tag) with an unpinned
   `apt-get install postgresql-16-wal2json`; two local runs of 8.1 recorded different image ids for
   it (found by the evidence comparison).
