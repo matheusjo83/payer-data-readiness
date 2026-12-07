@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:26:19Z",
+      "digest": "sha256:84d270924b6429f6865436ab5737b1d1efea06e588eec6786d692561643d1471",
+      "expires_at": "2027-03-07T22:11:10Z",
+      "file": "scale-evidence.zip",
+      "id": 16111317266,
+      "name": "scale-evidence",
+      "size_in_bytes": 528769
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:19:06Z",
+      "digest": "sha256:42c6603e69e1642a44058084871e3b643646d93d0b21d4aec926a7cb89089bda",
+      "expires_at": "2027-03-07T22:11:10Z",
+      "file": "scale-results-10x.zip",
+      "id": 16109703059,
+      "name": "scale-results-10x",
+      "size_in_bytes": 242114
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:15:42Z",
+      "digest": "sha256:eddd0e887effe140590db00dbe5e63786dd8d3b750bb1883cb8b19d1785bf6f3",
+      "expires_at": "2027-03-07T22:11:10Z",
+      "file": "scale-results-1x.zip",
+      "id": 16110610585,
+      "name": "scale-results-1x",
+      "size_in_bytes": 241394
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:26:01Z",
+      "digest": "sha256:4c81e22bcadd8d9787c0ba92175dcb4089cd5d80a717c60054ead9a800c8a124",
+      "expires_at": "2027-03-07T22:11:10Z",
+      "file": "scale-results-30x.zip",
+      "id": 16112190135,
+      "name": "scale-results-30x",
+      "size_in_bytes": 244272
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-07T22:11:08Z",
+    "event": "workflow_dispatch",
+    "head_branch": "phase-8-closeout",
+    "head_sha": "3ce7e461bfca0fc7c7185c0a656a4672dc8118e1",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/47931266814",
+    "id": 47931266814,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 34,
+    "run_started_at": "2026-12-07T22:11:08Z",
+    "status": "completed",
+    "updated_at": "2026-12-07T22:26:23Z"
+  },
+  "snapshot": "snapshots.json"
+}
