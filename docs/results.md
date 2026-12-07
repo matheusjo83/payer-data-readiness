@@ -1117,8 +1117,88 @@ From 2026-11-29, item 8.1 (merged on 2026-11-30, `a2d45a2`). The format and the 
   run of `main` before the item (46284952674, 30m43s), and the CI run of the merge
   (46332686437) 29m48s, also with no step more than 30 s off: `make evidence-test` adds no
   measurable time.
-- **Not done yet.** The acceptance's rerun of v3.5.0 (`pipeline_ref: v3.5.0`, three runs one after
-  the other) runs in the week of the 8.2 campaign, so that both stages share the code system cache.
+- **The acceptance's rerun of v3.5.0** ran in the 8.2 campaign (below): three runs of the v3.5.0
+  pipeline with the current harness, 0 problems in their packages. The historical figures fall
+  within the reruns' range at 1x (255 s; reruns 243–442 s) and 30x (5,741 s; 5,372–9,149 s), not at
+  10x (1,660 s; 1,907–3,029 s, median 1,948 s): of the five runs of the v3.5.0 pipeline at 10x
+  (the historical one, 8.1's and these three) the historical one is the fastest, and its runner's
+  CPU model was not recorded, so the difference is not explained beyond the runners' spread
+  described below.
+
+### Terminology check join plan (item 8.2)
+
+Item 8.2 (merged on 2026-11-30, `d6e237a`, with the repeatable change batch): each code system
+reference carries its system as a column and the joins are on (system, code), so DuckDB plans hash
+joins instead of a blockwise nested loop ([architecture.md](architecture.md), terminology). The
+campaign measured it against the v3.5.0 pipeline on `main`'s harness, both stages on the same
+datasets and code system releases.
+
+- **The campaign.** Six `Scale benchmark` runs dispatched on `main` one after the other, between
+  2026-11-30 23:03 and 2026-12-01 06:29 UTC, alternating the two stages: rerun baseline
+  (`pipeline_ref: v3.5.0`, pipeline `fb4d005`)
+  [46532999536](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46532999536),
+  [46563165291](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46563165291),
+  [46576671911](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46576671911);
+  after the join fix (pipeline `d6e237a`, the merge of 8.2, before 8.3 and the identity items)
+  [46555192050](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46555192050),
+  [46574710343](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46574710343),
+  [46588980691](https://github.com/matheusjo83/payer-data-readiness/actions/runs/46588980691).
+  Every run had `terminology_week: 2026-49` (a cache hit in all 18 jobs, the same code system files
+  by SHA-256). All 18 jobs green, `make scale-check` 46 of 46 in each, and the 24 packages (one per job
+  and one per run) verify with 0 problems. The artifacts expire on 2027-03-01; the
+  archive keeps them (branch `quality-history`, `scale/<run id>/`). An earlier dispatch,
+  46524567118, was cancelled: the harness could not record the change batch's clock for a pipeline
+  older than its generator's sidecar files (fixed in item 8.4 before the campaign).
+- **Same data in both stages.** At each factor, the six runs have the same dataset fingerprint,
+  and the 256 quality metrics that are not times, memory or CPU (volumes, loads, CDC
+  reconciliation, data quality issues, view parity, terminology counts, identity resolution and
+  its evaluation, candidate pairs, dbt tests, gates) are equal in all
+  six: the change batch, now repeatable, and the pinned code systems leave nothing else to differ.
+  The quality gates that failed in v3.5.0 fail the same (identity at 10x and 30x).
+- **Equivalence.** `make terminology-equivalence` against v3.5.0 ran once per factor, in the
+  first after-joins run, after its timed steps: 189,754, 1,898,259 and 5,654,954 rows at 1x, 10x
+  and 30x, `except all` 0 rows in each direction, the 64-row aggregate equal both ways, no null
+  code, system or service date on either side. Outside dbt, the old query took 104.8, 755.7 and
+  2,661.9 s and the new one 5.0, 18.0 and 57.5 s on the same lakehouse.
+
+Time (seconds), median of three runs per stage, minimum–maximum in brackets; `terminology_code_check`
+from dbt's run results of the full build:
+
+| | Stage | 1x | 10x | 30x |
+|---|---|---:|---:|---:|
+| `terminology_code_check` | historical baseline (n = 1) | 90.2 | 761.4 | 2,658.6 |
+| | rerun baseline | 109.4 [80.0–164.8] | 898.9 [884.7–1,364.5] | 2,677.3 [2,448.3–4,344.6] |
+| | after the join fix | 7.6 [7.3–8.0] | 66.0 [57.9–85.8] | 192.7 [167.6–196.7] |
+| | change | −93.1% | −92.7% | −92.8% |
+| Rest of the full build | rerun baseline | 34.7 [30.3–43.1] | 50.3 [49.3–76.6] | 136.7 [127.7–191.9] |
+| | after the join fix | 31.1 [29.9–35.1] | 54.1 [51.6–71.3] | 135.9 [121.3–136.6] |
+| Full dbt build | rerun baseline | 144.1 [110.3–207.9] | 949.2 [934.0–1,441.0] | 2,814.1 [2,575.9–4,536.5] |
+| | after the join fix | 38.4 [37.5–43.0] | 120.1 [109.5–157.1] | 328.6 [288.9–333.3] |
+| | change | −73.4% | −87.3% | −88.3% |
+| Full rebuild after the changes | rerun baseline | 150.6 [114.2–206.4] | 959.5 [935.8–1,529.0] | 2,805.9 [2,710.9–4,479.3] |
+| | after the join fix | 37.7 [37.5–44.9] | 124.4 [116.9–164.1] | 324.3 [290.7–327.4] |
+| Whole benchmark | rerun baseline | 318.2 [243.2–442.0] | 1,947.8 [1,907.3–3,028.8] | 5,703.5 [5,371.7–9,149.2] |
+| | after the join fix | 96.4 [94.9–112.2] | 283.6 [263.2–373.5] | 736.6 [660.5–744.9] |
+| | change | −69.7% | −85.4% | −87.1% |
+
+- **Target met.** The hypothesis was at least 90% less time for the terminology check at 30x; the
+  medians give 92.8% (2,677.3 to 192.7 s; against the historical 2,658.6 s, also 92.8%), and the
+  slowest after-joins run (196.7 s) is 92% under the fastest rerun (2,448.3 s). The other steps
+  did not move: the rest of the build is within its range in both stages, and the peak memory of
+  the full build is about the same (30x medians 8,494 and 8,634 MB).
+- **What is left.** The check is still the largest model in the build after the fix: 20% of it at
+  1x, 55% at 10x and 59% at 30x. What remains is mostly the ViewDefinition's JSON extraction
+  (`eob_codes`), item 8.3's subject; its stage (after the compiler) is measured in item 8.8.
+- **The runners' spread.** The 18 jobs ran on five CPU models (AMD EPYC 7763, 9V45 and 9V74, Intel
+  Xeon 6975P-C and Platinum 8573C), all with 4 CPUs, and on runners reporting 15.3 or 15.6 GB, so
+  DuckDB's memory limit (a share of it) was 10,991 or 11,188 MB; `compare` lists these as the facts
+  not equal within a stage. The two slowest rerun jobs, 30x in 46532999536 (4,536.5 s build) and
+  10x in 46563165291 (1,441.0 s), both ran on the EPYC 7763; whether the CPU model is the cause was
+  not established (one job per CPU model and factor is not enough). The medians are reported
+  because of these outliers.
+- **Time in CI.** The pull request's CI run (46519183771) took 21m31s against 22m25s for the run
+  of `main` before it (46410288253); only the dbt build moved (117 to 38 s), every other step
+  within 15 s.
 
 ## Documentation and test coverage
 
