@@ -1200,6 +1200,61 @@ from dbt's run results of the full build:
   of `main` before it (46410288253); only the dbt build moved (117 to 38 s), every other step
   within 15 s.
 
+### Identity evaluation on other datasets (item 8.4)
+
+Item 8.4 (merged on 2026-11-30) added the evaluation metrics (`gold.identity_eval_metrics`: pair
+metrics for the linkage and the dedupe, cluster metrics for the merged persons;
+`gold.identity_pr_curve`; blocking completeness per rule in the benchmark) and the `seed` input of
+the scale workflow. The thresholds and rules were tuned on seed 42 (the calibration dataset); items
+8.6 and 8.7 tuned only on it. These runs measure the models as they are on `main` after 8.6 and 8.7,
+on datasets generated with other seeds; nothing was changed for them.
+
+- **The runs.** Four `Scale benchmark` runs dispatched on `main` (`f4c9c5f`) one after the other
+  on 2026-12-07: seed 1001 at 1x, 10x and 30x
+  [47868602827](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47868602827);
+  seed 1002 at 1x
+  [47871623536](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47871623536);
+  seed 1003 at 1x
+  [47872754318](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47872754318);
+  and seed 42 at 1x, 10x and 30x on the same commit, as the control
+  [47873917644](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47873917644).
+  All jobs green, `make scale-check` 46 of 46 in each job, every evidence package verifies with 0
+  problems. The seed 42 figures equal those reported for items 8.6 and 8.7 at every factor (1x
+  linkage recall 97.33%, 30x 79.99% with 1 wrong link and 1.66 million candidate pairs).
+
+Splink, by the model alone (before review), against the generator's ground truth:
+
+| Dataset | Factor | Linkage recall | Wrong links | Linkage review | Dedupe recall | Dedupe precision | Dedupe review | Persons cluster F1 | Gates failed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| seed 42 (calibration) | 1x | 97.33% | 0 | 93 | 96.81% | 100% | 29 | 0.985 | none |
+| seed 1001 | 1x | 97.27% | 0 | 88 | 95.88% | 100% | 24 | 0.985 | none |
+| seed 1002 | 1x | 97.21% | 1 | 89 | 98.96% | 100% | 22 | 0.985 | linkage |
+| seed 1003 | 1x | 97.30% | 0 | 98 | 100% | 100% | 28 | 0.986 | none |
+| seed 42 (calibration) | 10x | 91.76% | 3 | 2,253 | 62.51% | 100% | 428 | 0.958 | linkage |
+| seed 1001 | 10x | 91.23% | 5 | 2,354 | 62.32% | 100% | 419 | 0.954 | linkage |
+| seed 42 (calibration) | 30x | 79.99% | 1 | 17,727 | 62.73% | 99.89% | 1,360 | 0.882 | linkage, dedupe |
+| seed 1001 | 30x | 79.48% | 1 | 18,144 | 62.90% | 99.89% | 1,394 | 0.878 | linkage, dedupe |
+
+- **Recall generalizes.** At 1x the linkage recall of the three evaluation datasets is within 0.12
+  points of the calibration one (97.21–97.30% against 97.33%), and at 10x and 30x seed 1001 is
+  within 0.6 points of seed 42. The dedupe recall varies more at 1x (95.88–100% against 96.81%):
+  the datasets have about 95 duplicate pairs each, so one pair is about one point. At 10x and 30x
+  it is about 62–63% on both seeds, the limit architecture.md explains (pairs of different people
+  who look alike in every field the dedupe compares).
+- **Precision does not hold everywhere.** Seed 1002 has one wrong automatic link at 1x, so the
+  linkage gate fails there, as it does not on the calibration dataset. The cardholder is a
+  `same_name` record of the generator (a PBM person who is not a member) with the same first and
+  last name, gender, ZIP code and state as a member whose legacy birth date is missing; with the
+  birth date absent nothing separates them, and the model linked them with probability 0.994
+  (reproduced locally with `make scale SCALE=1 SEED=1002`: the same wrong link, the same recall).
+  It is the known limit item 8.6 documented at 30x (a look-alike of a member whose legacy birth
+  date is invalid), now seen at the base volume on another dataset. The dataset has 26 members
+  named Robert Nguyen among 5,000, as the generator draws from 210 name combinations; item 8.5's
+  scenario with public name distributions is where this is expected to change. At 10x seed 1001
+  has 5 wrong links against seed 42's 3; their causes were not examined one by one.
+- **Gates.** No threshold or gate was changed. The gates that fail at 10x and 30x fail on both
+  seeds; the 1x linkage gate fails on one evaluation dataset of three.
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the
