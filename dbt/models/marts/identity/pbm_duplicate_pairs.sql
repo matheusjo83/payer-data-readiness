@@ -4,8 +4,10 @@
 -- identity_auto_link_probability and the first names are alike: the same name, a
 -- nickname of it or a Jaro-Winkler similarity of at least 0.88 (relatives such as
 -- twins share last name, birth date and address, and their first names can be as
--- close as mary and maria, which the 0.7 level let through at 10x; item 8.7); a likely
--- pair that fails a condition goes to human review. The payer's records weigh
+-- close as mary and maria, which the 0.7 level let through at 10x; item 8.7) and the
+-- birth dates, when both are known, are at most a year apart (Splink's birth date
+-- level 2 or above; item 8.11, as in member_xref); a likely pair that fails a
+-- condition goes to human review. The payer's records weigh
 -- in too, both ways, and never merge on their own: when each cardholder has a
 -- strong legacy candidate and the candidates are different members, the payer
 -- holds them as two people, so the pair is not merged automatically; when both
@@ -51,11 +53,13 @@ scored as (
             when match_probability < {{ review }} then 'same_legacy_candidate'
             when match_probability < {{ auto }} then 'probability_below_auto_link'
             when gamma_first_name in (0, 1) then 'first_name_disagrees'
+            when gamma_birth_date in (0, 1) then 'birth_date_disagrees'
             when different_members then 'different_legacy_members'
         end as review_reason,
         case
             when match_probability < {{ auto }} then 'review'
             when gamma_first_name in (0, 1) then 'review'
+            when gamma_birth_date in (0, 1) then 'review'
             when different_members then 'review'
             else 'duplicate'
         end as model_status

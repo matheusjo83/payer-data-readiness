@@ -6,6 +6,12 @@
 --     Jaro-Winkler similarity of at least 0.88 (guard against relatives who
 --     share last name, birth date and address, e.g. twins, whose first names can
 --     be as close as mary and maria; item 8.6);
+--   * the birth dates, when both are known, are at most a year apart (Splink's
+--     birth date level 2 or above: equal, day and month swapped, one character
+--     apart, within a month or a year). A person who shares a rare name and a ZIP
+--     code with a member but was born years apart is someone else; with public
+--     name distributions the shared name outweighed the birth date (item 8.5),
+--     so the model's score alone linked them (birth date guard, item 8.11);
 --   * no second candidate reaches identity_review_probability;
 --   * no other PBM person is linked to the same member. Cardholders of one
 --     person (gold.pbm_persons: duplicate cardholder IDs) may share a member.
@@ -39,10 +45,12 @@ proposed as (
         b.match_weight,
         b.second_probability,
         b.gamma_first_name in (0, 1) as first_name_disagrees,
+        b.gamma_birth_date in (0, 1) as birth_date_disagrees,
         case
             when b.match_probability is null or b.match_probability < {{ review }} then 'unmatched'
             when b.match_probability < {{ auto }} then 'review'
             when b.gamma_first_name in (0, 1) then 'review'
+            when b.gamma_birth_date in (0, 1) then 'review'
             when coalesce(b.second_probability, 0) >= {{ review }} then 'review'
             else 'linked'
         end                    as proposed_status
@@ -128,6 +136,7 @@ select
         when proposed_status = 'unmatched' then 'no_likely_candidate'
         when match_probability < {{ auto }} then 'probability_below_auto_link'
         when first_name_disagrees then 'first_name_disagrees'
+        when birth_date_disagrees then 'birth_date_disagrees'
         else 'second_candidate'
     end                                                                  as reason,
     case when decision is not null then 'review' else 'model' end      as decided_by,

@@ -206,6 +206,26 @@ Critical path: 8.1 → 8.4 → 8.6 / 8.7 → 8.8. Item 8.0 is independent and ha
 - **Acceptance:** no wrong merge (`assert_identity_dedupe_quality` unchanged); recall higher at 1x,
   10x and 30x, or the reason it cannot be documented; pair and cluster metrics reported.
 
+### 8.11 Birth date guard in record linkage and deduplication
+
+Added on 2026-12-07, after item 8.5 (decided by Matheus Julio de Oliveira: option A of three, then
+the guard of three designs), before 8.8 so that the consolidated benchmark measures it.
+
+- **Class, complexity:** required, S. **Depends on:** 8.5.
+- **Problem:** in the public-names scenario the models linked 27, 263 and 732 cardholders to the
+  wrong member at 1x, 10x and 30x and merged different people (dedupe precision about 88%): people
+  who share a rare first and last name and a ZIP code with a member but were born years apart. At
+  1x every wrong link and merge had birth dates more than a year apart (Splink's birth date levels
+  0 and 1), and one correct link of 2,981.
+- **Alternatives:** a guard like the first-name guard (both birth dates known and more than a year
+  apart: review, not an automatic link or merge); fixing the weight of the model's disagreeing
+  birth date level by hand; dropping the term frequency adjustments of the names. The guard was
+  chosen: it is local and visible, the other two change the model's calibration or remove the
+  evidence that raised recall.
+- **Acceptance:** no wrong automatic link or merge with birth dates more than a year apart, in both
+  scenarios, at 1x, 10x and 30x; the original scenario's recall about unchanged; the review queue's
+  growth reported; the evaluation seeds at 1x.
+
 ### 8.8 Consolidated benchmark
 
 - **Class, complexity:** required, M. **Depends on:** 8.0 to 8.7.
@@ -298,4 +318,5 @@ Problems outside the current items. They are not added to a release automaticall
 | 8.7 | merged (PR #39, 2026-11-30): first-name guard (level >= 2) and state comparison in the dedupe; 1x recall 67.0% -> 96.8% (seed 42), 70.1% -> 95.9% (seed 1001), 0 wrong merges; 10x wrong merges 3 -> 0 and 30x 4 -> 2, recall unchanged at both (reason in architecture.md) |
 | 8.6 | merged (PR #40, 2026-12-01): first-name guard (level >= 2), day-month swapped birth date level, blocking first+last name+birth year; wrong links 10x 6 -> 3, 30x 2 -> 1; candidate pairs -97%; recall about unchanged (1x -0.6/-0.8 points, 10x -0.1, 30x +0.0) and review queue about unchanged: the state comparison's recall gain (30x 92.8%) came with 19 wrong links (homonyms of this generator) and was left out (architecture.md) |
 | 8.5 | done (PR #45, 2026-12-07; [ADR 0003](adr/0003-public-names-scenario.md); results in [results.md](results.md#public-names-scenario-item-85)): the public-names scenario (`--names public`) with the original unchanged (same dataset fingerprint at 1x/10x/30x); linkage recall 96.4-96.8% and dedupe recall 95.6-99.0% at every factor (original 80.0% and 62.7% at 30x), but 27/263/732 wrong links and dedupe precision about 88%: the generator's `same_name` look-alikes, whose rare shared name and ZIP code outweigh a different birth date; follow-up left for a decision |
+| 8.11 | in progress (2026-12-07): birth date guard in member_xref and pbm_duplicate_pairs (levels 0 and 1: review, reason birth_date_disagrees), dbt unit tests; measurement pending |
 | 8.8–8.10, 9.x, 10.x | not started |
