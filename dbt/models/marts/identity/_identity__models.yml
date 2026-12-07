@@ -154,7 +154,8 @@ models:
         description: >
           Why the model sent the pair to review: same_legacy_candidate (the pair's own score is
           below identity_review_probability, but both cardholders have the same likely member),
-          probability_below_auto_link, first_name_disagrees or different_legacy_members.
+          probability_below_auto_link, first_name_disagrees, birth_date_disagrees (both birth dates known
+          and more than a year apart) or different_legacy_members.
       - name: status
         description: duplicate, review or distinct, after the review decisions.
         data_tests:
@@ -223,7 +224,8 @@ models:
       - name: reason
         description: >
           Why the cardholder was not linked automatically: probability_below_auto_link,
-          first_name_disagrees, second_candidate, member_claimed_twice or no_likely_candidate;
+          first_name_disagrees, birth_date_disagrees (both birth dates known and more than a year
+          apart), second_candidate, member_claimed_twice or no_likely_candidate;
           confirmed_in_review or rejected_in_review when a reviewer decided.
       - name: decided_by
         description: model or review.

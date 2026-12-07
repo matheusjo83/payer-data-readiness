@@ -1,0 +1,75 @@
+# Unit tests of the birth date guard (item 8.11) in gold.member_xref and
+# gold.pbm_duplicate_pairs: with the Splink score above the automatic link
+# probability and the first names alike, the pair is linked or merged only when
+# the birth dates are at most a year apart (Splink's birth date level 2 or above)
+# or one of them is missing (level -1); levels 1 (within ten years) and 0 go to
+# review. Each fixture row is one case. `dbt build` runs them before the models;
+# alone: `dbt test --select member_xref,pbm_duplicate_pairs,test_type:unit`.
+version: 2
+
+unit_tests:
+  - name: member_xref_birth_date_guard
+    model: member_xref
+    description: >
+      Linkage: equal birth dates (level 6), within a year (2) and a missing one (-1) link
+      automatically; within ten years (1) and further apart (0) go to review with reason
+      birth_date_disagrees.
+    given:
+      - input: ref('identity_matches_splink')
+        rows:
+          - {cardholder_id: RX1, member_id: M1, match_weight: 20, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 6}
+          - {cardholder_id: RX2, member_id: M2, match_weight: 20, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 2}
+          - {cardholder_id: RX3, member_id: M3, match_weight: 20, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 1}
+          - {cardholder_id: RX4, member_id: M4, match_weight: 20, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 0}
+          - {cardholder_id: RX5, member_id: M5, match_weight: 20, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: -1}
+      - input: ref('stg_pbm__members')
+        rows:
+          - {cardholder_id: RX1}
+          - {cardholder_id: RX2}
+          - {cardholder_id: RX3}
+          - {cardholder_id: RX4}
+          - {cardholder_id: RX5}
+      - input: ref('pbm_persons')
+        rows:
+          - {cardholder_id: RX1, pbm_person_id: RX1}
+          - {cardholder_id: RX2, pbm_person_id: RX2}
+          - {cardholder_id: RX3, pbm_person_id: RX3}
+          - {cardholder_id: RX4, pbm_person_id: RX4}
+          - {cardholder_id: RX5, pbm_person_id: RX5}
+      - input: ref('identity_review_decisions')
+        rows: []
+    expect:
+      rows:
+        - {cardholder_id: RX1, model_status: linked, reason: null}
+        - {cardholder_id: RX2, model_status: linked, reason: null}
+        - {cardholder_id: RX3, model_status: review, reason: birth_date_disagrees}
+        - {cardholder_id: RX4, model_status: review, reason: birth_date_disagrees}
+        - {cardholder_id: RX5, model_status: linked, reason: null}
+
+  - name: pbm_duplicate_pairs_birth_date_guard
+    model: pbm_duplicate_pairs
+    description: >
+      Deduplication: equal birth dates (level 5), within a year (2) and a missing one (-1)
+      merge automatically; within ten years (1) and further apart (0) go to review with reason
+      birth_date_disagrees; a first name that disagrees keeps its own reason.
+    given:
+      - input: ref('identity_pbm_duplicates_splink')
+        rows:
+          - {cardholder_id: RX1, other_cardholder_id: RX11, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 5}
+          - {cardholder_id: RX2, other_cardholder_id: RX12, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 2}
+          - {cardholder_id: RX3, other_cardholder_id: RX13, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 1}
+          - {cardholder_id: RX4, other_cardholder_id: RX14, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: 0}
+          - {cardholder_id: RX5, other_cardholder_id: RX15, match_probability: 0.999, gamma_first_name: 4, gamma_birth_date: -1}
+          - {cardholder_id: RX6, other_cardholder_id: RX16, match_probability: 0.999, gamma_first_name: 1, gamma_birth_date: 0}
+      - input: ref('identity_matches_splink')
+        rows: []
+      - input: ref('identity_review_decisions')
+        rows: []
+    expect:
+      rows:
+        - {cardholder_id: RX1, model_status: duplicate, review_reason: null}
+        - {cardholder_id: RX2, model_status: duplicate, review_reason: null}
+        - {cardholder_id: RX3, model_status: review, review_reason: birth_date_disagrees}
+        - {cardholder_id: RX4, model_status: review, review_reason: birth_date_disagrees}
+        - {cardholder_id: RX5, model_status: duplicate, review_reason: null}
+        - {cardholder_id: RX6, model_status: review, review_reason: first_name_disagrees}

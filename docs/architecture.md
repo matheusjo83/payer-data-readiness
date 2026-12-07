@@ -675,6 +675,13 @@ Identity resolution happens in the data layer, before anything reaches the API:
   threshold separates them, since the score depends on the comparison profile alone. The state is
   therefore left out of the linkage, and the recall it would bring is for a dataset that tells such
   people apart (8.5) to show. Thresholds did not change.
+- **Birth date guard (item 8.11).** Neither model links or merges automatically when both birth
+  dates are known and more than a year apart (Splink's birth date levels 0 and 1); such a pair
+  goes to review with reason `birth_date_disagrees`. In the public-names scenario (item 8.5) a rare
+  first and last name and a ZIP code shared with a member outweighed a birth date years apart, and
+  the models linked or merged people who were not the same; in the original scenario, where every
+  name is shared by hundreds, the birth date decided anyway. Typos of a birth date (a digit, day and
+  month swapped) stay in the levels above. `_identity__unit_tests.yml` pins each level.
 - **Review.** Reviewers' decisions are a versioned dbt seed, `identity_review_decisions`, applied
   over the model: a `match` can pick any scored candidate, a `no_match` keeps the records apart.
   `member_xref` and `pbm_duplicate_pairs` keep the model's own decision next to the final one and
