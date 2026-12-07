@@ -1,0 +1,63 @@
+{
+  "sources": {
+    "ssa_names.zip": {
+      "what": "SSA national data on the relative frequency of given names in the population of U.S. births where the individual has a Social Security Number (yob1880.txt to yob2025.txt)",
+      "url": "https://www.ssa.gov/oact/babynames/names.zip",
+      "release": "data through 2025 (yob2025.txt), downloaded by hand on 2026-11-30",
+      "sha256": "cd78e975ed7bb358e018dd62fbe14ced89295e9581c49172ca4eedcb011b3724",
+      "terms": "U.S. government work (Social Security Administration), public domain; names with fewer than 5 occurrences in a year are not in the files",
+      "manual": true
+    },
+    "census2010_surnames.zip": {
+      "what": "Frequently occurring surnames from the 2010 Census (Names_2010Census.csv)",
+      "url": "https://www2.census.gov/topics/genealogy/2010surnames/names.zip",
+      "release": "2010 Census, surnames occurring 100 or more times; downloaded by hand on 2026-12-07",
+      "sha256": "117c41cb4668727b7627b2845b6df3f83eb2a22a1813f42c0ff4bdcab86de135",
+      "terms": "U.S. government work (U.S. Census Bureau), public domain",
+      "manual": true
+    },
+    "zcta_county_2020.txt": {
+      "what": "2020 ZIP Code Tabulation Area (ZCTA5) to county relationship file",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt",
+      "release": "2020 Census relationship files",
+      "sha256": "3ed41278d637dc249e0323306f68be8a6c234e3090f4de88ef328dee71aeaaaf",
+      "terms": "U.S. government work (U.S. Census Bureau), public domain; ZCTAs approximate USPS ZIP codes",
+      "manual": false
+    },
+    "nicknames.csv": {
+      "what": "carltonnorthern/nicknames, names.csv (name1, relationship, name2)",
+      "url": "https://raw.githubusercontent.com/carltonnorthern/nicknames/ed160b3af2d17e1af8ebd570f10a10e4dade4ff4/names.csv",
+      "release": "commit ed160b3af2d17e1af8ebd570f10a10e4dade4ff4 (2026-08-02)",
+      "sha256": "e6a4e5a55ca5b47a4146dbc118f26c71c63053d4b79ca9659de8e74efb65847e",
+      "terms": "Apache License 2.0 (https://github.com/carltonnorthern/nicknames/blob/ed160b3af2d17e1af8ebd570f10a10e4dade4ff4/License.txt)",
+      "manual": false
+    }
+  },
+  "derived": {
+    "first_names": {
+      "rows": 18000,
+      "names": 4436,
+      "rule": "years 1940-2022 summed by decade of birth; the 1000 most frequent names per decade and sex"
+    },
+    "last_names": {
+      "rows": 10000,
+      "rule": "the 10000 most frequent surnames, title case"
+    },
+    "zip_codes": {
+      "rows": 4179,
+      "by_state": {
+        "AR": 614,
+        "LA": 539,
+        "NM": 373,
+        "OK": 664,
+        "TX": 1989
+      },
+      "rule": "each ZCTA assigned to the state where it has the most land"
+    },
+    "nicknames": {
+      "rows": 1144,
+      "rule": "has_nickname pairs whose formal name is a first name above; a nickname of several formal names keeps the most frequent"
+    }
+  },
+  "generated_by": "python scripts/public_names.py derive"
+}

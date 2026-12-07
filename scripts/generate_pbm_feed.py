@@ -37,6 +37,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "legacy_db" / "seed"))
+import name_scenarios  # noqa: E402
 from claim_details import NDC_CODES  # noqa: E402
 from generate_legacy_data import (  # noqa: E402
     DEFAULT_AS_OF, FIRST, LAST, PG_DSN, STATES, connect_with_retry, npi_with_check_digit, write_generation,
@@ -137,7 +138,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--as-of", type=date.fromisoformat, default=DEFAULT_AS_OF)
+    ap.add_argument("--names", choices=name_scenarios.SCENARIOS, default="original",
+                    help="name and ZIP code scenario, as the legacy data was generated (item 8.5)")
     args = ap.parse_args()
+    names = name_scenarios.load(args.names)
     rng = random.Random(args.seed + 2)   # its own stream, independent of the legacy generator
     members, coverage = load_legacy(args.as_of)
     claim_window = (date(2024, 1, 1), args.as_of - timedelta(days=1))
@@ -158,8 +162,9 @@ def main() -> None:
             gender = rng.choice(["M", "F"])
             variations.append("legacy_gender_invalid")
         if rng.random() < RATE_NICKNAME:
-            if first in NICKNAMES:
-                first = NICKNAMES[first]
+            nick = NICKNAMES.get(first) if names is None else names.nickname(rng, first)
+            if nick:
+                first = nick
                 variations.append("nickname")
             else:
                 first = typo(rng, first)
@@ -171,7 +176,7 @@ def main() -> None:
             last = typo(rng, last)
             variations.append("last_typo")
         if rng.random() < RATE_LAST_CHANGED:
-            last = rng.choice([n for n in LAST if n != last])
+            last = rng.choice([n for n in LAST if n != last]) if names is None else names.other_last_name(rng, last)
             variations.append("last_changed")
         if rng.random() < RATE_DOB_SWAPPED and dob.day <= 12 and dob.day != dob.month:
             dob = dob.replace(month=dob.day, day=dob.month)
@@ -183,7 +188,7 @@ def main() -> None:
         if missing_dob:
             variations.append("dob_missing")
         if rng.random() < RATE_ZIP_MOVED:
-            zip_code = f"{rng.randint(73301, 79999)}"
+            zip_code = f"{rng.randint(73301, 79999)}" if names is None else names.zip_code(rng, state.strip())
             variations.append("zip_moved")
         if rng.random() < RATE_GENDER_MISSING:
             gender = None
@@ -193,8 +198,14 @@ def main() -> None:
 
     n_members = len(people)
     for _ in range(round(n_members * RATE_PBM_ONLY)):
-        record = [rng.choice(FIRST), rng.choice(LAST), rand_date(rng, date(1940, 1, 1), date(2022, 12, 31)),
-                  rng.choice(["M", "F", "F", "M", "U"]), f"{rng.randint(73301, 79999)}", rng.choice(STATES)]
+        if names is None:
+            record = [rng.choice(FIRST), rng.choice(LAST), rand_date(rng, date(1940, 1, 1), date(2022, 12, 31)),
+                      rng.choice(["M", "F", "F", "M", "U"]), f"{rng.randint(73301, 79999)}", rng.choice(STATES)]
+        else:
+            dob, gender, state = (rand_date(rng, date(1940, 1, 1), date(2022, 12, 31)),
+                                  rng.choice(["M", "F", "F", "M", "U"]), rng.choice(STATES))
+            record = [names.first_name(rng, gender, dob), names.last_name(rng), dob, gender,
+                      names.zip_code(rng, state), state]
         people.append((record, [None, "pbm_only", ""], None))
     for case, rate in (("same_name", RATE_SAME_NAME), ("twin", RATE_TWIN)):
         for _ in range(round(n_members * rate)):
@@ -208,8 +219,13 @@ def main() -> None:
                 record = [first.strip(), last.strip(), other, gender if gender in ("M", "F", "U") else None,
                           zip_code.strip(), state]
             else:
-                record = [rng.choice([n for n in FIRST if n != first.strip()]), last.strip(), dob,
-                          rng.choice(["M", "F"]), zip_code.strip(), state]
+                if names is None:
+                    record = [rng.choice([n for n in FIRST if n != first.strip()]), last.strip(), dob,
+                              rng.choice(["M", "F"]), zip_code.strip(), state]
+                else:
+                    sex = rng.choice(["M", "F"])
+                    record = [names.other_first_name(rng, sex, dob, first.strip()), last.strip(), dob, sex,
+                              zip_code.strip(), state]
             people.append((record, [None, case, ""], None))
 
     # Cardholder IDs are assigned in shuffled order, so they reveal nothing about the legacy order.
@@ -266,11 +282,12 @@ def main() -> None:
         first, last, dob, gender, zip_code, state = record
         variations = []
         if dup_rng.random() < RATE_DUP_ZIP_MOVED:
-            zip_code = f"{dup_rng.randint(73301, 79999)}"
+            zip_code = f"{dup_rng.randint(73301, 79999)}" if names is None else names.zip_code(dup_rng, state)
             variations.append("zip_moved")
         if dup_rng.random() < RATE_DUP_NICKNAME:
-            if first in NICKNAMES:
-                first = NICKNAMES[first]
+            nick = NICKNAMES.get(first) if names is None else names.nickname(dup_rng, first)
+            if nick:
+                first = nick
                 variations.append("nickname")
             else:
                 first = typo(dup_rng, first)
@@ -307,7 +324,7 @@ def main() -> None:
     cases["duplicate"] = len(duplicates)
     print(f"PBM feed: {len(members_rows)} cardholders ({cases}), {len(pharmacies)} pharmacies, "
           f"{len(claim_rows)} claims, as of {args.as_of}. Written to {OUT_DIR}/")
-    write_generation("pbm", {"seed": args.seed, "as_of": args.as_of.isoformat()})
+    write_generation("pbm", {"seed": args.seed, "as_of": args.as_of.isoformat(), "names": args.names})
 
 
 if __name__ == "__main__":

@@ -875,6 +875,17 @@ volume and how fast.
   implied. The change batch also gets the generator's reference date (`--as-of`), so it runs on a
   fixed clock and the same commit gives the same batch; the package records its clock
   (`parameters.change_batch_clock`; the wall clock for the v3.5.0 historical baseline).
+- **Name scenarios (item 8.5, [ADR 0003](adr/0003-public-names-scenario.md)).** `--names public`
+  (`make scale NAMES=public`, the workflow's `names` input) runs the additional public-names
+  scenario: the generators draw first names by sex and decade of birth from the SSA baby names,
+  last names from the 2010 Census surnames and ZIP codes among the 2020 ZCTAs of the member's state
+  (`legacy_db/seed/name_scenarios.py`, tables in `legacy_db/seed/public_names/` derived by
+  `scripts/public_names.py` from originals pinned by SHA-256), the change batch moves a member to a
+  ZIP code of its state, and `identity_people` uses the nickname seed of the scenario
+  (`first_name_nicknames_public`, dbt var `name_scenario`). Every injected variation keeps its
+  rate. The original scenario stays the default and takes the same code path, so its data is
+  unchanged; the packages record the scenario (`parameters.names`). `make names-test` (in CI)
+  checks the tables, `make public-names` derives them again from the originals.
 - **Campaigns.** The workflow's inputs: `stage` names the campaign stage of the run (backlog,
   Experimental method); `pipeline_ref` runs another ref's pipeline (`dbt`, `ingestion`,
   `legacy_db`, `fhir`, `docker-compose.yml`, `requirements.txt`, the PBM generator and the

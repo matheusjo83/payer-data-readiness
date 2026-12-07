@@ -90,11 +90,11 @@ SCALE_FIELDS = [
 ]
 # Facts added after the first packages: stated by the newer ones, not required of
 # the older (the v3.5.0 historical baseline in evidence/ predates them).
-SCALE_FIELDS_SINCE = ["parameters.change_batch_clock"]
+SCALE_FIELDS_SINCE = ["parameters.change_batch_clock", "parameters.names"]
 # Facts that should be equal across the runs of one stage, for them to compare.
 SAME_IN_STAGE = [
     "dataset.fingerprint", "rules_version", "parameters.factor", "parameters.volumes",
-    "parameters.events_per_row", "parameters.change_batch_clock", "seeds.legacy", "seeds.pbm",
+    "parameters.events_per_row", "parameters.change_batch_clock", "parameters.names", "seeds.legacy", "seeds.pbm",
     "seeds.change_batch", "seeds.synthea", "versions.packages", "versions.containers", "versions.synthea",
     "runner.image", "runner.cpus",
     "runner.memory_gb", "limits.duckdb_memory_limit", "limits.duckdb_threads", "git.pipeline_commit",

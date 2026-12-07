@@ -46,6 +46,11 @@ on:
       seed:
         description: Seed of the generated data (42 = the calibration dataset; another = an evaluation dataset, item 8.4)
         default: "42"
+      names:
+        description: Name scenario of the generated data (original; public = SSA, Census and ZCTA tables, item 8.5)
+        default: original
+        type: choice
+        options: [original, public]
       terminology_equivalence_ref:
         description: After the timed steps, compare the terminology check with this ref's version (e.g. v3.5.0); empty = skip
         default: ""
@@ -165,7 +170,7 @@ jobs:
           EVIDENCE_TERMINOLOGY_CACHE: >-
             {"key": "terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}",
             "hit": ${{ steps.terminology.outputs.cache-hit == 'true' }}}
-        run: make scale SCALE="${{ matrix.factor }}" SEED="${{ inputs.seed || '42' }}"
+        run: make scale SCALE="${{ matrix.factor }}" SEED="${{ inputs.seed || '42' }}" NAMES="${{ inputs.names || 'original' }}"
 
       - name: Data quality history and dashboard
         env:

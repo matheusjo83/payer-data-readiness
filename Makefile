@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test terminology-equivalence dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -151,6 +151,12 @@ terminology-equivalence: ## Compare the terminology check with an earlier versio
 fhir-validate-test: ## Self-test of how fhir/validate.py counts codes of code systems the terminology server does not have (no validator run)
 	$(PY) fhir/validate.py selftest
 
+names-test: ## Self-test of the public-names scenario's tables (item 8.5): what the generators and the nickname seed expect of them
+	$(PY) scripts/public_names.py selftest
+
+public-names: ## Derive the public-names tables again from data/public_names/ (SSA and Census zips downloaded by hand, see scripts/public_names.py) and compare with the committed ones
+	$(PY) scripts/public_names.py verify
+
 change-batch-test: ## Check that the change batch is repeatable: twice from the same data with --seed and --as-of, the same tables row for row, in throwaway databases (after up)
 	$(PY) scripts/change_batch_test.py
 
@@ -158,8 +164,8 @@ evidence-verify: ## Verify the evidence packages under evidence/ (committed), da
 	$(PY) scripts/evidence.py verify $(wildcard data/scale/*/evidence data/evidence/*/ evidence/*/*/)
 
 SCALE ?= 1 10 30
-scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
-	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED))
+scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; NAMES=public the public-names scenario of item 8.5; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
+	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED)) $(if $(NAMES),--names $(NAMES))
 
 scale-check: ## Check the scale benchmark's results, their place in the quality history and the dashboard's Scale tab (after scale, dq-history, dashboard-up; writes data/scale/check.json)
 	$(PY) scripts/scale_check.py
