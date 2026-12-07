@@ -1255,6 +1255,59 @@ Splink, by the model alone (before review), against the generator's ground truth
 - **Gates.** No threshold or gate was changed. The gates that fail at 10x and 30x fail on both
   seeds; the 1x linkage gate fails on one evaluation dataset of three.
 
+### Public-names scenario (item 8.5)
+
+An additional scenario ([ADR 0003](adr/0003-public-names-scenario.md)): first names from the SSA
+baby names by sex and decade of birth, last names from the 2010 Census surnames, ZIP codes among the
+2020 ZCTAs of the member's state, nicknames from a public list; every injected variation at the
+original rate, the models, thresholds and gates unchanged. Reported apart from the original
+scenario, which it does not replace.
+
+- **The runs.** On the pull request's branch (`demographic-scenario`), seed 42:
+  [47884053127](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47884053127)
+  (`names: public`, 1x, 10x and 30x) and the pull request's own run of the original scenario,
+  [47884042324](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47884042324).
+  All jobs green, `make scale-check` 46 of 46 in each, the 8 packages verify with 0 problems.
+- **The original scenario is unchanged.** In the pull request's run, at 1x, 10x and 30x, the dataset
+  fingerprint, every legacy table and the PBM files equal those of `main`'s seed-42 run
+  [47873917644](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47873917644), and so do
+  the identity and volume metrics.
+
+Splink, by the model alone, original against public names (seed 42, same volumes):
+
+| Factor | Scenario | Linkage recall | Wrong links | Linkage review | Dedupe recall | Dedupe precision | Persons cluster F1 | Link pairs | Dedupe pairs |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1x | original | 97.33% | 0 | 93 | 96.81% | 100% | 0.985 | 4,626 | 21,734 |
+| 1x | public names | 96.79% | 27 | 102 | 98.97% | 88.07% | 0.976 | 3,634 | 334 |
+| 10x | original | 91.76% | 3 | 2,253 | 62.51% | 100% | 0.958 | 204,386 | 2,316,125 |
+| 10x | public names | 96.56% | 263 | 1,023 | 95.60% | 87.55% | 0.975 | 88,076 | 26,976 |
+| 30x | original | 79.99% | 1 | 17,727 | 62.73% | 99.89% | 0.882 | 1,660,879 | 20,948,630 |
+| 30x | public names | 96.42% | 732 | 3,182 | 96.52% | 87.94% | 0.974 | 604,106 | 226,095 |
+
+- **Recall no longer falls with the volume.** With public names the linkage recall stays at
+  96.4–96.8% from 1x to 30x (original: 97.3% to 80.0%) and the dedupe recall at 95.6–99.0% (original:
+  96.8% to 62.7%); the review queue at 30x is 3,182 instead of 17,727 and the candidate pairs 64%
+  (linkage) and 99% (dedupe) fewer. The fall measured in the original scenario, which items 8.6 and
+  8.7 traced to look-alikes, comes from its 210 name combinations, not from the volume as such.
+- **Precision falls at every factor.** The wrong automatic links are 27, 263 and 732 (precision
+  99.1%, 99.1%, 99.2%) and the dedupe precision is about 88%, so both identity gates fail at every
+  factor, 1x included. At 1x all 27 wrong links are the generator's `same_name` records (a person
+  who is not a member, with a member's first and last name, ZIP code and gender and another birth
+  date, at 1% of the PBM's members; inspected in a local run that generated the same legacy tables and PBM files). With these
+  names a rare first and last name agreeing with the ZIP code outweighs a birth date that differs,
+  and the precision-recall curve shows no threshold that separates them (linkage precision 98.5–
+  98.8% from 0.5 to 0.99 at every factor). In the original scenario, where every name is shared by
+  hundreds, agreeing on the name was weak evidence and the birth date decided.
+- **What this does and does not show.** The generator injects `same_name` look-alikes at the same
+  rate whatever the names, so with public names it makes far more pairs of different people sharing
+  a rare name and a ZIP code than a population of that size would; the wrong links measure how the
+  model weighs a birth date that disagrees, not how often such pairs occur. No model, threshold,
+  rate or gate was changed in this item; what to do about the birth date's weight, or about the
+  look-alikes' rate in this scenario, is left for a decision.
+- **Time in CI.** The pull request's CI run took 22m19s against 21m57s for `main`
+  (47863627644); only the data quality step moved by more than 20 s (+20 s: `make names-test`
+  added to it).
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the

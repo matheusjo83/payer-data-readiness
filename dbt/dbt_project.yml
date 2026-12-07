@@ -12,6 +12,10 @@ vars:
   # months). Pinned to the legacy generator's --as-of so results do not depend
   # on the day dbt runs; override with --vars '{as_of_date: YYYY-MM-DD}'.
   as_of_date: "2026-09-28"
+  # Name scenario of the generated data (item 8.5): original (15 first and 14 last
+  # names) or public (SSA, Census and ZCTA tables, scripts/public_names.py), which
+  # selects the nickname seed of identity_people.
+  name_scenario: original
   # Identity resolution (gold.member_xref): Splink match probability at or above
   # which a cardholder is linked automatically, and at or above which it goes to
   # human review instead of being left unmatched.

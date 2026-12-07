@@ -31,6 +31,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
 
+import name_scenarios
 from claim_details import claim_details, diagnosis_on, prior_auth_details
 
 # Override with LEGACY_PG_DSN (e.g. inside the Airflow container).
@@ -66,8 +67,9 @@ def pick(rows: list):
 
 
 class Simulator:
-    def __init__(self, conn: psycopg.Connection, as_of: date | None = None):
+    def __init__(self, conn: psycopg.Connection, as_of: date | None = None, names=None):
         self.conn = conn
+        self.names = names   # name_scenarios.PublicNames in the public-names scenario, else None
         # A fixed clock from the reference date (after the generator's rows, stamped
         # at midnight), one second per event; else the wall clock.
         self.start = datetime.combine(as_of, datetime.min.time()) + timedelta(hours=12) if as_of else None
@@ -192,10 +194,17 @@ class Simulator:
 
     def move_member(self, cur, now) -> bool:
         # Legacy duplicates share mbr_id; the application updates the latest row.
+        if self.names is None:
+            zip_code, mbr_id = f"{random.randint(73301, 79999)}", random.choice(self.member_ids)
+        else:   # public-names scenario: a ZIP code of the member's state
+            mbr_id = random.choice(self.member_ids)
+            state = cur.execute("SELECT st_cd FROM mbr_mstr WHERE mbr_id = %s ORDER BY upd_ts DESC, mbr_sk DESC "
+                                "LIMIT 1", [mbr_id]).fetchone()[0]
+            zip_code = self.names.zip_code(random, state)
         cur.execute(
             "UPDATE mbr_mstr SET zip_cd = %s, upd_ts = %s WHERE mbr_sk = ("
             "  SELECT mbr_sk FROM mbr_mstr WHERE mbr_id = %s ORDER BY upd_ts DESC, mbr_sk DESC LIMIT 1)",
-            [f"{random.randint(73301, 79999)}", now, random.choice(self.member_ids)],
+            [zip_code, now, mbr_id],
         )
         return True
 
@@ -246,6 +255,9 @@ def main() -> None:
     ap.add_argument("--as-of", type=date.fromisoformat, default=None,
                     help="reference date (YYYY-MM-DD) for a fixed clock: noon plus one second per event "
                          "(the generator's --as-of makes the batch repeatable); default: the wall clock")
+    ap.add_argument("--names", choices=name_scenarios.SCENARIOS, default="original",
+                    help="name and ZIP code scenario of the data (item 8.5): public moves a member to a ZIP "
+                         "code of its state")
     args = ap.parse_args()
     if args.seed is not None:
         random.seed(args.seed)
@@ -254,7 +266,7 @@ def main() -> None:
     done = {n: 0 for n in names}
     pause = args.duration / args.events if args.events else 0
     with psycopg.connect(PG_DSN, autocommit=True) as conn:
-        sim = Simulator(conn, args.as_of)
+        sim = Simulator(conn, args.as_of, name_scenarios.load(args.names))
         for _ in range(args.events):
             name = random.choices(names, weights)[0]
             if sim.run_event(name):

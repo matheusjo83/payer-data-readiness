@@ -11,6 +11,11 @@ default is the date of the figures published in docs/results.md.
 Usage:
     python legacy_db/seed/generate_legacy_data.py --members 5000 --claims 25000
     python legacy_db/seed/generate_legacy_data.py --as-of 2027-01-15
+    python legacy_db/seed/generate_legacy_data.py --names public
+
+--names public draws names and ZIP codes from public frequency tables (an
+additional scenario, item 8.5; see name_scenarios.py); the default, original,
+is unchanged.
 """
 
 import argparse
@@ -23,6 +28,7 @@ from pathlib import Path
 
 import psycopg
 
+import name_scenarios
 from claim_details import claim_details, diagnosis_on, prior_auth_details
 
 # Override with LEGACY_PG_DSN (e.g. inside the Airflow container).
@@ -129,7 +135,10 @@ def main() -> None:
     ap.add_argument("--as-of", type=date.fromisoformat, default=DEFAULT_AS_OF,
                     help="reference date (YYYY-MM-DD) that all generated dates are relative to "
                          f"(default: {DEFAULT_AS_OF})")
+    ap.add_argument("--names", choices=name_scenarios.SCENARIOS, default="original",
+                    help="name and ZIP code scenario (default original; public: SSA, Census and ZCTA tables)")
     args = ap.parse_args()
+    names = name_scenarios.load(args.names)
     random.seed(args.seed)
     # Claim details (claim_details.py) come from their own generator, so the
     # sequence of the original columns does not depend on them.
@@ -153,13 +162,23 @@ def main() -> None:
         dob = ymd(rand_date(date(1940, 1, 1), date(2022, 12, 31)))
         if random.random() < RATE_INVALID_DOB:
             dob = random.choice(["", "19000000", "00000000", "2020131"])
-        row = (mid, random.choice(FIRST), random.choice(LAST), dob, gender,
-               f"{random.randint(73301, 79999)}", random.choice(STATES),
-               now - timedelta(days=random.randint(30, 900)))
+        if names is None:
+            row = (mid, random.choice(FIRST), random.choice(LAST), dob, gender,
+                   f"{random.randint(73301, 79999)}", random.choice(STATES),
+                   now - timedelta(days=random.randint(30, 900)))
+        else:
+            try:
+                birth = datetime.strptime(dob, "%Y%m%d").date()
+            except ValueError:
+                birth = None
+            first, last, state = names.first_name(random, gender, birth), names.last_name(random), random.choice(STATES)
+            row = (mid, first, last, dob, gender, names.zip_code(random, state), state,
+                   now - timedelta(days=random.randint(30, 900)))
         members.append(row)
         if random.random() < RATE_DUPLICATE_MEMBER:
             dup = list(row)
-            dup[5] = f"{random.randint(73301, 79999)}"   # address changed
+            # address changed
+            dup[5] = f"{random.randint(73301, 79999)}" if names is None else names.zip_code(random, row[6])
             dup[7] = row[7] + timedelta(days=random.randint(1, 20))
             members.append(tuple(dup))
 
@@ -300,7 +319,7 @@ def main() -> None:
           f"{len(consents)} Provider Access opt-outs, as of {today}.")
     write_generation("legacy", {"seed": args.seed, "as_of": today.isoformat(), "members": args.members,
                                 "providers": args.providers, "claims": args.claims,
-                                "prior_auths": args.prior_auths})
+                                "prior_auths": args.prior_auths, "names": args.names})
 
 
 if __name__ == "__main__":

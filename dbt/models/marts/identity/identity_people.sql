@@ -1,7 +1,9 @@
 -- Person records from both sources in one shape, normalized the same way for
 -- matching: names lower case with letters only, gender only when male or female,
 -- five-digit ZIP. first_name_canonical replaces a known nickname with the formal
--- name (seed first_name_nicknames). The legacy side is the deduplicated member table.
+-- name (seed first_name_nicknames; first_name_nicknames_public with the var
+-- name_scenario: public, the public-names scenario of item 8.5). The legacy side is
+-- the deduplicated member table.
 with records as (
     select 'legacy' as source_dataset, member_id as unique_id, first_name, last_name, birth_date,
            gender, zip_code, state
@@ -36,4 +38,5 @@ select
     r.zip_code,
     r.state
 from normalized r
-left join {{ ref('first_name_nicknames') }} n on n.nickname = r.first_name
+left join {{ ref('first_name_nicknames_public' if var('name_scenario') == 'public' else 'first_name_nicknames') }} n
+    on n.nickname = r.first_name

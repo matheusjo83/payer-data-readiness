@@ -458,7 +458,8 @@ def identity_evaluation(completeness: dict) -> dict:
 
 # --- One scale factor ---------------------------------------------------------------
 
-def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | None = None) -> dict:
+def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | None = None,
+              names: str = "original") -> dict:
     scenario = scenario_name(factor)
     out = OUT / scenario
     shutil.rmtree(out, ignore_errors=True)
@@ -477,13 +478,19 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     sampler = DockerSampler()
     sampler.start()
     steps = []
-    dbt = [DBT, "build", "--profiles-dir", str(PROFILES), "--vars", DBT_VARS]
+    # The public-names scenario (item 8.5): the generators draw names and ZIP codes
+    # from public tables and identity_people uses their nickname seed. Passed only
+    # then, so a pipeline from before 8.5 (pipeline_ref) runs as it did.
+    names_args = ["--names", names] if names != "original" else []
+    dbt_vars = DBT_VARS if names == "original" else DBT_VARS[:-1] + f", name_scenario: {names}}}"
+    dbt = [DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars]
     started = time.time()
     try:
         steps.append(run_step("seed", [PY, "legacy_db/seed/generate_legacy_data.py", "--seed", str(seed),
-                                       *[a for k, v in volumes.items() for a in (f"--{k}", str(v))]],
+                                       *[a for k, v in volumes.items() for a in (f"--{k}", str(v))], *names_args],
                               logs, sampler))
-        steps.append(run_step("pbm", [PY, "scripts/generate_pbm_feed.py", "--seed", str(seed)], logs, sampler))
+        steps.append(run_step("pbm", [PY, "scripts/generate_pbm_feed.py", "--seed", str(seed), *names_args],
+                              logs, sampler))
         # Untimed: the legacy tables as generated, before CDC and the change batch.
         t0 = time.monotonic()
         legacy_fingerprint = {t: evidence.legacy_table_digest(CONTAINERS["legacy-db"], t)
@@ -506,7 +513,8 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
         completeness = blocking_completeness(json.loads(pairs_file.read_text()))
         completeness_seconds = round(time.monotonic() - t0, 1)
         steps.append(run_step("change_batch", [PY, "legacy_db/seed/simulate_changes.py", "--events", str(events),
-                                               "--duration", "0", "--seed", str(seed), "--as-of", as_of],
+                                               "--duration", "0", "--seed", str(seed), "--as-of", as_of,
+                                               *names_args],
                               logs, sampler))
         steps.append(run_step("cdc_incremental_sync", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
         steps.append(run_step("dbt_incremental", [
@@ -516,7 +524,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
         steps.append(run_step("cdc_reconcile", [PY, "scripts/cdc_reconcile.py"], logs, sampler))
         shutil.move(DATA / "cdc_reconcile.json", out / "cdc_reconcile.json")
         # The quality marts the snapshot reads (as make dq-snapshot).
-        subprocess.run([DBT, "build", "--profiles-dir", str(PROFILES), "--vars", DBT_VARS, "-s",
+        subprocess.run([DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars, "-s",
                         "load_reliability", "cdc_latency", "cdc_slot_lag"],
                        cwd=ROOT / "dbt", check=True, capture_output=True)
     finally:
@@ -547,6 +555,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
                     "duckdb_memory_limit": yaml_setting("memory_limit"),
                     "duckdb_threads": yaml_setting("threads")},
         "seeds": seeds,
+        "names": names,
         "untimed": {"legacy_fingerprint_seconds": legacy_fingerprint_seconds},
     }
     (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -604,7 +613,12 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
         "seeds.legacy": evidence.fact(seeds["legacy"], "recorded", "--seed passed to the generator"),
         "seeds.pbm": evidence.fact(seeds["pbm"], "recorded", "--seed passed to the generator"),
         "seeds.change_batch": evidence.fact(seeds["change_batch"], "recorded", "--seed passed to the simulator"),
+        # The name scenario (item 8.5): public draws names and ZIP codes from public tables.
+        "parameters.names": evidence.fact(report.get("names", "original"), "recorded",
+                                          "--names passed to the generators and the simulator"),
     })
+    if generated and generated.get("names", "original") != report.get("names", "original"):
+        raise SystemExit("The legacy generator recorded another name scenario than the benchmark passed it")
     if ((generated and generated.get("seed") != seeds["legacy"])
             or (pbm_generated and pbm_generated.get("seed") != seeds["pbm"])):
         raise SystemExit("The generators recorded other seeds than the benchmark passed them")
@@ -730,6 +744,9 @@ def main() -> None:
                     help="DuckDB threads in dbt (default 4, the GitHub runner's cores)")
     ap.add_argument("--seed", type=int, default=42,
                     help="seed of the legacy generator, the PBM feed and the change batch (default 42, their own)")
+    ap.add_argument("--names", choices=["original", "public"], default="original",
+                    help="name scenario of the generated data (default original; public: SSA, Census and ZCTA "
+                         "tables, item 8.5), reported apart")
     ap.add_argument("--stage", default=os.environ.get("EVIDENCE_STAGE") or None,
                     help="the campaign stage the run belongs to, for the evidence packages (docs/backlog.md)")
     args = ap.parse_args()
@@ -738,7 +755,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     write_profile(args.memory_limit, args.duckdb_threads)
     for factor in args.factors:
-        benchmark(factor, args.events_per_row, args.seed, args.stage)
+        benchmark(factor, args.events_per_row, args.seed, args.stage, args.names)
     summary()
 
 

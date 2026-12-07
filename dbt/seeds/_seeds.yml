@@ -14,6 +14,21 @@ seeds:
         description: Formal first name, lower case.
         data_tests: [not_null]
 
+  - name: first_name_nicknames_public
+    description: >
+      Nicknames of the public-names scenario (item 8.5), derived by scripts/public_names.py from
+      carltonnorthern/nicknames (Apache-2.0, commit ed160b3): the "has_nickname" pairs whose formal
+      name is among the SSA first names of legacy_db/seed/public_names/first_names.csv, letters
+      only; a nickname of several formal names keeps the most frequent of them. identity_people
+      uses it instead of first_name_nicknames when the var name_scenario is public.
+    columns:
+      - name: nickname
+        description: Nickname, lower case.
+        data_tests: [unique, not_null]
+      - name: first_name
+        description: Formal first name, lower case.
+        data_tests: [not_null]
+
   - name: place_of_service_codes
     description: >
       CMS place of service code set (version 2024-05-02, the CodeSystem content tx.fhir.org
