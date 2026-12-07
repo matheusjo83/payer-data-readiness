@@ -233,7 +233,11 @@ exported as a data-absent reason (`unknown`) instead of being left out.
   pull request, with tx.fhir.org as the terminology server, so codes are checked too. `make
   fhir-validate` checks the same kind of sample against base FHIR R4 only, without a terminology
   server (`-tx n/a`). Codes from code systems the server does not have (NUBC revenue codes, the
-  NCPDP dispense as written code) are counted as unverified instead of failing the run. Two
+  NCPDP dispense as written code) are counted as unverified instead of failing the run. Since
+  December 2026 tx.fhir.org reports a NUBC code as unknown in a version 1.0.0 of the code system,
+  with an information issue that it could not resolve the code system, and the required binding
+  fails on the same code; both errors count as unverified only when that information issue names
+  an undistributed code system in the same outcome (`make fhir-validate-test`, in CI). Two
   warnings the data cannot remove are counted apart as known warnings, each with its reason
   (`KNOWN_WARNINGS` in `fhir/validate.py`): the identifier types CARIN requires (`uc`, `MB`), which
   the base value set lacks, and tx.fhir.org's NDC, a 2021 snapshot that marks every code inactive.
