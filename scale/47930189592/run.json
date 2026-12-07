@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:10:42Z",
+      "digest": "sha256:a0eb90a7b2302e57109f93f5da5a68541f64ce95c2434d4c85108a4b0d742fb6",
+      "expires_at": "2027-03-07T22:05:28Z",
+      "file": "scale-evidence.zip",
+      "id": 16110150714,
+      "name": "scale-evidence",
+      "size_in_bytes": 136450
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:08:33Z",
+      "digest": "sha256:331a8a8194e306939176475f42329788fdb29ecf3bcfb45ed38579f5b4d548c9",
+      "expires_at": "2027-03-07T22:05:28Z",
+      "file": "scale-results-10x.zip",
+      "id": 16109761341,
+      "name": "scale-results-10x",
+      "size_in_bytes": 11783
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:10:11Z",
+      "digest": "sha256:da807b1c1c9ee9237cc79abae00f410e619bd18d9aa67bd0499bfa4ddef1e2a3",
+      "expires_at": "2027-03-07T22:05:28Z",
+      "file": "scale-results-1x.zip",
+      "id": 16110650549,
+      "name": "scale-results-1x",
+      "size_in_bytes": 11712
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-07T22:10:16Z",
+      "digest": "sha256:818549deca69ad8ef1b4243e7fa20c1c391b35395d46a09ad976eb3163adea83",
+      "expires_at": "2027-03-07T22:05:28Z",
+      "file": "scale-results-30x.zip",
+      "id": 16110002564,
+      "name": "scale-results-30x",
+      "size_in_bytes": 9753
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "cancelled",
+    "created_at": "2026-12-07T22:05:27Z",
+    "event": "workflow_dispatch",
+    "head_branch": "phase-8-closeout",
+    "head_sha": "671633672bb88e66f71dca0a68715a1a0592dbe0",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/47930189592",
+    "id": 47930189592,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 32,
+    "run_started_at": "2026-12-07T22:05:27Z",
+    "status": "completed",
+    "updated_at": "2026-12-07T22:10:46Z"
+  },
+  "snapshot": null
+}
