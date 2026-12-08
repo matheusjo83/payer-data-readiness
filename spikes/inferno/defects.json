@@ -150,10 +150,10 @@
       "fhir-auth"
     ],
     "expected": {
-      "project": false,
+      "project": true,
       "inferno": true
     },
-    "why": "Backend Services tests send a wrong client_assertion_type and expect 400/401; the project's checks do not",
+    "why": "Backend Services tests send a wrong client_assertion_type and expect 400/401; the project's token endpoint group checks it since this experiment's first run, which it passed unseen",
     "changes": [
       {
         "file": "fhir/auth/server.py",
@@ -169,10 +169,10 @@
       "fhir-auth"
     ],
     "expected": {
-      "project": false,
+      "project": true,
       "inferno": true
     },
-    "why": "Backend Services checks the token response's fields; the project's checks read the token itself",
+    "why": "Backend Services checks the token response's fields; the project's token endpoint group checks them since this experiment's first run (before, only its client stopped)",
     "changes": [
       {
         "file": "fhir/auth/server.py",
@@ -191,9 +191,9 @@
     ],
     "expected": {
       "project": true,
-      "inferno": true
+      "inferno": false
     },
-    "why": "Both check the advertised client authentication of Backend Services",
+    "why": "The project's discovery group checks private_key_jwt; Inferno's Backend Services discovery does not (the first run expected it to)",
     "changes": [
       {
         "file": "fhir/gateway/smart.py",

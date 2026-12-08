@@ -200,6 +200,17 @@ def check_token_endpoint(checks: Checks, provider_id: str, other_provider_id: st
     status, body = token_request(client, PROVIDER_SCOPE)
     checks.add("token endpoint", "valid client assertion -> 200 with the scopes asked", [200, PROVIDER_SCOPE],
                [status, body.get("scope")])
+    # The response's fields (RFC 6749 5.1, SMART Backend Services): found missing by the seeded
+    # defects of item 10.4, where only Inferno checked them.
+    checks.add("token endpoint", "token response: access_token, token_type Bearer, expires_in in seconds",
+               [True, "Bearer", True], [bool(body.get("access_token")), body.get("token_type"),
+                                        isinstance(body.get("expires_in"), int) and body.get("expires_in", 0) > 0])
+    status, _, raw = post_form(f"{AUTH_URL}/token", {
+        "grant_type": "client_credentials", "scope": PROVIDER_SCOPE,
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:saml2-bearer",
+        "client_assertion": assertion(client)})
+    checks.add("token endpoint", "another client_assertion_type than jwt-bearer -> 401 invalid_client",
+               [401, "invalid_client"], [status, json.loads(raw or b"{}").get("error")])
     status, body = token_request("provider-unknown", PROVIDER_SCOPE,
                                  assertion("provider-unknown", KEYS_DIR / f"{client}.pem"))
     checks.add("token endpoint", "unknown client -> 401 invalid_client", [401, "invalid_client"],
