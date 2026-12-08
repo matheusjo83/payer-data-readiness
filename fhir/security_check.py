@@ -564,8 +564,9 @@ def check_access_audit(checks: Checks, provider_id: str, since: float) -> None:
     with psycopg.connect(LEGACY_PG_DSN) as con:
         rows = con.execute("SELECT api, client_id, role, subject, token_jti, method, path, query, status, reason "
                            "FROM access_audit.request WHERE at >= to_timestamp(%s)", (since,)).fetchall()
-        jtis = {j for (j,) in con.execute("SELECT jti FROM smart_auth.access_token WHERE issued >= %s",
-                                          (since - 60,)).fetchall()}
+        # Any token the server issued (a token from an earlier step may still be valid during this one).
+        jtis = {j for (j,) in con.execute("SELECT jti FROM smart_auth.access_token WHERE jti = ANY(%s)",
+                                          ([r[4] for r in rows if r[4]],)).fetchall()}
     mine = [r for r in rows if r[1] == provider and r[8] == 200]
     checks.add(group, "the provider's allowed requests recorded: client, role, subject, method, path",
                [True, "provider", provider], [bool(mine), mine[0][2] if mine else None, mine[0][3] if mine else None])

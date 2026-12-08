@@ -36,7 +36,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "fhir"))
 sys.path.insert(0, str(ROOT / "ingestion"))
 import lakehouse  # noqa: E402
-from smart_client import authorize_params, exchange_code, login, pkce  # noqa: E402
+from provider_api_check import member_bundle  # noqa: E402
+from smart_client import authorize_params, exchange_code, login, pkce, token_request  # noqa: E402
 
 OUT = ROOT / "data" / "inferno"
 WORK = ROOT / "data" / "inferno" / "work"
@@ -58,8 +59,9 @@ def subjects() -> dict:
     con = lakehouse.connect(read_only=True)
     try:
         provider = con.execute(
-            "SELECT provider_id FROM gold.provider_attribution GROUP BY provider_id HAVING count(*) BETWEEN 3 AND 30 "
-            "ORDER BY md5('42:' || provider_id) LIMIT 1").fetchone()[0]
+            "SELECT provider_id FROM gold.provider_attribution a WHERE NOT is_opted_out AND EXISTS (SELECT 1 FROM "
+            "gold.fhir_explanation_of_benefit e WHERE e.resource->>'$.patient.reference' = 'Patient/' || a.member_id) "
+            "GROUP BY provider_id ORDER BY count(*), md5('42:' || provider_id) LIMIT 1").fetchone()[0]
         member = con.execute(
             "SELECT a.member_id FROM gold.provider_attribution a WHERE a.provider_id = ? AND NOT a.is_opted_out "
             "AND EXISTS (SELECT 1 FROM gold.fhir_explanation_of_benefit e "
@@ -72,15 +74,39 @@ def subjects() -> dict:
             "ORDER BY id LIMIT 3", [f"Patient/{member}"]).fetchall()]
         coverage = con.execute("SELECT id FROM gold.fhir_coverage WHERE resource->>'$.beneficiary.reference' = ? "
                                "LIMIT 1", [f"Patient/{member}"]).fetchone()[0]
+        organization = con.execute("SELECT id FROM gold.fhir_organization ORDER BY id LIMIT 1").fetchone()[0]
+        # A former member no other member shares demographics with, for $member-match (as the
+        # Payer-to-Payer check picks them).
+        former = con.execute(
+            "WITH m AS (SELECT *, count(*) OVER (PARTITION BY first_name, last_name, birth_date, gender) AS same "
+            "FROM gold.dim_member) SELECT member_id, first_name, last_name, strftime(birth_date, '%Y-%m-%d'), "
+            "gender FROM m WHERE same = 1 AND NOT is_currently_covered AND birth_date IS NOT NULL "
+            "AND gender IN ('male', 'female') AND first_name IS NOT NULL AND last_name IS NOT NULL "
+            "ORDER BY md5('42:' || member_id) LIMIT 1").fetchone()
     finally:
         con.close()
+    mid, first, last, born, gender = former
+
+    def match_request(n, first_name, member_id):
+        return json.dumps({"resourceType": "Parameters",
+                           "parameter": member_bundle(n, first_name, last, born, gender, member_id)["part"]})
+    payer = token_request("payer-new-payer", "system/Group.cruds system/Patient.rs system/Coverage.r "
+                                             "system/ExplanationOfBenefit.r system/Organization.r")[1]
     verifier, challenge = pkce()
-    _, redirect = login(authorize_params("openid fhirUser launch/patient patient/Patient.rs patient/Coverage.rs "
-                                         "patient/ExplanationOfBenefit.rs patient/Organization.rs", challenge,
+    _, redirect = login(authorize_params("openid fhirUser launch/patient offline_access patient/Patient.rs "
+                                         "patient/Coverage.rs patient/ExplanationOfBenefit.rs "
+                                         "patient/Organization.rs", challenge,
                                          "inferno"), member, birth)
     tokens = exchange_code(redirect.get("code", ""), verifier)[1]
     return {"provider_id": provider, "group_id": f"attribution-{provider}", "patient_id": member,
-            "claim_ids": ",".join(claims), "coverage_id": coverage, "patient_token": tokens.get("access_token", ""),
+            "claim_ids": ",".join(claims), "coverage_id": coverage, "organization_id": organization,
+            "patient_token": tokens.get("access_token", ""), "patient_refresh": tokens.get("refresh_token", ""),
+            "issue_time": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+            "payer_token": payer.get("access_token", ""),
+            "provider_token": token_request(f"provider-{provider}", PROVIDER_SCOPES + " system/Questionnaire.r "
+                                                                     "system/Claim.cr system/Subscription.crd")[1]
+            .get("access_token", ""),
+            "member_match": match_request(1, first, mid), "no_member_match": match_request(2, "Nobody", "X0000000"),
             "patient_base": "http://localhost:8090/fhir", "provider_base": "http://localhost:8092/fhir",
             "auth_url": "http://localhost:8093", "provider_scopes": PROVIDER_SCOPES}
 
@@ -135,9 +161,29 @@ def run_kit(kit: dict, subj: dict) -> dict:
     sh("docker", "build", "-q", "-t", image, str(repo), capture_output=True)
     data = WORK / f"{kit['id']}-data"
     data.mkdir(parents=True, exist_ok=True)
-    preset = {"title": kit["id"], "id": None, "test_suite_id": kit["suite"],
-              "inputs": [{"name": k, "type": v.get("type", "text"), "value": fill(v["value"], subj)}
-                         for k, v in kit["inputs"].items()]}
+    # Every input the suite asks for: the kit's own values, the rest from the suite's template.
+    # Attestations (an implementer's statements no test can check) are left unanswered and their
+    # tests reported apart; any other input without a value gets a placeholder, so that the run
+    # goes on and the tests needing it fail visibly rather than the suite refusing to start.
+    template = sh("docker", "run", "--rm", "-v", f"{data}:/opt/inferno/data", "-e", "ASYNC_JOBS=false", image, "sh",
+                  "-c", "bundle exec inferno migrate >/dev/null 2>&1; bundle exec inferno suite input_template "
+                  f"{kit['suite']} 2>/dev/null", capture_output=True).stdout
+    inputs, attestations = [], []
+    for item in json.loads(template).get("inputs", []):
+        name = item["name"]
+        if name in kit["inputs"]:
+            spec = kit["inputs"][name]
+            inputs.append({"name": name, "type": spec.get("type", item.get("type") or "text"),
+                           "value": fill(spec["value"], subj)})
+        elif name.endswith("_options") or name.endswith("_note"):
+            attestations.append(name.rsplit("_", 1)[0])
+            inputs.append({"name": name, "type": item.get("type") or "text",
+                           "value": item.get("value") if name.endswith("_options") else "Not evaluated: an attestation "
+                                                                                         "(item 10.3 spike)"})
+        else:
+            inputs.append({"name": name, "type": item.get("type") or "text",
+                           "value": item.get("value") if item.get("value") is not None else "not-provided"})
+    preset = {"title": kit["id"], "id": None, "test_suite_id": kit["suite"], "inputs": inputs}
     (data / "preset.json").write_text(json.dumps(preset, indent=1))
     started = time.time()
     proc = sh("docker", "run", "--rm", "--network", "host", "-v", f"{data}:/opt/inferno/data",
@@ -154,21 +200,28 @@ def run_kit(kit: dict, subj: dict) -> dict:
         results = []
     (OUT / f"{kit['id']}.json").write_text(json.dumps(results, indent=1))
     tests = [r for r in results if r.get("test_id")]
-    counts = Counter(classify(r) for r in tests)
+    prefixes = sorted({a.removesuffix("_attestation") for a in attestations})
+
+    def category(r):
+        if any(p in r["test_id"] for p in prefixes) or "attestation" in r["test_id"]:
+            return "attestation (not evaluated)"
+        return classify(r)
+    counts = Counter(category(r) for r in tests)
     return {"id": kit["id"], "kit": kit["kit"], "ref": kit["ref"], "suite": kit["suite"], "guide": kit["guide"],
             "kit_versions": kit["kit_versions"], "project_version": kit["project_version"],
             "comparable": kit["project_version"] in kit["kit_versions"], "seconds": seconds,
             "exit": proc.returncode, "error": None if results else (proc.stdout + proc.stderr)[-800:],
             "tests": len(tests), "counts": dict(counts),
             "failed": [{"test": r["test_id"], "message": (r.get("result_message") or "")[:300]}
-                       for r in tests if classify(r) in ("failed", "inconclusive")][:60]}
+                       for r in tests if category(r) in ("failed", "inconclusive")][:60]}
 
 
 SUBJECTS: dict = {}
 
 
 def report(summaries: list[dict]) -> str:
-    cats = ["passed", "failed", "failed for missing TLS", "skipped", "not applicable", "inconclusive"]
+    cats = ["passed", "failed", "failed for missing TLS", "skipped", "not applicable", "inconclusive",
+            "attestation (not evaluated)"]
     head = "| Kit | Suite | Guide | Kit's versions | Project's | Tests | " + " | ".join(c.capitalize() for c in cats) + \
         " | Time |\n|---|---|---|---|---|---:|" + "---:|" * len(cats) + "---:|"
 
