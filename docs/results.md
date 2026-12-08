@@ -1354,6 +1354,119 @@ Public names, seed 42, Splink by the model alone, before and after the guard:
   code paths (1x 29.8–44.6 s, 10x 74.6–118.7 s), with the runner. The consolidated benchmark
   (item 8.8) runs each factor three times.
 
+### Consolidated benchmark (item 8.8)
+
+Every stage of the [experimental method](backlog.md#experimental-method) at 1x, 10x and 30x, three
+runs each, on the same datasets: seed 42, the original names, the code system releases of ISO week
+2026-49 (the FDA's NDC file changed in week 50).
+
+- **The runs.** Rerun baseline (`v3.5.0`, pipeline `fb4d005`) and after the join fix (`d6e237a`):
+  the six runs of item 8.2's campaign, reused ([above](#terminology-check-join-plan-item-82)).
+  Nine runs dispatched one after the other on 2026-12-07 on the harness of `phase-8-closeout`
+  (`3ce7e46`), alternating the stages: after the compiler (pipeline `026d9cc`, the merge of 8.3)
+  [47931266814](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47931266814), [47939545774](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47939545774), [47946622699](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47946622699); after the identity model (`f5e036c`, the
+  merge of 8.6, after 8.7) [47934179659](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47934179659), [47942077283](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47942077283), [47948945058](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47948945058); release (the code
+  of v3.6.0, with 8.11's guard) [47937155943](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47937155943), [47944399565](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47944399565), [47951716608](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47951716608). Then the
+  release with public names (item 8.5), apart: [47954270534](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47954270534), [47956845220](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47956845220), [47959324884](https://github.com/matheusjo83/payer-data-readiness/actions/runs/47959324884).
+  All green, `make scale-check` passing in each job, the 18 campaign packages verify with 0
+  problems. Two dispatches before them did not count: 47929960640 (a short commit hash, which
+  `git fetch` refuses) and 47930189592 (cancelled: the harness kept files the pipeline of another
+  ref lacked, fixed in `3ce7e46`, see the backlog's "Found along the way").
+- **Same data, different machines.** At each factor the 15 runs with the original names have one
+  dataset fingerprint, and the 3 with public names another. Within each stage the facts that differ
+  are the container image ids and the runner's memory (15.3 or 15.6 GB, so DuckDB's limit was
+  10,991 or 11,188 MB). The runners had six CPU models (AMD EPYC 7763, 9V45, 9V74; Intel Xeon
+  Platinum 8370C, 8573C, 6975P-C), the main source of the spread below.
+- **The reused runs built more than their pipeline.** The overlay bug made both reused stages build
+  `identity_eval_metrics` and `identity_pr_curve` (item 8.4): 0.8, 1.8 and 6.0 s of model time at
+  1x, 10x and 30x, at most 2% of their full build. The tables keep their figures as measured.
+- **CPU.** The benchmark samples the containers' CPU (Postgres, the catalog), not the dbt process's;
+  the build's CPU time is not recorded.
+
+Time (seconds), median of three runs, minimum–maximum in brackets. Model times are dbt's run
+results of the full build; the SQL on FHIR views are the sum of their models' times (they run on 4
+threads):
+
+| | Stage | 1x | 10x | 30x |
+|---|---|---:|---:|---:|
+| Full dbt build | historical baseline (n = 1) | 116.6 | 803.8 | 2,786.2 |
+| | rerun baseline | 144.1 [110.3–207.9] | 949.2 [934.0–1,441.0] | 2,814.1 [2,575.9–4,536.5] |
+| | after the join fix | 38.4 [37.5–43.0] | 120.1 [109.5–157.1] | 328.6 [288.9–333.3] |
+| | after the compiler | 31.9 [31.1–36.4] | 108.2 [82.5–118.1] | 244.8 [237.0–276.2] |
+| | after the identity model | 29.4 [28.4–30.1] | 73.2 [70.3–91.7] | 279.9 [200.0–287.2] |
+| | release | 30.8 [29.6–31.2] | 95.3 [81.6–114.0] | 201.4 [195.3–254.3] |
+| | release vs rerun baseline | −78.6% | −90.0% | −92.8% |
+| `terminology_code_check` | rerun baseline | 109.4 [80.0–164.8] | 898.9 [884.7–1,364.5] | 2,677.3 [2,448.3–4,344.6] |
+| | after the join fix | 7.6 [7.3–8.0] | 66.0 [57.9–85.8] | 192.7 [167.6–196.7] |
+| | after the compiler | 3.8 [3.5–4.2] | 48.4 [36.5–49.6] | 115.7 [113.9–126.4] |
+| | release | 3.9 [3.7–4.2] | 38.8 [37.6–50.7] | 114.2 [107.5–143.3] |
+| SQL on FHIR views | rerun baseline | 56.4 [44.4–72.1] | 164.1 [143.9–204.1] | 352.2 [335.9–472.5] |
+| | after the join fix | 49.4 [48.8–54.5] | 142.6 [138.2–205.8] | 341.2 [325.8–345.8] |
+| | after the compiler | 25.3 [22.7–25.7] | 106.2 [76.9–109.7] | 188.4 [179.3–207.4] |
+| | release | 23.1 [22.3–23.7] | 81.8 [78.1–109.3] | 178.4 [178.4–210.6] |
+| The two Splink models | rerun baseline | 8.0 [6.3–10.9] | 21.8 [21.8–32.2] | 103.9 [90.3–138.3] |
+| | after the compiler | 6.9 [6.2–7.2] | 23.8 [19.3–27.0] | 94.8 [87.6–108.3] |
+| | after the identity model | 6.2 [5.9–6.3] | 12.3 [12.0–16.0] | 58.0 [41.4–58.7] |
+| | release | 6.4 [6.1–6.7] | 14.3 [13.6–19.3] | 41.9 [41.3–52.0] |
+| Incremental current state | rerun baseline | 8.5 [6.9–10.6] | 9.6 [9.3–14.1] | 13.9 [13.3–19.7] |
+| | release | 7.7 [7.7–7.8] | 11.2 [9.4–14.2] | 13.7 [13.6–17.6] |
+| Full rebuild after the changes | rerun baseline | 150.6 [114.2–206.4] | 959.5 [935.8–1,529.0] | 2,805.9 [2,710.9–4,479.3] |
+| | release | 32.5 [30.5–32.8] | 96.4 [79.7–120.3] | 198.9 [198.2–260.1] |
+| Whole benchmark | rerun baseline | 318.2 [243.2–442.0] | 1,947.8 [1,907.3–3,028.8] | 5,703.5 [5,371.7–9,149.2] |
+| | release | 83.8 [80.6–84.9] | 238.7 [198.7–292.4] | 482.5 [474.8–629.9] |
+| | release vs rerun baseline | −73.7% | −87.7% | −91.5% |
+
+The CDC steps do not depend on the stage: initial load 2.1–2.8 s at 1x and 4.4–7.4 s at 30x,
+incremental sync 1.0–2.6 s, legacy data generated 1.4–1.8 s and 29–47 s (medians per stage).
+
+| | Stage | 1x | 10x | 30x |
+|---|---|---:|---:|---:|
+| Claims per second of the full build | rerun baseline | 174 [120–227] | 263 [174–268] | 267 [165–291] |
+| | release | 813 [802–844] | 2,624 [2,194–3,063] | 3,724 [2,950–3,840] |
+| Peak memory of the full build (MB) | rerun baseline | 2,810 [2,663–2,811] | 5,732 [5,472–5,946] | 8,494 [8,462–8,997] |
+| | after the join fix | 2,664 [2,614–2,735] | 5,500 [5,466–5,647] | 8,634 [8,539–8,727] |
+| | after the compiler | 2,314 [2,301–2,410] | 5,215 [5,068–5,534] | 9,124 [9,019–9,380] |
+| | after the identity model | 2,819 [2,185–3,053] | 5,350 [5,305–5,585] | 9,425 [9,063–9,434] |
+| | release | 2,401 [2,395–2,424] | 5,262 [4,866–5,654] | 9,749 [9,385–9,760] |
+| Lakehouse Parquet (MB) | every stage | 269–270 | 821–822 | 2,037–2,039 |
+
+Identity resolution, Splink by the model alone (no reviewer decisions). Every figure is the same in
+the three runs of a stage:
+
+| | Stage | 1x | 10x | 30x |
+|---|---|---:|---:|---:|
+| Linkage recall / wrong links | rerun baseline to after the compiler | 96.29% / 0 | 91.86% / 8 | 80.01% / 3 |
+| | after the identity model, release | 97.33% / 0 | 91.76% / 3 | 79.99% / 1 |
+| | release, public names | 96.85% / 0 | 96.64% / 2 | 96.55% / 9 |
+| Linkage review queue | rerun baseline to after the compiler | 122 | 2,214 | 17,704 |
+| | after the identity model, release | 93 | 2,253 | 17,727 |
+| | release, public names | 127 | 1,258 | 3,786 |
+| Dedupe recall / precision | rerun baseline to after the compiler | 67.02% / 100% | 62.82% / 99.51% | 63.75% / 99.79% |
+| | after the identity model, release | 96.81% / 100% | 62.51% / 100% | 62.73% / 99.89% |
+| | release, public names | 98.97% / 100% | 95.60% / 100% | 96.52% / 99.72% |
+| Identity gates failed | rerun baseline to after the compiler | none | both | both |
+| | after the identity model, release | none | linkage | both |
+| | release, public names | none | linkage | both |
+
+- **Where the time went.** At 30x the full build fell from 2,814 to 201 s (−92.8%) and the whole
+  benchmark from 95 to 8 minutes. The join fix (8.2) took the terminology check from 2,677 to
+  193 s; the compiler (8.3) the views from 341 to 188 s of model time and, by the same extraction,
+  the terminology check to 116 s; the identity items' blocking (8.6, 8.7) the Splink models from
+  95 to 42–58 s. Between the last two stages the medians differ by less than the spread of
+  either: the birth date guard has no measurable cost.
+- **Memory grew as time fell.** The full build's peak at 30x rose from 8.5 GB in the rerun baseline
+  to 9.7 GB in the release (9,760 MB at most), against a DuckDB limit of 10,991–11,188 MB; which
+  models hold more was not measured. It is the first limit a larger volume would reach.
+- **What did not change.** The incremental current state (8–19 s at every stage and factor), the
+  CDC steps and the lakehouse's size. The data-pipeline stages 8.2 and 8.3 left every identity
+  figure equal, as their equivalence checks said; the identity figures change only with 8.6 and 8.7.
+- **The gates.** In the original scenario the linkage gate still fails at 10x and 30x (recall
+  under 95%, and 3 and 1 wrong links) and the dedupe gate at 30x (wrong merges); with public names
+  the linkage recall stays at about 96.5% at every factor (item 8.5), so the fall with the volume
+  belongs to the original names' 210 combinations. With public names the linkage gate fails at 10x and 30x on 2 and 9 wrong
+  links (records with no birth date, and twins; item 8.11) and the dedupe gate at 30x on 8 wrong
+  merges.
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the
