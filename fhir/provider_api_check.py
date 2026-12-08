@@ -765,7 +765,7 @@ def check_member_revocation(base: str, checks: Checks) -> dict:
     con = lakehouse.connect(read_only=True)
     try:
         consents = [json.loads(r) for (r,) in con.execute(
-            "SELECT resource FROM gold.fhir_p2p_consent_revocation WHERE id = ?", [f"p2p-revocation-{rvk_id}"])]
+            "SELECT resource FROM gold.fhir_p2p_consent_revocation WHERE id = ?", [f"p2p-revocation-{rvk_id}"]).fetchall()]
     finally:
         con.close()
     published = [call("PUT", f"{base}/Consent/{c['id']}", c, client=ADMIN)[0] for c in consents]
