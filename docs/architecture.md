@@ -650,6 +650,36 @@ and two services that need authorization.
   `$inquire` for each; and the rules and the reviewer are a demonstration of the
   flow, not a medical policy.
 
+## Failure matrix (item 9.4)
+
+What each part does when something it relies on fails, and the check that causes the failure for
+real and sees the answer (`make fhir-failure-check` runs the ones no other check covers, in CI after
+the other API checks; it stops and starts the legacy database and the Provider Access FHIR server).
+"Not checked" says what no check causes.
+
+| Failure | What happens | Checked by |
+|---|---|---|
+| The gateway restarts while exports run | Finished jobs answer as before (manifest, `Expires`, the same file bytes); a job accepted or running is run again from scratch at startup, its upstream HAPI job deleted first | `fhir-provider-api-check` (export jobs: restart) |
+| The gateway is down while pended requests are decided | The decisions are notified when it is back: subscriptions and the outbox are in the database | `fhir-prior-auth-check` (notifications) |
+| A provider's notification endpoint refuses | Retried after 2, 4, 8, 16, 32 and 64 s, delivered once and in order when it accepts; after the last retry the subscription is in error and later events are not attempted | `fhir-prior-auth-check` (notifications) |
+| The legacy database is down | The status of an export, a new export and the prior authorization calls answer 503 with `Retry-After`; a running export goes on, and its start and result are written when the database is back (tried every 5 s, up to 30 minutes; a restart meanwhile runs it again); the PAS outbox resumes on its own | `fhir-failure-check` (database down) |
+| The Provider Access FHIR server is down | Reads and new exports answer 503 with `Retry-After`; it keeps its data across the stop (H2 in the container) | `fhir-failure-check` (FHIR server down). Not checked: an export already running when it stops fails (502) and the client starts another |
+| The authorization server is down | Tokens already issued keep working until they expire (the gateway has its keys); a new token cannot be had | Not checked (its signing key lives in memory, so a restart invalidates every token: ADR 0009) |
+| An expired access token | 401 | `fhir-failure-check` (expired token, a client with 5-second tokens) |
+| Concurrent exports over a client's cap | As many accepted as the cap (counted in the database under an advisory lock), the others 429 with `Retry-After` | `fhir-failure-check` (concurrency); `fhir-provider-api-check` (export expiry: the second one on the 20-second instance) |
+| Two reviewers decide one request at once | One decision; the other is refused (409) and recorded | `fhir-prior-auth-check` (state machine) |
+| A decided request decided again | Refused (409), left as it was, recorded | `fhir-prior-auth-check` (state machine) |
+| The same PAS request sent twice | The current answer, no new request | `fhir-prior-auth-check` (pas submit) |
+| The same export kicked off twice | Two jobs, the same resources (Bulk Data asks for no more) | `fhir-failure-check` (duplicates) |
+| A job cancelled twice | 202, then 404 | `fhir-failure-check` (duplicates) |
+| The same revocation sent twice | Changes nothing, recorded once | `fhir-provider-api-check` (consent: one member) |
+| A consent revoked while an export runs | A deleted match group: the job ends 410, no files; one member: left out of it | `fhir-provider-api-check` (consent at export; consent: one member) |
+| A consent revoked after an export finished | A deleted match group: its files 410; one member: the files holding the member 410 | `fhir-provider-api-check` (consent at export; consent: one member) |
+| An export past its expiry | Its status and files 404, swept with its files | `fhir-provider-api-check` (export expiry) |
+| CDC: the loader stopped until the slot is invalidated | The next sync sees the lost slot and takes a new snapshot | `make slot-drill` |
+| CDC: changes applied twice, or the incremental models run again | The current state equals a full rebuild from the changes | `make cdc-check` (`assert_cdc_current_state_matches_full`) |
+| The disk fills, or the database loses data | Not handled beyond the database's own guarantees | Not checked |
+
 ## The PBM feed and identity resolution
 
 A second source sends the same people under different identifiers. A pharmacy benefit manager

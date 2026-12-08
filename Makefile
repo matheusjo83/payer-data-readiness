@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -118,6 +118,9 @@ fhir-prior-auth-check: ## Check prior authorization end to end (Da Vinci CRD, DT
 
 pa-review: ## Simulated reviewer: decide the prior authorization requests Da Vinci PAS pended (writes pa_req)
 	$(PY) fhir/prior_auth_review.py
+
+fhir-failure-check: ## Cause failures and check the Provider Access gateway's answer to each: an expired token, six exports at once, duplicates, the legacy database and the FHIR server stopped and started (item 9.4; docker; writes data/fhir_failure.json)
+	$(PY) fhir/failure_check.py
 
 fhir-provider-api-check: ## Check the Provider Access and Payer-to-Payer APIs (gateway) against gold: attribution, $$davinci-data-export, opt-outs, $$bulk-member-match (writes data/fhir_provider_api.json)
 	$(PY) fhir/provider_api_check.py

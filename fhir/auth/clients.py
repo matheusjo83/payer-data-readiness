@@ -100,6 +100,12 @@ def main() -> None:
         backend("admin-provider-access", "provider-access", "admin", ADMIN_SCOPES),
         *(backend(cid, "provider-access", "payer", PAYER_SCOPES, payer_identifier=ident)
           for cid, ident in PAYERS.items()),
+        # make fhir-failure-check (item 9.4): a payer client whose tokens expire after
+        # 5 seconds, to see an expired token refused; another payer's identifier, so it
+        # owns no match group of the other checks.
+        backend("failure-check", "provider-access", "payer", PAYER_SCOPES,
+                payer_identifier={"system": "https://failure-check.example/payer-id", "value": "failure-check"},
+                token_seconds=5),
         *(backend(f"provider-{p}", "provider-access", "provider", PROVIDER_SCOPES, fhirUser=f"Organization/{p}",
                   notification_endpoints=[f"{NOTIFICATION_BASE}/{p}"])
           for p in providers),

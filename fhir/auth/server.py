@@ -157,10 +157,13 @@ class Authority:
 
     def access_token(self, client: dict, scopes: list[str], sub: str, extra: dict) -> dict:
         now = int(time.time())
+        # A client may be registered with a shorter lifetime (token_seconds): the failure
+        # check's, whose tokens expire in seconds (item 9.4).
+        seconds = int(client.get("token_seconds", ACCESS_TOKEN_SECONDS))
         claims = {"iss": self.public_url, "aud": self.audiences[client["api"]], "sub": sub,
                   "client_id": client["client_id"], "scope": " ".join(scopes), "api": client["api"],
-                  "iat": now, "exp": now + ACCESS_TOKEN_SECONDS, "jti": uuid.uuid4().hex, **extra}
-        return {"access_token": self.sign(claims), "token_type": "Bearer", "expires_in": ACCESS_TOKEN_SECONDS,
+                  "iat": now, "exp": now + seconds, "jti": uuid.uuid4().hex, **extra}
+        return {"access_token": self.sign(claims), "token_type": "Bearer", "expires_in": seconds,
                 "scope": " ".join(scopes)}
 
     # --- Patient Access: authorization code with PKCE ------------------------------

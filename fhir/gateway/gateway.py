@@ -424,12 +424,19 @@ class ExportJob:
 
     @progress.setter
     def progress(self, text: str) -> None:
-        STORE.set(self.id, progress=text)
+        try:  # what the status shows: not worth failing the export for (item 9.4)
+            STORE.set(self.id, progress=text)
+        except Exception as e:  # noqa: BLE001
+            print(f"Export {self.id}: progress not recorded ({e})", flush=True)
 
     @property
     def cancelled(self) -> bool:
-        """Cancelled by its client or revoked meanwhile: no longer in progress."""
-        return STORE.state(self.id) != "in-progress"
+        """Cancelled by its client or revoked meanwhile: no longer in progress. While the
+        job store cannot be read, the job goes on (finish() decides at the end)."""
+        try:
+            return STORE.state(self.id) != "in-progress"
+        except Exception:  # noqa: BLE001
+            return False
 
     def single(self, name: str) -> str | None:
         values = [v for v in self.params.get(name, []) if v]
@@ -441,8 +448,8 @@ class ExportJob:
         return [x.strip() for v in self.params.get(name, []) if v for x in v.split(",") if x.strip()]
 
     def run(self, public_base: str) -> None:
-        if not STORE.claim(self.id):  # cancelled before it started, or run by another thread
-            return
+        if not store_retrying(lambda: STORE.claim(self.id), f"Export {self.id}: not started yet"):
+            return  # cancelled before it started, or run by another thread
         try:
             manifest, error = self.export(public_base), None
         except FhirError as e:
@@ -451,8 +458,11 @@ class ExportJob:
             traceback.print_exc()
             manifest, error = None, (500, outcome(f"Export failed: {e}", "exception"))
         # The expiry is fixed when the job ends, with the state that shows it ended;
-        # nothing is written when it was cancelled or revoked meanwhile.
-        STORE.finish(self.id, manifest, self.files if manifest else {}, error, self.file_members)
+        # nothing is written when it was cancelled or revoked meanwhile. While the job
+        # store cannot be written (the database down), the result waits and is written
+        # when it is back (item 9.4); a restart meanwhile runs the job again.
+        store_retrying(lambda: STORE.finish(self.id, manifest, self.files if manifest else {}, error,
+                                            self.file_members), f"Export {self.id}: result not written yet")
 
     def prepare(self) -> None:
         """Check the request before accepting it (raises FhirError)."""
@@ -547,7 +557,10 @@ class ExportJob:
         if status != 202 or not poll:
             detail = data[:500].decode(errors="replace")
             raise FhirError(502, f"Upstream export kick-off failed with HTTP {status}: {detail}")
-        STORE.set(self.id, upstream_poll=poll)  # deleted on a restart, before the job runs again
+        try:  # deleted on a restart, before the job runs again
+            STORE.set(self.id, upstream_poll=poll)
+        except Exception as e:  # noqa: BLE001
+            print(f"Export {self.id}: upstream job not recorded ({e})", flush=True)
         upstream_manifest = None
         while upstream_manifest is None:
             if self.cancelled:
@@ -1011,6 +1024,20 @@ def require(token: Token, rtype: str, permission: str, context: str = "system") 
 # --- HTTP ----------------------------------------------------------------------------
 
 STORE: export_jobs.JobStore = None  # the export jobs (Provider Access): set by main()
+STORE_RETRIES, STORE_RETRY_SECONDS = 360, 5  # a running export waits up to 30 minutes for the job store
+
+
+def store_retrying(write, what: str):
+    """A job's own write to the job store (its start, its result), tried again every
+    STORE_RETRY_SECONDS while the database is down (item 9.4)."""
+    for attempt in range(STORE_RETRIES + 1):
+        try:
+            return write()
+        except Exception as e:  # noqa: BLE001
+            if attempt == STORE_RETRIES:
+                raise
+            print(f"{what} ({e}); retrying", flush=True)
+            threading.Event().wait(STORE_RETRY_SECONDS)
 # How long a finished export (its manifest and files) stays available, and how
 # many exports one client may have running at a time.
 RETENTION = timedelta(seconds=int(os.environ.get("EXPORT_RETENTION_SECONDS", "3600")))
@@ -1494,7 +1521,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send(e.status, outcome(e.message, e.code), headers=e.headers)
         except prior_auth.PAError as e:
             self.send(e.status, outcome(e.message, e.code))
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            # The FHIR server or the authorization server's keys cannot be reached (item
+            # 9.4): a temporary failure.
+            self.send(503, outcome(f"A service the gateway relies on (the FHIR server or the authorization "
+                                   f"server) is not available ({e}); retry later", "transient"),
+                      headers={"Retry-After": "30"})
         except Exception as e:  # noqa: BLE001 - answered as an OperationOutcome
+            if any(c.__module__.startswith("psycopg") and c.__name__ in ("OperationalError", "InterfaceError")
+                   for c in type(e).__mro__):
+                # The payer's database (export jobs, prior authorization) is down (item 9.4).
+                return self.send(503, outcome("The payer's database is not available; retry later", "transient"),
+                                 headers={"Retry-After": "30"})
             traceback.print_exc()
             self.send(500, outcome(f"Gateway error: {e}", "exception"))
 
