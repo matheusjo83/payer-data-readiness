@@ -1053,12 +1053,26 @@ def sweep_jobs(now: datetime | None = None) -> int:
     return STORE.sweep(now)
 
 
+def discard_interrupted_upstream(upstream: Upstream, poll: str) -> None:
+    """The HAPI job of an interrupted export: when it had finished, its Binary files are
+    deleted with it (a DELETE of the job alone leaves them on the server); otherwise the
+    job is cancelled."""
+    try:
+        status, _, data = upstream.request("GET", poll, headers={"Accept": "application/json"})
+        if status == 200:
+            discard_upstream_export(upstream, poll, json.loads(data))
+        else:
+            upstream.request("DELETE", poll)
+    except Exception as e:  # noqa: BLE001 - the export runs again either way
+        print(f"Could not discard the interrupted upstream export {poll}: {e}", flush=True)
+
+
 def resume_jobs(upstream: Upstream) -> int:
     """At startup: run again, from scratch, the jobs a stop interrupted (accepted or running)."""
     resumed = STORE.interrupted()
     for r in resumed:
         if r["upstream_poll"]:  # the HAPI job it was waiting on: not needed any more
-            upstream.request("DELETE", r["upstream_poll"])
+            discard_interrupted_upstream(upstream, r["upstream_poll"])
         row = STORE.get(r["id"])
         job = ExportJob.from_row(upstream, row)
         threading.Thread(target=job.run, args=(row["public_base"],), daemon=True).start()
