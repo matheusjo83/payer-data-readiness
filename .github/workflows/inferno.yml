@@ -2,7 +2,9 @@
 # to a commit (spikes/inferno/kits.json), run headless against the CI's data. A
 # report, not a gate: results by category in the run's summary and the artifact
 # inferno-results. Kits for another version of a guide than the project's are
-# reported apart (inconclusive by version).
+# reported apart (inconclusive by version). Then the seeded defects (item 10.4,
+# spikes/inferno/defects.json): each applied alone to this checkout, which the
+# project's security checks and the comparable kits detect.
 #
 # Run by hand (Actions > Inferno conformance > Run workflow), and on pull requests
 # that change the spike.
@@ -14,6 +16,10 @@ on:
       kits:
         description: Kit ids from spikes/inferno/kits.json, comma-separated (empty for all)
         default: ""
+      defects:
+        description: Run the seeded defects (item 10.4) after the kits
+        type: boolean
+        default: true
   pull_request:
     paths:
       - spikes/inferno/**
@@ -85,9 +91,15 @@ jobs:
       - name: Inferno suites
         run: python spikes/inferno/run.py --kits "${{ inputs.kits }}"
 
+      - name: Seeded defects (item 10.4)
+        if: github.event_name == 'pull_request' || inputs.defects
+        run: python spikes/inferno/defects.py
+
       - name: Summary
         if: always()
-        run: cat data/inferno/report.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          cat data/inferno/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat data/inferno/defects.md >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload results
         if: always()
@@ -97,7 +109,9 @@ jobs:
           if-no-files-found: ignore
           path: |
             data/inferno/*.json
-            data/inferno/report.md
+            data/inferno/*.md
+            data/inferno/*.log
+            data/inferno/defects/**/*.json
 
       - name: Stop containers
         if: always()

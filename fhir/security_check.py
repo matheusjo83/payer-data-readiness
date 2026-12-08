@@ -148,9 +148,13 @@ class Gold:
 
 def check_discovery(checks: Checks) -> None:
     for name, base, backend in (("patient access", PATIENT, False), ("provider access", PROVIDER, True)):
-        status, _, config = call("GET", f"{base}/.well-known/smart-configuration")
+        status, hdrs, config = call("GET", f"{base}/.well-known/smart-configuration",
+                                    headers={"Origin": "https://app.example"})
         checks.add("discovery", f"{name}: smart-configuration token endpoint", f"{AUTH_URL}/token",
                    config.get("token_endpoint") if status == 200 else status)
+        meta_hdrs = call("GET", f"{base}/metadata", headers={"Origin": "https://app.example"})[1]
+        checks.add("discovery", f"{name}: smart-configuration and metadata readable from a browser (CORS)",
+                   ["*", "*"], [hdrs.get("Access-Control-Allow-Origin"), meta_hdrs.get("Access-Control-Allow-Origin")])
         if backend:
             checks.add("discovery", f"{name}: private_key_jwt with ES384", True,
                        "private_key_jwt" in config.get("token_endpoint_auth_methods_supported", [])

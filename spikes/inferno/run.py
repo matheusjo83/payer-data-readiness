@@ -48,6 +48,7 @@ VALIDATOR = "pdr-inferno-validator"
 PROVIDER_SCOPES = "system/Patient.rs system/Coverage.rs system/ExplanationOfBenefit.rs system/Group.rs " \
                   "system/Organization.rs"
 TLS_TEST = re.compile(r"tls", re.IGNORECASE)
+JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]*")
 
 
 def sh(*args, **kw) -> subprocess.CompletedProcess:
@@ -203,7 +204,12 @@ def run_kit(kit: dict, subj: dict) -> dict:
         results = []
     if not isinstance(results, list):  # Inferno answers with a message when the suite cannot start
         results = []
-    (OUT / f"{kit['id']}.json").write_text(json.dumps(results, indent=1))
+    # Inferno keeps its requests and inputs, tokens included: masked before the file is kept.
+    kept = JWT.sub("[token]", json.dumps(results, indent=1))
+    for key, secret in subj.items():  # the opaque refresh token, and any token by its value
+        if ("token" in key or "refresh" in key) and secret:
+            kept = kept.replace(secret, "[token]")
+    (OUT / f"{kit['id']}.json").write_text(kept)
     tests = [r for r in results if r.get("test_id")]
     prefixes = sorted({a.removesuffix("_attestation") for a in attestations})
 
@@ -257,13 +263,8 @@ def report(summaries: list[dict]) -> str:
     return "\n".join(out)
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--kits", default="", help="comma-separated kit ids from kits.json (default: all)")
-    args = ap.parse_args()
-    kits = json.loads((HERE / "kits.json").read_text())
-    if args.kits:
-        kits = [k for k in kits if k["id"] in args.kits.split(",")]
+def prepare(kits: list[dict]) -> None:
+    """The subjects, each kit's clone, Inferno's registration and the validator (ready)."""
     OUT.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
     SUBJECTS.update(subjects())
@@ -285,6 +286,22 @@ def main() -> None:
             break
         time.sleep(5)
     print(f"validator: HTTP {probe}", flush=True)
+
+
+def teardown() -> None:
+    logs = sh("docker", "logs", "--tail", "400", VALIDATOR, check=False, capture_output=True)
+    (OUT / "validator.log").write_text((logs.stdout or "") + (logs.stderr or ""))
+    sh("docker", "rm", "-f", VALIDATOR, check=False, capture_output=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--kits", default="", help="comma-separated kit ids from kits.json (default: all)")
+    args = ap.parse_args()
+    kits = json.loads((HERE / "kits.json").read_text())
+    if args.kits:
+        kits = [k for k in kits if k["id"] in args.kits.split(",")]
+    prepare(kits)
     summaries = []
     try:
         for kit in kits:
@@ -300,9 +317,9 @@ def main() -> None:
                                   "failed": []})
             print(json.dumps({k: summaries[-1][k] for k in ("tests", "counts", "seconds", "error")}), flush=True)
     finally:
-        sh("docker", "rm", "-f", VALIDATOR, check=False, capture_output=True)
+        teardown()
     (OUT / "summary.json").write_text(json.dumps({"subjects": {k: v for k, v in SUBJECTS.items()
-                                                               if k != "patient_token"},
+                                                               if "token" not in k and "refresh" not in k},
                                                   "kits": summaries}, indent=1))
     (OUT / "report.md").write_text(report(summaries))
     print((OUT / "report.md").read_text())

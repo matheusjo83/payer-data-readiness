@@ -1160,11 +1160,14 @@ class Handler(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         method = self.command
 
+        # The two public documents are readable from a browser app on any origin (SMART App
+        # Launch 2.2, CORS): no credentials, so any origin is allowed.
+        public = {"Access-Control-Allow-Origin": "*"}
         if path == "metadata" and method == "GET":
-            return self.send(200, capability_statement(self.upstream, self.api, self.auth_public))
+            return self.send(200, capability_statement(self.upstream, self.api, self.auth_public), headers=public)
         if path == ".well-known/smart-configuration" and method == "GET":
             return self.send(200, smart_configuration(self.auth_public, backend=self.api == "provider-access"),
-                             "application/json")
+                             "application/json", headers=public)
         token = self.authorize()
 
         if path.startswith("$export-status/") or path.startswith("$export-file/"):
