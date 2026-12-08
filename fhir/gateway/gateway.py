@@ -323,6 +323,62 @@ def opted_out_members(upstream: Upstream, day: date) -> set[str]:
             and in_period(c["provision"].get("period"), day)}
 
 
+class ProviderCache:
+    """The attribution lists and the opt-outs, read again only when they change (item 11.1).
+
+    Before, every Provider Access request read the provider's whole attribution list and searched
+    every opt-out (benchmark of item 9.3: about 15 times slower than Patient Access). Each request
+    now asks the server two small questions instead: the list's version (a summary search, without
+    its members) and, for the opt-outs, how many there are and when the newest changed (one entry,
+    sorted by _lastUpdated). The full read runs only when the answer differs from the cached one, so
+    an opt-out or a list published a moment ago still applies to the next request, as before. The
+    opt-outs in force also depend on the day (their periods), which is part of the key.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.groups: dict[str, tuple[tuple, dict]] = {}
+        self.opt_outs: tuple[tuple, set[str]] | None = None
+
+    @staticmethod
+    def probe(upstream: Upstream, query: str) -> tuple:
+        status, bundle = upstream.json("GET", query)
+        if status != 200:
+            raise FhirError(502, f"Upstream search {query} failed with HTTP {status}")
+        first = (bundle.get("entry") or [{}])[0].get("resource", {})
+        meta = first.get("meta", {})
+        return bundle.get("total"), first.get("id"), meta.get("versionId"), meta.get("lastUpdated")
+
+    def group(self, upstream: Upstream, group_id: str) -> dict | None:
+        key = self.probe(upstream, f"Group?_id={urllib.parse.quote(group_id)}&_summary=true&_total=accurate")
+        if not key[0]:
+            return None
+        with self.lock:
+            cached = self.groups.get(group_id)
+        if cached and cached[0] == key:
+            return cached[1]
+        group = upstream.read("Group", group_id)
+        if group is not None:
+            with self.lock:
+                self.groups[group_id] = (key, group)
+        return group
+
+    def opted_out(self, upstream: Upstream, day: date) -> set[str]:
+        key = (day, *self.probe(upstream, f"Consent?_profile={urllib.parse.quote(PROVIDER_CONSENT)}"
+                                          "&_sort=-_lastUpdated&_count=1&_total=accurate"))
+        with self.lock:
+            cached = self.opt_outs
+        if cached and cached[0] == key:
+            return cached[1]
+        members = opted_out_members(upstream, day)
+        with self.lock:
+            self.opt_outs = (key, members)
+        return members
+
+
+PROVIDER_CACHE = ProviderCache()
+
+
 P2P_REVOCATION_CATEGORY = "https://payer-data-readiness.example/CodeSystem/consent-category|payer-to-payer-revocation"
 
 
@@ -1241,12 +1297,12 @@ class Handler(BaseHTTPRequestHandler):
         it may see: on the list, and without a Provider Access opt-out in force."""
         provider = (token.fhir_user or "").removeprefix("Organization/")
         group_id = f"attribution-{provider}"
-        group = self.upstream.read("Group", group_id) if provider else None
+        group = PROVIDER_CACHE.group(self.upstream, group_id) if provider else None
         if group is None or group_kind(group) != "provider":
             raise forbidden("This provider has no attribution list")
         members = {m["entity"]["reference"] for m in group.get("member", [])
                    if not m.get("inactive") and m.get("entity", {}).get("reference", "").startswith("Patient/")}
-        return group_id, group, members - opted_out_members(self.upstream, today())
+        return group_id, group, members - PROVIDER_CACHE.opted_out(self.upstream, today())
 
     def provider_access(self, token: Token, path: str, query: dict, method: str) -> None:
         kind, rtype, rid = interaction(path, method, query)
