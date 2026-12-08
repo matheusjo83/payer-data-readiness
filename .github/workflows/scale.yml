@@ -110,11 +110,16 @@ jobs:
           REF: ${{ inputs.pipeline_ref }}
         run: |
           git fetch --depth 1 origin "$REF"
+          # The ref's directories as they are, not laid over this commit's: a checkout
+          # of paths keeps the files only this commit has (models, tests, unit tests),
+          # which would run against the ref's models (item 8.8).
+          git rm -r -q dbt ingestion legacy_db fhir
           git checkout FETCH_HEAD -- dbt ingestion legacy_db fhir docker-compose.yml requirements.txt \
             scripts/generate_pbm_feed.py scripts/cdc_reconcile.py
           # The change batch is the benchmark's workload, not the pipeline: every stage
-          # gets the same batch, from this commit's (repeatable) simulator.
-          git checkout HEAD -- legacy_db/seed/simulate_changes.py
+          # gets the same batch, from this commit's (repeatable) simulator and the name
+          # scenarios it imports.
+          git checkout HEAD -- legacy_db/seed/simulate_changes.py legacy_db/seed/name_scenarios.py
           echo "EVIDENCE_PIPELINE_COMMIT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           if git ls-remote --exit-code --tags origin "refs/tags/$REF" > /dev/null; then
             echo "DQ_RELEASE=$REF" >> "$GITHUB_ENV"

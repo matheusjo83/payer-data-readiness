@@ -282,6 +282,15 @@ of this phase and carry no commitment. The state machine of the current flow is 
 Problems outside the current items. They are not added to a release automatically.
 
 - A `logs/` directory (dbt's log) appears in the repository root and is not ignored by git.
+- The scale benchmark's "pipeline of another ref" laid the ref's `dbt`, `ingestion`, `legacy_db`
+  and `fhir` over the harness commit's, so files only the harness had stayed: the first run of 8.8's
+  campaign (47930189592, pipeline `026d9cc`) failed at 10x on 8.11's unit tests run against the
+  older models. In 8.2's campaign both stages also built `identity_eval_metrics` and
+  `identity_pr_curve` (item 8.4) and their test, and the rerun baseline ran 8.2's unit tests: at
+  30x about 9 s of model time (0.2% of the rerun baseline's build, 2% of the after-joins one), and
+  the rules version of those runs is not their pipeline's. **Fixed** (2026-12-07, before 8.8's
+  campaign): the step removes those directories before checking out the ref's; 8.8's results
+  report the extra models' time in the reused runs.
 - The legacy database image is built from `postgres:16` (a moving tag) with an unpinned
   `apt-get install postgresql-16-wal2json`; two local runs of 8.1 recorded different image ids for
   it (found by the evidence comparison).
@@ -318,5 +327,8 @@ Problems outside the current items. They are not added to a release automaticall
 | 8.7 | merged (PR #39, 2026-11-30): first-name guard (level >= 2) and state comparison in the dedupe; 1x recall 67.0% -> 96.8% (seed 42), 70.1% -> 95.9% (seed 1001), 0 wrong merges; 10x wrong merges 3 -> 0 and 30x 4 -> 2, recall unchanged at both (reason in architecture.md) |
 | 8.6 | merged (PR #40, 2026-12-01): first-name guard (level >= 2), day-month swapped birth date level, blocking first+last name+birth year; wrong links 10x 6 -> 3, 30x 2 -> 1; candidate pairs -97%; recall about unchanged (1x -0.6/-0.8 points, 10x -0.1, 30x +0.0) and review queue about unchanged: the state comparison's recall gain (30x 92.8%) came with 19 wrong links (homonyms of this generator) and was left out (architecture.md) |
 | 8.5 | done (PR #45, 2026-12-07; [ADR 0003](adr/0003-public-names-scenario.md); results in [results.md](results.md#public-names-scenario-item-85)): the public-names scenario (`--names public`) with the original unchanged (same dataset fingerprint at 1x/10x/30x); linkage recall 96.4-96.8% and dedupe recall 95.6-99.0% at every factor (original 80.0% and 62.7% at 30x), but 27/263/732 wrong links and dedupe precision about 88%: the generator's `same_name` look-alikes, whose rare shared name and ZIP code outweigh a different birth date; follow-up left for a decision |
-| 8.11 | in progress (2026-12-07): birth date guard in member_xref and pbm_duplicate_pairs (levels 0 and 1: review, reason birth_date_disagrees), dbt unit tests; measurement pending |
+| 8.11 | done (PR #46 merged 2026-12-07; results in [results.md](results.md#birth-date-guard-item-811)): original scenario unchanged (seeds 42, 1001-1003); public names: wrong links 27/263/732 -> 0/2/9, wrong merges 13/133/388 -> 0/0/8, review +25/+235/+604 (linkage); the rest are records with no birth date and twins |
+| 8.8 | done (2026-12-07; results in [results.md](results.md#consolidated-benchmark-item-88)): six stages at 1x/10x/30x, three runs each (8.2's six reused, nine new, three with public names); full build at 30x 2,814 -> 201 s (-92.8%), whole benchmark -91.5%, peak memory 8.5 -> 9.7 GB of an 11 GB limit |
+| 8.10 | done (2026-12-07): eight retrospective ADRs (0004-0011) with their sources; CHANGELOG.md and CITATION.cff (version 3.6.0, released 2026-12-08) |
+| 8.9 | done (2026-12-07): the write-up covers the consent at export, the persistent PAS notifications, the quality history, the scale benchmark and Phase 8's results; "Reproduce it" lists the current targets |
 | 8.8–8.10, 9.x, 10.x | not started |
