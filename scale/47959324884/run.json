@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-08T01:14:56Z",
+      "digest": "sha256:be254a1855b6c6c2e08bca3a2a47545f3fb10e085fd1ed839d1aa2c7e7c67f16",
+      "expires_at": "2027-03-08T01:04:00Z",
+      "file": "scale-evidence.zip",
+      "id": 16122777859,
+      "name": "scale-evidence",
+      "size_in_bytes": 534236
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T01:10:50Z",
+      "digest": "sha256:caff90cd29947e9b8b630116639cec5f2a8623bf94dfb98be5b5f69929fbb7be",
+      "expires_at": "2027-03-08T01:04:00Z",
+      "file": "scale-results-10x.zip",
+      "id": 16121954466,
+      "name": "scale-results-10x",
+      "size_in_bytes": 249529
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T01:10:05Z",
+      "digest": "sha256:e8b949817c5b35ed97d86618e64a1ed1e15bb72e1234cbeaf3351207688c1a48",
+      "expires_at": "2027-03-08T01:04:00Z",
+      "file": "scale-results-1x.zip",
+      "id": 16122619291,
+      "name": "scale-results-1x",
+      "size_in_bytes": 247067
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T01:14:34Z",
+      "digest": "sha256:9c7a94328e3db929ebfb782492ebf9ad1212568f6cf225f8ff9f5b4fa9cea20d",
+      "expires_at": "2027-03-08T01:04:00Z",
+      "file": "scale-results-30x.zip",
+      "id": 16123307286,
+      "name": "scale-results-30x",
+      "size_in_bytes": 249395
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-08T01:03:59Z",
+    "event": "workflow_dispatch",
+    "head_branch": "phase-8-closeout",
+    "head_sha": "3ce7e461bfca0fc7c7185c0a656a4672dc8118e1",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/47959324884",
+    "id": 47959324884,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 45,
+    "run_started_at": "2026-12-08T01:03:59Z",
+    "status": "completed",
+    "updated_at": "2026-12-08T01:14:59Z"
+  },
+  "snapshot": "snapshots.json"
+}
