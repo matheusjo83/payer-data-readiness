@@ -196,8 +196,8 @@ def run_kit(kit: dict, subj: dict) -> dict:
               + (f" --groups {' '.join(kit['groups'])}" if kit.get("groups") else ""),
               check=False, capture_output=True, timeout=kit.get("timeout_minutes", 30) * 60)
     seconds = round(time.time() - started, 1)
-    try:
-        results = json.loads(proc.stdout)
+    try:  # Ruby's warnings can share stdout with the JSON
+        results = json.loads(proc.stdout[proc.stdout.find("["):proc.stdout.rfind("]") + 1])
     except json.JSONDecodeError:
         results = []
     if not isinstance(results, list):  # Inferno answers with a message when the suite cannot start

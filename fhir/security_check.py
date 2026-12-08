@@ -518,8 +518,10 @@ def check_negative(checks: Checks, provider_id: str) -> None:
         body = {k: v for k, v in {**claims, "jti": uuid.uuid4().hex, **changes}.items() if v is not None}
         return jwt.encode(body, key, algorithm="RS256", headers={"kid": kid_})
 
+    # The control keeps the issued token's jti: every token the gateway accepts is one the server
+    # issued (the access audit group checks it).
     checks.add(group, "control: a token signed with the server's key and the valid claims -> 200", 200,
-               call("GET", group_url, signed())[0])
+               call("GET", group_url, signed(jti=claims["jti"]))[0])
     for label, token in (
             ("another issuer", signed(iss="http://evil.example")),
             ("an audience of no API", signed(aud="http://evil.example/fhir")),
