@@ -80,13 +80,22 @@ def inferno(kits: list[dict], out: Path) -> dict:
     return found
 
 
-def apply(defect: dict, undo: bool = False) -> None:
-    path = ROOT / defect["file"]
-    text = path.read_text()
-    old, new = (defect["new"], defect["old"]) if undo else (defect["old"], defect["new"])
-    if text.count(old) != 1:
-        raise RuntimeError(f"{defect['id']}: the text to change is not in {defect['file']} exactly once")
-    path.write_text(text.replace(old, new))
+def apply(defect: dict) -> dict:
+    """Apply the defect's changes; return the files' original contents (to restore them)."""
+    originals = {}
+    for change in defect["changes"]:
+        path = ROOT / change["file"]
+        originals.setdefault(path, path.read_text())
+        text = path.read_text()
+        if text.count(change["old"]) != 1:
+            raise RuntimeError(f"{defect['id']}: the text to change is not in {change['file']} exactly once")
+        path.write_text(text.replace(change["old"], change["new"]))
+    return originals
+
+
+def restore(originals: dict) -> None:
+    for path, text in originals.items():
+        path.write_text(text)
 
 
 def main() -> None:
@@ -107,18 +116,27 @@ def main() -> None:
                           "inferno_bad": {k: len(v["bad"]) for k, v in baseline["inferno"].items()}}), flush=True)
         for defect in defects:
             print(f"[{time.strftime('%H:%M:%S')}] {defect['id']}: {defect['label']}", flush=True)
-            apply(defect)
+            originals = apply(defect)
             try:
                 restart(defect["services"])
                 sec = security()
                 inf = inferno(kits, base_out / defect["id"])
+            except Exception as e:  # noqa: BLE001 - recorded; the next defect still runs
+                rows.append({"id": defect["id"], "label": defect["label"], "expected": defect["expected"],
+                             "why": defect["why"], "files": sorted({c["file"] for c in defect["changes"]}),
+                             "masked_by": None, "detected": {"project": None, "inferno": None}, "as_expected": None,
+                             "error": f"{type(e).__name__}: {e}"[:400], "security_failed": [], "inferno_failed": {}})
+                print(json.dumps({"error": rows[-1]["error"]}), flush=True)
+                continue
             finally:
-                apply(defect, undo=True)
+                restore(originals)
                 restart(defect["services"])
             new_security = [f for f in sec["failed"] if f not in baseline["security"]["failed"]]
             new_inferno = {k: [t for t in v["bad"] if t not in baseline["inferno"][k]["bad"]] for k, v in inf.items()}
             detected = {"project": bool(new_security), "inferno": any(new_inferno.values())}
-            rows.append({**{k: defect[k] for k in ("id", "label", "file", "expected", "why")}, "detected": detected,
+            rows.append({**{k: defect[k] for k in ("id", "label", "expected", "why")},
+                         "files": sorted({c["file"] for c in defect["changes"]}), "masked_by": defect.get("masked_by"),
+                         "detected": detected,
                          "as_expected": detected == defect["expected"], "security_failed": new_security,
                          "inferno_failed": new_inferno})
             print(json.dumps({"detected": detected, "expected": defect["expected"]}), flush=True)
@@ -135,7 +153,7 @@ def main() -> None:
 
 def report(out: dict) -> str:
     def yes(v):
-        return "yes" if v else "no"
+        return "error" if v is None else "yes" if v else "no"
     lines = ["# Seeded defects (item 10.4)", "",
              "Each defect alone, on a copy; detected when a check fails that passed with no defect. "
              "Inferno: the kits for the versions the project implements (Bulk Data 2.0.0, SMART 2.2.0 Backend "
@@ -145,9 +163,13 @@ def report(out: dict) -> str:
              "| Defect | Expected: project | Detected: project | Expected: Inferno | Detected: Inferno | "
              "As expected | Why |", "|---|---|---|---|---|---|---|"]
     for r in out["defects"]:
-        lines.append(f"| {r['id']} {r['label']} (`{r['file']}`) | {yes(r['expected']['project'])} | "
+        lines.append(f"| {r['id']} {r['label']} ({', '.join(f'`{f}`' for f in r['files'])}) | "
+                     f"{yes(r['expected']['project'])} | "
                      f"{yes(r['detected']['project'])} | {yes(r['expected']['inferno'])} | "
                      f"{yes(r['detected']['inferno'])} | {yes(r['as_expected'])} | {r['why']} |")
+    masked = [r for r in out["defects"] if r.get("masked_by")]
+    if masked:
+        lines += ["", "Masked: " + "; ".join(f"{r['id']} by {r['masked_by']}" for r in masked) + "."]
     lines += ["", "## What detected each defect", ""]
     for r in out["defects"]:
         lines.append(f"- **{r['id']}**: project: " + ("; ".join(r["security_failed"][:4]) or "nothing")
