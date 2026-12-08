@@ -88,8 +88,11 @@ services:
     build: ./fhir/gateway
     image: payer-fhir-python:local
     container_name: payer-fhir-auth
+    # Its keys, clients and grants are kept in the payer's database (schema smart_auth, item 10.1).
+    depends_on: [legacy-db]
     environment:
       AUTH_CLIENTS: /opt/auth-data/clients.json
+      LEGACY_PG_DSN: host=legacy-db port=5432 dbname=payer_legacy user=legacy password=legacy
       AUTH_PUBLIC_URL: http://localhost:8093
       PATIENT_ACCESS_URL: http://localhost:8090/fhir
       PROVIDER_ACCESS_URL: http://localhost:8092/fhir

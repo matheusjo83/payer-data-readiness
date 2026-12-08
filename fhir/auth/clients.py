@@ -106,6 +106,9 @@ def main() -> None:
         backend("failure-check", "provider-access", "payer", PAYER_SCOPES,
                 payer_identifier={"system": "https://failure-check.example/payer-id", "value": "failure-check"},
                 token_seconds=5),
+        # The gateways as resource servers (item 10.1): they may introspect tokens, and get none.
+        backend("gateway-patient-access", "patient-access", "resource-server", []),
+        backend("gateway-provider-access", "provider-access", "resource-server", []),
         *(backend(f"provider-{p}", "provider-access", "provider", PROVIDER_SCOPES, fhirUser=f"Organization/{p}",
                   notification_endpoints=[f"{NOTIFICATION_BASE}/{p}"])
           for p in providers),

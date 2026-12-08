@@ -26,8 +26,25 @@ a file, signing keys live in memory, and the member login is simulated.
                         client, aud = this token endpoint, exp at most 5 minutes
                         ahead, a jti never seen before.
 
-  GET  /jwks            the public key that signs the access tokens (RS256); the
-                        FHIR gateways verify tokens with it.
+  POST /revoke          token revocation (RFC 7009): an access token or a refresh
+                        token, by the client it was issued to (a backend client
+                        authenticated with its assertion, the public app by its
+                        client_id); 200 even for an unknown token.
+  POST /introspect      token introspection (RFC 7662), for resource servers only (a
+                        backend client registered with role resource-server: the
+                        gateways): active, with the token's claims, or active false
+                        for one expired, revoked, not issued here or badly signed.
+
+  GET  /jwks            the public keys that sign the access tokens (RS256): the
+                        current one and those retired less than a day ago; the FHIR
+                        gateways verify tokens with them.
+
+State (item 10.1, ADR 0012): the signing keys, the clients, codes, refresh tokens,
+used assertion IDs and the access tokens issued live in the payer's database
+(schema smart_auth, fhir/auth/store.py), so a restart invalidates nothing and
+several instances could share them. `--rotate-key` makes a new signing key and
+retires the current one, which stays published until every token it signed has
+expired (make fhir-auth-rotate).
 
 Scopes are SMART v2 (patient/ExplanationOfBenefit.rs, system/Group.rs, ...); a
 client gets the scopes it asked for that its registration allows, and a request
@@ -36,15 +53,16 @@ the FHIR base of one API (`aud`): its claims carry the scopes, the client, the
 patient context, and for a backend client its role (provider or payer), the
 provider it acts for (`fhirUser`, Organization/<id>) or the payer's identifier.
 
-Clients come from a JSON file (`--clients`, written by fhir/auth/clients.py),
-read again whenever it changes. Each client has: client_id, api
+Clients are registered in a JSON file (`--clients`, written by fhir/auth/clients.py),
+imported into the database whenever it changes. Each client has: client_id, api
 (patient-access or provider-access), type (public: the Patient Access app,
 with redirect_uris; backend: with jwks, its public keys), scopes (the ones it
 may get), and for a backend client role, fhirUser or payer_identifier.
 
 Usage:
     python fhir/auth/server.py [--port 8093] [--clients data/fhir_auth/clients.json]
-        [--public-url http://localhost:8093] [--patient-fhir http://localhost:8090/fhir]
+        [--public-url http://localhost:8093] [--patient-fhir http://localhost:8090/fhir] [--dsn DSN]
+    python fhir/auth/server.py --rotate-key [--dsn DSN]
 """
 
 import argparse
@@ -64,10 +82,15 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import sys
+
 import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with python -I in the container
+from store import AuthStore  # noqa: E402
 
 ACCESS_TOKEN_SECONDS = 300
+KEYS_CACHE_SECONDS = 5
 CODE_SECONDS = 60
 REFRESH_TOKEN_SECONDS = 24 * 3600
 ASSERTION_MAX_SECONDS = 300
@@ -111,10 +134,11 @@ def b64url_sha256(text: str) -> str:
 
 
 class Clients:
-    """The registered clients, read again when the file changes."""
+    """The registered clients: the registration file imported into the database when it
+    changes, then read from the database (at most every few seconds)."""
 
-    def __init__(self, path: Path):
-        self.path, self.mtime, self.by_id = path, None, {}
+    def __init__(self, path: Path, store: AuthStore):
+        self.path, self.store, self.mtime, self.by_id, self.read = path, store, None, {}, 0.0
         self.lock = threading.Lock()
 
     def get(self, client_id: str | None) -> dict | None:
@@ -122,31 +146,60 @@ class Clients:
             try:
                 mtime = self.path.stat().st_mtime
             except FileNotFoundError:
-                return None
-            if mtime != self.mtime:
-                self.by_id = {c["client_id"]: c for c in json.loads(self.path.read_text())["clients"]}
-                self.mtime = mtime
+                mtime = None
+            if mtime is not None and mtime != self.mtime:
+                self.store.import_clients(json.loads(self.path.read_text())["clients"])
+                self.mtime, self.read = mtime, 0.0
+            if time.time() - self.read > KEYS_CACHE_SECONDS:
+                self.by_id, self.read = self.store.clients(), time.time()
             return self.by_id.get(client_id or "")
 
 
 class Authority:
-    def __init__(self, public_url: str, clients: Clients, audiences: dict, patient_fhir: str):
+    def __init__(self, public_url: str, clients: Clients, audiences: dict, patient_fhir: str, store: AuthStore):
         self.public_url = public_url.rstrip("/")
         self.token_url = f"{self.public_url}/token"
         self.clients, self.audiences, self.patient_fhir = clients, audiences, patient_fhir.rstrip("/")
-        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        self.kid = uuid.uuid4().hex[:16]
-        self.codes, self.refresh_tokens, self.pending, self.seen_jti = {}, {}, {}, {}
+        self.store = store
+        self.keys, self.keys_read = [], 0.0
         self.lock = threading.Lock()
 
     # --- keys and tokens ---------------------------------------------------------
 
+    def signing_keys(self) -> list:
+        """(kid, private key, current), the current key first; read again every few seconds,
+        so a rotation by another process is picked up."""
+        with self.lock:
+            if time.time() - self.keys_read > KEYS_CACHE_SECONDS or not self.keys:
+                self.keys, self.keys_read = self.store.signing_keys(), time.time()
+            return self.keys
+
     def jwks(self) -> dict:
-        jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key()))
-        return {"keys": [{**jwk, "kid": self.kid, "alg": "RS256", "use": "sig"}]}
+        keys = []
+        for kid, key, _ in self.signing_keys():
+            jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+            keys.append({**jwk, "kid": kid, "alg": "RS256", "use": "sig"})
+        return {"keys": keys}
 
     def sign(self, claims: dict) -> str:
-        return jwt.encode(claims, self.key, algorithm="RS256", headers={"kid": self.kid})
+        kid, key, _ = self.signing_keys()[0]
+        return jwt.encode(claims, key, algorithm="RS256", headers={"kid": kid})
+
+    def verify_own(self, token: str, verify_exp: bool = True) -> dict | None:
+        """The claims of an access token this server signed (any published key), else None."""
+        try:
+            kid = jwt.get_unverified_header(token).get("kid")
+        except jwt.PyJWTError:
+            return None
+        for k, key, _ in self.signing_keys():
+            if k == kid:
+                try:
+                    return jwt.decode(token, key.public_key(), algorithms=["RS256"], issuer=self.public_url,
+                                      options={"verify_aud": False, "verify_exp": verify_exp,
+                                               "require": ["exp", "iss", "jti"]})
+                except jwt.PyJWTError:
+                    return None
+        return None
 
     def granted(self, client: dict, requested: str) -> list[str]:
         allowed = set(client.get("scopes", []))
@@ -163,6 +216,7 @@ class Authority:
         claims = {"iss": self.public_url, "aud": self.audiences[client["api"]], "sub": sub,
                   "client_id": client["client_id"], "scope": " ".join(scopes), "api": client["api"],
                   "iat": now, "exp": now + seconds, "jti": uuid.uuid4().hex, **extra}
+        self.store.issued(claims["jti"], client["client_id"], sub, now, now + seconds)
         return {"access_token": self.sign(claims), "token_type": "Bearer", "expires_in": seconds,
                 "scope": " ".join(scopes)}
 
@@ -207,13 +261,11 @@ class Authority:
 
     def issue_code(self, request: dict, patient: str) -> str:
         code = secrets.token_urlsafe(32)
-        with self.lock:
-            self.codes[code] = {**request, "patient": patient, "expires": time.time() + CODE_SECONDS}
+        self.store.put_code(code, {**request, "patient": patient}, time.time() + CODE_SECONDS)
         return code
 
     def token_from_code(self, form: dict) -> dict:
-        with self.lock:
-            grant = self.codes.pop(form.get("code", ""), None)
+        grant = self.store.take_code(form.get("code", ""))
         if not grant or grant["expires"] < time.time():
             raise OAuthError("invalid_grant", "The code is unknown, used or expired")
         client = grant["client"]
@@ -236,17 +288,16 @@ class Authority:
                                               "iat": now, "exp": now + ACCESS_TOKEN_SECONDS})
         if "offline_access" in scopes or "online_access" in scopes:
             refresh = secrets.token_urlsafe(32)
-            with self.lock:
-                self.refresh_tokens[refresh] = {"client_id": client["client_id"], "scopes": scopes,
-                                                "patient": patient, "expires": time.time() + REFRESH_TOKEN_SECONDS}
+            self.store.put_refresh(refresh, client["client_id"], {"scopes": scopes, "patient": patient},
+                                   time.time() + REFRESH_TOKEN_SECONDS)
             response["refresh_token"] = refresh
         return response
 
     def token_from_refresh(self, form: dict) -> dict:
-        with self.lock:
-            grant = self.refresh_tokens.pop(form.get("refresh_token", ""), None)
-        if not grant or grant["expires"] < time.time() or grant["client_id"] != form.get("client_id"):
-            raise OAuthError("invalid_grant", "The refresh token is unknown, used, expired or not this client's")
+        grant = self.store.take_refresh(form.get("refresh_token", ""))
+        if not grant or grant["client_id"] != form.get("client_id"):
+            raise OAuthError("invalid_grant", "The refresh token is unknown, used, revoked, expired or not this "
+                                              "client's")
         client = self.clients.get(grant["client_id"])
         scopes = grant["scopes"]
         if form.get("scope"):
@@ -259,6 +310,17 @@ class Authority:
     # --- Backend Services: client credentials with a signed JWT ---------------------
 
     def token_from_assertion(self, form: dict) -> dict:
+        client = self.authenticate_backend(form)
+        scopes = self.granted(client, form.get("scope", ""))
+        extra = {"role": client["role"]}
+        if client.get("fhirUser"):
+            extra["fhirUser"] = client["fhirUser"]
+        if client.get("payer_identifier"):
+            extra["payer_identifier"] = client["payer_identifier"]
+        return self.access_token(client, scopes, client["client_id"], extra)
+
+    def authenticate_backend(self, form: dict) -> dict:
+        """The backend client a signed assertion (private_key_jwt) authenticates."""
         if form.get("client_assertion_type") != JWT_BEARER or not form.get("client_assertion"):
             raise OAuthError("invalid_client", f"client_assertion_type must be {JWT_BEARER}", 401)
         assertion = form["client_assertion"]
@@ -289,20 +351,45 @@ class Authority:
             raise OAuthError("invalid_client", "iss and sub of the assertion must both be the client_id", 401)
         if claims["exp"] > time.time() + ASSERTION_MAX_SECONDS:
             raise OAuthError("invalid_client", "The assertion expires more than 5 minutes ahead", 401)
-        with self.lock:
-            now = time.time()
-            self.seen_jti = {k: v for k, v in self.seen_jti.items() if v > now}
-            key = f"{claims['iss']}|{claims['jti']}"
-            if key in self.seen_jti:
-                raise OAuthError("invalid_client", "The assertion jti was already used", 401)
-            self.seen_jti[key] = claims["exp"]
-        scopes = self.granted(client, form.get("scope", ""))
-        extra = {"role": client["role"]}
-        if client.get("fhirUser"):
-            extra["fhirUser"] = client["fhirUser"]
-        if client.get("payer_identifier"):
-            extra["payer_identifier"] = client["payer_identifier"]
-        return self.access_token(client, scopes, client["client_id"], extra)
+        if not self.store.first_use_of_assertion(f"{claims['iss']}|{claims['jti']}", claims["exp"]):
+            raise OAuthError("invalid_client", "The assertion jti was already used", 401)
+        return client
+
+    # --- Revocation (RFC 7009) and introspection (RFC 7662) -------------------------
+
+    def authenticate_any(self, form: dict) -> dict:
+        """A backend client by its assertion, or the public app by its client_id (RFC 7009 2.1)."""
+        if form.get("client_assertion"):
+            return self.authenticate_backend(form)
+        client = self.clients.get(form.get("client_id"))
+        if not client or client.get("type") != "public":
+            raise OAuthError("invalid_client", "Client authentication failed", 401)
+        return client
+
+    def revoke(self, form: dict) -> None:
+        client = self.authenticate_any(form)
+        token = form.get("token", "")
+        if not token:
+            raise OAuthError("invalid_request", "token is required")
+        # The hint only orders the lookups (RFC 7009 2.1); a token of another client is left
+        # alone, and the answer is 200 either way, so it says nothing about other clients' tokens.
+        claims = self.verify_own(token, verify_exp=False)
+        if claims and claims.get("client_id") == client["client_id"]:
+            self.store.revoke_access(claims["jti"], client["client_id"])
+        elif not claims:
+            self.store.revoke_refresh(token, client["client_id"])
+
+    def introspect(self, form: dict) -> dict:
+        client = self.authenticate_backend(form)
+        if client.get("role") != "resource-server":
+            raise OAuthError("invalid_client", "Only a resource server may introspect tokens", 403)
+        claims = self.verify_own(form.get("token", ""))
+        state = self.store.access_state(claims["jti"]) if claims else None
+        if not claims or state is None or state[1]:
+            return {"active": False}
+        return {"active": True, "token_type": "Bearer",
+                **{k: claims[k] for k in ("scope", "client_id", "sub", "aud", "iss", "exp", "iat", "jti", "patient",
+                                          "fhirUser", "role", "payer_identifier") if k in claims}}
 
 
 class RedirectError(Exception):
@@ -396,6 +483,11 @@ class Handler(BaseHTTPRequestHandler):
                 if grant == "client_credentials":
                     return self.send(200, self.authority.token_from_assertion(form))
                 raise OAuthError("unsupported_grant_type", f"grant_type {grant} is not supported")
+            if path == "/revoke":
+                self.authority.revoke(form)
+                return self.send(200, {})
+            if path == "/introspect":
+                return self.send(200, self.authority.introspect(form))
             self.send(404, {"error": "not_found"})
         except RedirectError as e:
             self.send(302, "", {"Location": e.location})
@@ -416,10 +508,29 @@ def main() -> None:
                                                                    "http://localhost:8092/fhir"))
     ap.add_argument("--patient-fhir", default=os.environ.get("PATIENT_FHIR_UPSTREAM", "http://localhost:8090/fhir"),
                     help="Patient Access FHIR server the member login is checked against")
+    ap.add_argument("--dsn", default=os.environ.get("LEGACY_PG_DSN", "host=localhost port=5433 dbname=payer_legacy "
+                                                                     "user=legacy password=legacy"),
+                    help="the payer's database, where the keys, clients and grants are kept (schema smart_auth)")
+    ap.add_argument("--rotate-key", action="store_true", help="make a new signing key, retire the current one, exit")
     args = ap.parse_args()
-    Handler.authority = Authority(args.public_url, Clients(Path(args.clients)),
+    store = AuthStore(args.dsn)
+    for attempt in range(60):  # the database may still be starting
+        try:
+            store.ensure_schema()
+            break
+        except Exception as e:  # noqa: BLE001
+            if attempt == 59:
+                raise
+            print(f"Waiting for the database: {type(e).__name__}", flush=True)
+            time.sleep(2)
+    if args.rotate_key:
+        old, new = store.rotate_key()
+        print(f"Signing key {new} now signs; {old or 'no key'} retired (still published for a day)")
+        return
+    Handler.authority = Authority(args.public_url, Clients(Path(args.clients), store),
                                   {"patient-access": args.patient_access_aud.rstrip("/"),
-                                   "provider-access": args.provider_access_aud.rstrip("/")}, args.patient_fhir)
+                                   "provider-access": args.provider_access_aud.rstrip("/")}, args.patient_fhir, store)
+    Handler.authority.signing_keys()
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     print(f"SMART authorization server on port {args.port}, issuer {args.public_url}", flush=True)
     server.serve_forever()

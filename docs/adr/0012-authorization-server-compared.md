@@ -1,6 +1,6 @@
 # ADR 0012: The authorization server, compared again (item 10.1)
 
-- **Status:** proposed (awaiting the decision)
+- **Status:** accepted (2026-12-08): alternative 1
 - **Date:** 2026-12-08
 - **Decided by:** Matheus Julio de Oliveira, from the comparison below that Claude Code prepared
 - **Reopens:** [ADR 0009](0009-authorization-server.md) (decision 3 of the [backlog](../backlog.md#decisions-2026-11-28): reopened without assuming either outcome)
@@ -118,4 +118,25 @@ the project needed federated login, which it does not.
 
 ## Decision
 
-To be recorded once decided.
+Alternative 1, chosen on 2026-12-08: the project's server, hardened. Implemented in the Phase 10
+pull request:
+
+- **State in the payer's database** (`fhir/auth/store.py`, schema `smart_auth`): the signing keys,
+  the clients (imported from the registration file when it changes), the codes and refresh tokens
+  (kept by their SHA-256), the used assertion IDs and each access token issued.
+- **Key rotation:** `make fhir-auth-rotate`; a retired key stays in the JWKS for a day, longer than
+  any token it signed.
+- **Revocation** (`POST /revoke`, RFC 7009), by the client a token was issued to.
+- **Introspection** (`POST /introspect`, RFC 7662), for resource servers only: the gateways are
+  registered as clients with that role.
+- **Checks:** `make fhir-security-check` (group "token lifecycle"): a restart keeps every key and
+  grant, then introspection, revocation and a rotation.
+
+How the gateways learn of a revocation (introspection on each request, or a revocation list) is
+item 10.2's.
+
+## Consequences
+
+- The private signing keys are stored unencrypted in the database: there is no KMS or HSM in this
+  demonstration.
+- The authorization server depends on the legacy database, as the gateways already do (item 9.1).

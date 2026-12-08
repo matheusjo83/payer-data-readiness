@@ -19,4 +19,4 @@ a reason those sources do not support is recorded as unknown.
 | [0009](0009-authorization-server.md) | An authorization server written for the project, enforcement in the gateway | accepted, retrospective | 2026-11-12 |
 | [0010](0010-pas-notification-outbox.md) | PAS notifications kept in the payer's database, with an outbox | accepted, retrospective | 2026-11-15 |
 | [0011](0011-quality-history.md) | A data quality history built from each run's snapshot | accepted, retrospective | 2026-11-15 |
-| [0012](0012-authorization-server-compared.md) | The authorization server, compared again (item 10.1) | proposed | 2026-12-08 |
+| [0012](0012-authorization-server-compared.md) | The authorization server, compared again (item 10.1) | accepted | 2026-12-08 |

@@ -30,7 +30,13 @@ allowed request returns with gold:
                    its export job;
   other payer      a match group of another payer refused (read, search,
                    export, deletion); a consent naming another payer as the recipient
-                   does not count; plain searches refused.
+                   does not count; plain searches refused;
+  token lifecycle  (item 10.1) the authorization server restarted: an earlier
+                   token, refresh token and used assertion keep their state;
+                   introspection by a gateway only; revocation of an access
+                   token and of a refresh token, by their own client only; a
+                   signing key rotation (it restarts payer-fhir-auth and runs
+                   its --rotate-key with docker).
 
 Writes data/fhir_security.json and exits with status 1 if any check fails.
 
@@ -40,6 +46,7 @@ Usage (from the repository root, after make fhir-publish):
 
 import json
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -354,6 +361,115 @@ def check_provider(checks: Checks, gold: Gold, provider_id: str, other_provider_
                                                                               file_other])
 
 
+AUTH_CONTAINER = "payer-fhir-auth"
+
+
+def member_tokens(member: str, birth: str, scope: str = FULL_PATIENT_SCOPE) -> dict:
+    verifier, challenge = pkce()
+    _, redirect = login(authorize_params(scope, challenge, "lc"), member, birth)
+    return exchange_code(redirect.get("code", ""), verifier)[1]
+
+
+def kid(token: str) -> str | None:
+    return jwt.get_unverified_header(token).get("kid")
+
+
+def published_kids() -> set[str]:
+    status, _, body = get(f"{AUTH_URL}/jwks")
+    return {k["kid"] for k in json.loads(body).get("keys", [])} if status == 200 else set()
+
+
+def introspect(token: str, client_id: str = "gateway-provider-access") -> tuple[int, dict]:
+    status, _, body = post_form(f"{AUTH_URL}/introspect", {
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion": assertion(client_id), "token": token})
+    return status, json.loads(body or b"{}")
+
+
+def revoke(token: str, client_id: str, public: bool = False, hint: str | None = None) -> int:
+    form = {"token": token, **({"token_type_hint": hint} if hint else {})}
+    form.update({"client_id": client_id} if public else {
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion": assertion(client_id)})
+    return post_form(f"{AUTH_URL}/revoke", form)[0]
+
+
+def refresh(refresh_token: str) -> int:
+    return post_form(f"{AUTH_URL}/token", {"grant_type": "refresh_token", "refresh_token": refresh_token,
+                                           "client_id": "patient-app"})[0]
+
+
+def wait_for_auth(timeout: int = 120) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if get(f"{AUTH_URL}/jwks")[0] == 200:
+                return True
+        except OSError:
+            pass
+        time.sleep(1)
+    return False
+
+
+def check_token_lifecycle(checks: Checks, provider_id: str, other_provider_id: str, member: str, birth: str) -> None:
+    """Item 10.1: the server's keys and grants kept across a restart, introspection, revocation
+    and a signing key rotation (it restarts payer-fhir-auth and runs its --rotate-key)."""
+    group = "token lifecycle"
+    provider = f"provider-{provider_id}"
+    group_url = f"{PROVIDER}/Group/attribution-{provider_id}"
+    status, body = token_request(provider, PROVIDER_SCOPE)
+    before = body.get("access_token", "")
+    member_grant = member_tokens(member, birth)
+    used = assertion(provider)
+    first = token_request(provider, PROVIDER_SCOPE, used)[0]
+
+    restarted = subprocess.run(["docker", "restart", AUTH_CONTAINER], capture_output=True).returncode
+    up = wait_for_auth()
+    checks.add(group, "the authorization server restarted", [0, True], [restarted, up])
+    checks.add(group, "after the restart: the key that signed an earlier token still published, the token "
+                      "accepted by the gateway", [True, 200],
+               [kid(before) in published_kids(), call("GET", group_url, before)[0]])
+    checks.add(group, "after the restart: an earlier refresh token still works", 200,
+               refresh(member_grant.get("refresh_token", "")))
+    checks.add(group, "after the restart: an assertion used before it is still refused (jti kept)", [200, 401],
+               [first, token_request(provider, PROVIDER_SCOPE, used)[0]])
+
+    status, info = introspect(before)
+    checks.add(group, "introspection by a gateway: active, with the token's client, scopes and audience",
+               [200, True, provider, PROVIDER], [status, info.get("active"), info.get("client_id"), info.get("aud")])
+    status, info = introspect(before, provider)
+    checks.add(group, "introspection by a client that is not a resource server -> 403", 403, status)
+    forged = jwt.encode({**jwt.decode(before, options={"verify_signature": False})},
+                        rsa.generate_private_key(public_exponent=65537, key_size=2048), algorithm="RS256",
+                        headers={"kid": kid(before)})
+    checks.add(group, "introspection of a token signed by another key: inactive", [200, False],
+               list(introspect(forged)[:1]) + [introspect(forged)[1].get("active")])
+
+    revoked = token_request(provider, PROVIDER_SCOPE)[1].get("access_token", "")
+    kept = token_request(provider, PROVIDER_SCOPE)[1].get("access_token", "")
+    checks.add(group, "a provider revokes its own access token: 200, then inactive", [200, False],
+               [revoke(revoked, provider, hint="access_token"), introspect(revoked)[1].get("active")])
+    checks.add(group, "another provider cannot revoke it: 200 (RFC 7009), the token still active", [200, True],
+               [revoke(kept, f"provider-{other_provider_id}"), introspect(kept)[1].get("active")])
+    second = member_tokens(member, birth)
+    checks.add(group, "the member app revokes its refresh token: 200, then the refresh refused", [200, 400],
+               [revoke(second.get("refresh_token", ""), "patient-app", public=True, hint="refresh_token"),
+                refresh(second.get("refresh_token", ""))])
+    checks.add(group, "an unknown token revoked: 200", 200, revoke("not-a-token", provider))
+    checks.add(group, "a revocation without client authentication -> 401", 401,
+               post_form(f"{AUTH_URL}/revoke", {"token": kept})[0])
+
+    rotated = subprocess.run(["docker", "exec", AUTH_CONTAINER, "python", "-I", "/opt/auth/server.py",
+                              "--rotate-key"], capture_output=True, text=True)
+    time.sleep(6)  # the server reads its keys again every 5 seconds
+    after = token_request(provider, PROVIDER_SCOPE)[1].get("access_token", "")
+    kids = published_kids()
+    checks.add(group, "key rotation: new tokens signed by a new key, both keys published", [0, True, True],
+               [rotated.returncode, kid(after) != kid(before), {kid(before), kid(after)} <= kids])
+    checks.add(group, "after the rotation the gateway accepts tokens of both keys", [200, 200],
+               [call("GET", group_url, before)[0], call("GET", group_url, after)[0]])
+
+
 def check_other_payer(checks: Checks, gold: Gold, member: str) -> None:
     first, last, birth, gender = gold.rows("SELECT first_name, last_name, strftime(birth_date, '%Y-%m-%d'), gender "
                                            "FROM gold.dim_member WHERE member_id = ?", [member])[0]
@@ -416,6 +532,7 @@ def main() -> None:
         check_member_app(checks, gold, tokens, member, birth, unattributed)
         check_provider(checks, gold, provider_id, other_provider_id, member, opted_out, unattributed)
         check_other_payer(checks, gold, member)
+        check_token_lifecycle(checks, provider_id, other_provider_id, member, birth)
     finally:
         con.close()
 
