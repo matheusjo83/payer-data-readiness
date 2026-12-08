@@ -31,6 +31,15 @@ allowed request returns with gold:
   other payer      a match group of another payer refused (read, search,
                    export, deletion); a consent naming another payer as the recipient
                    does not count; plain searches refused;
+  negative         (item 10.2) tokens signed with the server's own key that differ
+                   from a valid one in one respect (issuer, audience, expiry,
+                   scope, jti, API), unsigned (alg none), HS256 keyed with the
+                   public key, a token in the query string: all 401; a revoked
+                   token refused by the gateway;
+  access audit     (item 10.2) the gateways' audit rows: allowed and refused
+                   requests, the patient as subject, every token by its jti, no
+                   token in any row;
+  logs             (item 10.2) no token in any running container's log;
   token lifecycle  (item 10.1) the authorization server restarted: an earlier
                    token, refresh token and used assertion keep their state;
                    introspection by a gateway only; revocation of an access
@@ -44,7 +53,12 @@ Usage (from the repository root, after make fhir-publish):
     python fhir/security_check.py
 """
 
+import base64
+import hashlib
+import hmac
 import json
+import os
+import re
 import socket
 import subprocess
 import sys
@@ -52,10 +66,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections import defaultdict
 from pathlib import Path
 
 import jwt
+import psycopg
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from api_check import Checks, without_meta
@@ -362,6 +379,7 @@ def check_provider(checks: Checks, gold: Gold, provider_id: str, other_provider_
 
 
 AUTH_CONTAINER = "payer-fhir-auth"
+GATEWAY_KEYS = Path("data/fhir_auth/gateway")
 
 
 def member_tokens(member: str, birth: str, scope: str = FULL_PATIENT_SCOPE) -> dict:
@@ -382,7 +400,8 @@ def published_kids() -> set[str]:
 def introspect(token: str, client_id: str = "gateway-provider-access") -> tuple[int, dict]:
     status, _, body = post_form(f"{AUTH_URL}/introspect", {
         "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        "client_assertion": assertion(client_id), "token": token})
+        "client_assertion": assertion(client_id, GATEWAY_KEYS / f"{client_id}.pem" if client_id.startswith("gateway-")
+                                      else None), "token": token})
     return status, json.loads(body or b"{}")
 
 
@@ -470,6 +489,113 @@ def check_token_lifecycle(checks: Checks, provider_id: str, other_provider_id: s
                [call("GET", group_url, before)[0], call("GET", group_url, after)[0]])
 
 
+LEGACY_PG_DSN = os.environ.get("LEGACY_PG_DSN",
+                               "host=localhost port=5433 dbname=payer_legacy user=legacy password=legacy")
+JWT_RE = re.compile(rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+")
+
+
+def server_signing_key():
+    """The authorization server's current signing key (kid, private key), read from its database:
+    tokens signed with it isolate each claim the gateway must check."""
+    with psycopg.connect(LEGACY_PG_DSN) as con:
+        kid, pem = con.execute("SELECT kid, private_pem FROM smart_auth.signing_key WHERE retired IS NULL "
+                               "ORDER BY created DESC LIMIT 1").fetchone()
+    return kid, serialization.load_pem_private_key(pem.encode(), password=None)
+
+
+def check_negative(checks: Checks, provider_id: str) -> None:
+    """Item 10.2: tokens that differ from a valid one in one respect, each refused; a revoked token
+    refused by the gateway."""
+    group = "negative"
+    provider = f"provider-{provider_id}"
+    group_url = f"{PROVIDER}/Group/attribution-{provider_id}"
+    valid = token_request(provider, PROVIDER_SCOPE)[1]["access_token"]
+    claims = jwt.decode(valid, options={"verify_signature": False})
+    kid_, key = server_signing_key()
+    now = int(time.time())
+
+    def signed(**changes) -> str:
+        body = {k: v for k, v in {**claims, "jti": uuid.uuid4().hex, **changes}.items() if v is not None}
+        return jwt.encode(body, key, algorithm="RS256", headers={"kid": kid_})
+
+    checks.add(group, "control: a token signed with the server's key and the valid claims -> 200", 200,
+               call("GET", group_url, signed())[0])
+    for label, token in (
+            ("another issuer", signed(iss="http://evil.example")),
+            ("an audience of no API", signed(aud="http://evil.example/fhir")),
+            ("expired a minute ago", signed(iat=now - 400, exp=now - 60)),
+            ("no scope claim", signed(scope=None)),
+            ("no jti", signed(jti=None)),
+            ("issued for the other API (api claim)", signed(api="patient-access"))):
+        checks.add(group, f"{label} -> 401", 401, call("GET", group_url, token)[0])
+    unsigned = jwt.encode({**claims, "jti": uuid.uuid4().hex}, None, algorithm="none")
+    checks.add(group, "alg none (unsigned) -> 401", 401, call("GET", group_url, unsigned)[0])
+    public_pem = key.public_key().public_bytes(serialization.Encoding.PEM,
+                                               serialization.PublicFormat.SubjectPublicKeyInfo)
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT", "kid": kid_}).encode()).rstrip(b"=")
+    payload = base64.urlsafe_b64encode(json.dumps({**claims, "jti": uuid.uuid4().hex}).encode()).rstrip(b"=")
+    mac = base64.urlsafe_b64encode(hmac.new(public_pem, header + b"." + payload, hashlib.sha256).digest()).rstrip(b"=")
+    checks.add(group, "HS256 keyed with the server's public key (algorithm confusion) -> 401", 401,
+               call("GET", group_url, (header + b"." + payload + b"." + mac).decode())[0])
+    # Refused, and its value masked in the gateway's log and audit (the logs and audit groups
+    # below would find it otherwise).
+    checks.add(group, "a token in the query string instead of the header -> 401", 401,
+               call("GET", f"{group_url}?access_token={valid}")[0])
+
+    revoked = token_request(provider, PROVIDER_SCOPE)[1]["access_token"]
+    before = call("GET", group_url, revoked)[0]
+    revoke(revoked, provider)
+    deadline, after = time.time() + 15, None
+    while time.time() < deadline:
+        after = call("GET", group_url, revoked)[0]
+        if after == 401:
+            break
+        time.sleep(0.5)
+    checks.add(group, "a revoked access token: 200 before, 401 at the gateway within the revocation list's "
+                      "period", [200, 401], [before, after])
+    checks.add(group, "another token of the same client still works", 200, call("GET", group_url, valid)[0])
+
+
+def check_access_audit(checks: Checks, provider_id: str, since: float) -> None:
+    """Item 10.2: the gateways' audit rows for this run's requests, without credentials."""
+    group = "access audit"
+    provider = f"provider-{provider_id}"
+    time.sleep(3)  # the audit is written in batches, about every second
+    with psycopg.connect(LEGACY_PG_DSN) as con:
+        rows = con.execute("SELECT api, client_id, role, subject, token_jti, method, path, query, status, reason "
+                           "FROM access_audit.request WHERE at >= to_timestamp(%s)", (since,)).fetchall()
+        jtis = {j for (j,) in con.execute("SELECT jti FROM smart_auth.access_token WHERE issued >= %s",
+                                          (since - 60,)).fetchall()}
+    mine = [r for r in rows if r[1] == provider and r[8] == 200]
+    checks.add(group, "the provider's allowed requests recorded: client, role, subject, method, path",
+               [True, "provider", provider], [bool(mine), mine[0][2] if mine else None, mine[0][3] if mine else None])
+    refused = [r for r in rows if r[1] is None and r[8] == 401]
+    checks.add(group, "requests without a valid token recorded as 401 with the reason, no client", [True, True],
+               [bool(refused), all(r[9] for r in refused)])
+    patient = [r for r in rows if r[0] == "patient-access" and r[1] == "patient-app" and r[8] == 200]
+    checks.add(group, "the member app's requests recorded with the patient as the subject", [True, True],
+               [bool(patient), all(r[3] and not r[3].startswith("patient-app") for r in patient)])
+    audited = {r[4] for r in rows if r[4]}
+    checks.add(group, "every audited token is one the server issued (by its jti)", [True, set()],
+               [bool(audited), audited - jtis])
+    text = json.dumps([r for r in rows], default=str).encode()
+    checks.add(group, "no token in any audit row", 0, len(JWT_RE.findall(text)))
+
+
+def check_logs(checks: Checks, secrets_seen: list[str]) -> None:
+    """Item 10.2: no access token, and none of this run's refresh tokens, in any container's log."""
+    names = subprocess.run(["docker", "ps", "--format", "{{.Names}}", "--filter", "name=payer-"],
+                           capture_output=True, text=True).stdout.split()
+    found = {}
+    for name in names:
+        log = subprocess.run(["docker", "logs", name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+        hits = len(JWT_RE.findall(log)) + sum(log.count(s.encode()) for s in secrets_seen if s)
+        if hits:
+            found[name] = hits
+    checks.add("logs", f"no token in the logs of the {len(names)} running containers", [True, {}],
+               [len(names) > 0, found])
+
+
 def check_other_payer(checks: Checks, gold: Gold, member: str) -> None:
     first, last, birth, gender = gold.rows("SELECT first_name, last_name, strftime(birth_date, '%Y-%m-%d'), gender "
                                            "FROM gold.dim_member WHERE member_id = ?", [member])[0]
@@ -502,6 +628,7 @@ def check_other_payer(checks: Checks, gold: Gold, member: str) -> None:
 
 
 def main() -> None:
+    started = time.time()
     con = lakehouse.connect(read_only=True)
     checks = Checks()
     try:
@@ -533,6 +660,9 @@ def main() -> None:
         check_provider(checks, gold, provider_id, other_provider_id, member, opted_out, unattributed)
         check_other_payer(checks, gold, member)
         check_token_lifecycle(checks, provider_id, other_provider_id, member, birth)
+        check_negative(checks, provider_id)
+        check_access_audit(checks, provider_id, started)
+        check_logs(checks, [tokens.get("refresh_token", "")])
     finally:
         con.close()
 

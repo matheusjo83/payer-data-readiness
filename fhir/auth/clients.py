@@ -45,6 +45,9 @@ import lakehouse  # noqa: E402
 
 AUTH_DIR = Path("data/fhir_auth")
 KEYS_DIR = AUTH_DIR / "keys"
+# The gateways' own keys (resource servers, item 10.2), apart from the clients' ones: each
+# gateway mounts only this directory.
+GATEWAY_KEYS_DIR = AUTH_DIR / "gateway"
 PATIENT_APP_REDIRECT = "http://localhost:8099/callback"
 PAYERS = {
     "payer-new-payer": {"system": "https://new-payer.example/payer-id", "value": "new-payer"},
@@ -69,7 +72,7 @@ NOTIFICATION_BASE = os.environ.get("PROVIDER_NOTIFICATION_BASE", "http://host.do
 
 def public_jwk(client_id: str) -> dict:
     """The client's public key as a JWK; the private key is created on first use."""
-    path = KEYS_DIR / f"{client_id}.pem"
+    path = (GATEWAY_KEYS_DIR if client_id.startswith("gateway-") else KEYS_DIR) / f"{client_id}.pem"
     if path.exists():
         key = serialization.load_pem_private_key(path.read_bytes(), password=None)
     else:
@@ -88,6 +91,7 @@ def backend(client_id: str, api: str, role: str, scopes: list[str], **extra) -> 
 
 def main() -> None:
     KEYS_DIR.mkdir(parents=True, exist_ok=True)
+    GATEWAY_KEYS_DIR.mkdir(parents=True, exist_ok=True)
     con = lakehouse.connect(read_only=True)
     try:
         providers = [p for (p,) in con.execute("SELECT provider_id FROM gold.fhir_provider_group ORDER BY 1").fetchall()]

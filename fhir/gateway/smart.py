@@ -6,6 +6,20 @@ fetched again when a token names an unknown key), and requires the issuer, an
 expiry in the future and, as audience, this gateway's own FHIR base, so a
 token issued for one API is refused by the other.
 
+A token the authorization server revoked (RFC 7009) is refused too (item 10.2),
+by one of two modes:
+
+  list        a revocation list: the access tokens revoked and not yet expired,
+              read from the server's /revocations every LIST_SECONDS; a token is
+              checked against it in memory. A revocation applies within that
+              time; if the list cannot be read for STALE_SECONDS, requests are
+              refused (503) rather than served on an old list.
+  introspect  every request introspected (RFC 7662): a revocation applies at
+              once, at the cost of a call to the server per request.
+
+The gateway authenticates to the server as a resource server (a backend client,
+gateway-<api>, with its own key).
+
 Scopes are SMART v2 (`<context>/<type>.<permissions>`, permissions among c, r,
 u, d, s), with the SMART v1 forms read, write and * understood as rs, cud and
 cruds. Scopes with a query (granular scopes) are ignored: the gateway does not
@@ -16,9 +30,16 @@ import json
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
+import uuid
+from pathlib import Path
 
 import jwt
+
+LIST_SECONDS = 5
+STALE_SECONDS = 60
+JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 SCOPE_RE = re.compile(r"^(patient|user|system)/(\*|[A-Z][A-Za-z]+)\.(\*|read|write|c?r?u?d?s?)$")
 V1_PERMISSIONS = {"read": "rs", "write": "cud", "*": "cruds"}
@@ -49,9 +70,69 @@ class Token:
         return any(permission in self.scopes.get((context, t), ()) for t in (rtype, "*"))
 
 
+class RevocationUnavailable(Exception):
+    """The revocation list could not be read for too long: requests are refused (503)."""
+
+
+class Revocation:
+    """Whether a verified token was revoked (item 10.2), by list or by introspection."""
+
+    def __init__(self, mode: str, auth_url: str, token_audience: str, client_id: str, key_path: Path):
+        self.mode, self.auth_url = mode, auth_url.rstrip("/")
+        self.token_audience, self.client_id, self.key_path = token_audience, client_id, key_path
+        self.revoked: set[str] = set()
+        self.refreshed = 0.0
+        self.lock = threading.Lock()
+        if mode == "list":
+            threading.Thread(target=self.poll, daemon=True).start()
+
+    def assertion(self) -> str:
+        now = int(time.time())
+        return jwt.encode({"iss": self.client_id, "sub": self.client_id, "aud": self.token_audience,
+                           "iat": now, "exp": now + 60, "jti": uuid.uuid4().hex},
+                          self.key_path.read_bytes(), algorithm="ES384", headers={"kid": self.client_id})
+
+    def post(self, path: str, form: dict) -> dict:
+        data = urllib.parse.urlencode({"client_assertion_type": JWT_BEARER, "client_assertion": self.assertion(),
+                                       **form}).encode()
+        req = urllib.request.Request(f"{self.auth_url}/{path}", data=data, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read())
+
+    def refresh(self) -> bool:
+        try:
+            revoked = {r["jti"] for r in self.post("revocations", {})["revoked"]}
+        except Exception as e:  # noqa: BLE001 - kept trying; a stale list refuses requests
+            print(f"Revocation list not read: {type(e).__name__}: {e}", flush=True)
+            return False
+        with self.lock:
+            self.revoked, self.refreshed = revoked, time.time()
+        return True
+
+    def poll(self) -> None:
+        while True:
+            self.refresh()
+            time.sleep(LIST_SECONDS)
+
+    def check(self, raw: str, claims: dict) -> None:
+        if self.mode == "introspect":
+            if not self.post("introspect", {"token": raw}).get("active"):
+                raise Unauthorized("The access token was revoked or is not active")
+        elif self.mode == "list":
+            # A stale list (the gateway just started, or the server was away) is read once more
+            # before a request is refused.
+            if time.time() - self.refreshed > STALE_SECONDS and not self.refresh():
+                raise RevocationUnavailable("The revocation list could not be read")
+            with self.lock:
+                if claims.get("jti") in self.revoked:
+                    raise Unauthorized("The access token was revoked")
+
+
 class Verifier:
-    def __init__(self, jwks_url: str, issuer: str, audience: str):
+    def __init__(self, jwks_url: str, issuer: str, audience: str, revocation: Revocation | None = None):
         self.jwks_url, self.issuer, self.audience = jwks_url, issuer.rstrip("/"), audience.rstrip("/")
+        self.revocation = revocation
         self.keys: dict[str, object] = {}
         self.fetched = 0.0
         self.lock = threading.Lock()
@@ -77,9 +158,11 @@ class Verifier:
         try:
             header = jwt.get_unverified_header(raw)
             claims = jwt.decode(raw, self.key(header.get("kid")), algorithms=["RS256"], audience=self.audience,
-                                issuer=self.issuer, options={"require": ["exp", "iss", "aud", "scope"]})
+                                issuer=self.issuer, options={"require": ["exp", "iss", "aud", "scope", "jti"]})
         except jwt.PyJWTError as e:
             raise Unauthorized(f"The access token is not valid: {e}") from e
+        if self.revocation:
+            self.revocation.check(raw, claims)
         return Token(claims)
 
 

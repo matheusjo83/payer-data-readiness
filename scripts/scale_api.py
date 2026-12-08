@@ -153,7 +153,8 @@ def main() -> None:
     sampler.start()
     try:
         remove_api()  # servers left from an earlier run, on either database
-        (ROOT / "data" / "fhir_auth" / "endpoints").mkdir(parents=True, exist_ok=True)
+        for d in ("endpoints", "gateway"):  # mounted by the gateways: created here, not by docker as root
+            (ROOT / "data" / "fhir_auth" / d).mkdir(parents=True, exist_ok=True)
         sampler.step, started = "startup", time.time()
         compose(args.store, "up", "-d", "--build", "--force-recreate", *SERVICES,
                 *(["fhir-db"] if args.store == "postgres" else []))

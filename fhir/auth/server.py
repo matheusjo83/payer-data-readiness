@@ -35,6 +35,10 @@ a file, signing keys live in memory, and the member login is simulated.
                         gateways): active, with the token's claims, or active false
                         for one expired, revoked, not issued here or badly signed.
 
+  POST /revocations     the access tokens revoked and not yet expired ({"revoked":
+                        [{"jti", "exp", "revoked"}]}, those revoked after `since`),
+                        for resource servers only: the gateways' revocation list.
+
   GET  /jwks            the public keys that sign the access tokens (RS256): the
                         current one and those retired less than a day ago; the FHIR
                         gateways verify tokens with them.
@@ -379,10 +383,19 @@ class Authority:
         elif not claims:
             self.store.revoke_refresh(token, client["client_id"])
 
-    def introspect(self, form: dict) -> dict:
+    def resource_server(self, form: dict) -> dict:
         client = self.authenticate_backend(form)
         if client.get("role") != "resource-server":
-            raise OAuthError("invalid_client", "Only a resource server may introspect tokens", 403)
+            raise OAuthError("invalid_client", "Only a resource server may introspect tokens or read revocations", 403)
+        return client
+
+    def revocations(self, form: dict) -> dict:
+        """The access tokens revoked and not yet expired (item 10.2: a gateway's revocation list)."""
+        self.resource_server(form)
+        return {"revoked": self.store.revoked_since(float(form.get("since") or 0))}
+
+    def introspect(self, form: dict) -> dict:
+        self.resource_server(form)
         claims = self.verify_own(form.get("token", ""))
         state = self.store.access_state(claims["jti"]) if claims else None
         if not claims or state is None or state[1]:
@@ -488,6 +501,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {})
             if path == "/introspect":
                 return self.send(200, self.authority.introspect(form))
+            if path == "/revocations":
+                return self.send(200, self.authority.revocations(form))
             self.send(404, {"error": "not_found"})
         except RedirectError as e:
             self.send(302, "", {"Location": e.location})
