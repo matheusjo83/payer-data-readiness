@@ -296,7 +296,8 @@ def main() -> None:
                          now - timedelta(days=consent_rng.randint(0, 30))))
 
     with connect_with_retry(PG_DSN) as conn, conn.cursor() as cur:
-        cur.execute("TRUNCATE pln, mbr_mstr, elig_span, prv, clm_hdr, clm_ln, pa_req, pa_doc, mbr_cnsnt RESTART IDENTITY")
+        cur.execute("TRUNCATE pln, mbr_mstr, elig_span, prv, clm_hdr, clm_ln, pa_req, pa_doc, mbr_cnsnt, mbr_p2p_rvk "
+                    "RESTART IDENTITY")
         copy_rows(cur, "pln", ["pln_id", "pln_nm", "lob_cd", "eff_dt", "term_dt"], plans)
         copy_rows(cur, "mbr_mstr", ["mbr_id", "fst_nm", "lst_nm", "dob", "gndr_cd",
                                     "zip_cd", "st_cd", "upd_ts"], members)

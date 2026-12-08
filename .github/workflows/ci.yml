@@ -61,11 +61,13 @@ jobs:
 
       # Synthea and the HL7 validator are pinned in these scripts; the cache key
       # changes when either version does.
+      # Its own key: the benchmarks cache only Synthea, and a shared key let them save an
+      # entry without the HL7 validator, which CI then downloaded on every run.
       - name: Cache tool jars
         uses: actions/cache@v6
         with:
           path: tools/*.jar
-          key: tools-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+          key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
 
       - name: Cache FHIR packages
         uses: actions/cache@v6
@@ -141,6 +143,11 @@ jobs:
       - name: Prior authorization checks (Da Vinci CRD, DTR, PAS)
         run: make fhir-prior-auth-check
 
+      # After the other API checks: it stops and starts the legacy database, and
+      # takes the Provider Access FHIR server off the network and back (item 9.4).
+      - name: Failure checks (expired token, concurrency, duplicates, database and FHIR server down)
+        run: make fhir-failure-check
+
       # One HL7 validator run for the five samples (CARIN Blue Button, PDex prior
       # authorizations, Provider Access data, Payer-to-Payer messages, the prior
       # authorization exchange): loading the packages takes minutes, validating
@@ -201,6 +208,7 @@ jobs:
             data/fhir_security.json
             data/fhir_prior_auth.json
             data/fhir_prior_auth/
+            data/fhir_failure.json
             data/cdc_reconcile.json
             data/quality_snapshot.json
             data/quality_check.json

@@ -1,0 +1,44 @@
+# Item 9.0 (spike, measure only): both HAPI FHIR servers on PostgreSQL instead of
+# their embedded H2 database, for scripts/scale_api.py --store postgres:
+#   docker compose -f docker-compose.yml -f docker-compose.hapi-postgres.yml --profile api up -d ...
+# One PostgreSQL 16 container, one database per server (hapi_patient, hapi_provider),
+# HAPI's own PostgreSQL dialect. Nothing else changes: the gateways, the
+# authorization server and the publish are the same.
+services:
+  fhir-db:
+    profiles: [api]
+    image: postgres:16
+    container_name: payer-fhir-db
+    environment:
+      POSTGRES_USER: hapi
+      POSTGRES_PASSWORD: hapi
+      POSTGRES_DB: hapi_patient
+    volumes:
+      - ./fhir/server/postgres-init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hapi -d hapi_patient"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fhir-server:
+    depends_on:
+      fhir-db:
+        condition: service_healthy
+    environment:
+      spring.datasource.url: jdbc:postgresql://fhir-db:5432/hapi_patient
+      spring.datasource.username: hapi
+      spring.datasource.password: hapi
+      spring.datasource.driverClassName: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
+
+  fhir-server-provider:
+    depends_on:
+      fhir-db:
+        condition: service_healthy
+    environment:
+      spring.datasource.url: jdbc:postgresql://fhir-db:5432/hapi_provider
+      spring.datasource.username: hapi
+      spring.datasource.password: hapi
+      spring.datasource.driverClassName: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect

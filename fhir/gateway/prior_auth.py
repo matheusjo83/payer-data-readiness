@@ -42,6 +42,21 @@ Codes of X12 code lists (service type 1365, request type 1525, certification
 type 1322, entity 98, review decision 306) are the ones the PAS examples use;
 X12 code lists are licensed, so nothing here can verify them.
 
+States (item 9.5): a request's decision, pa_req.dcsn_cd, is P (pended), A
+(approved) or D (denied), and only the transitions in TRANSITIONS happen: a
+request is created pended or approved by $submit, and a pended one is approved
+or denied by a review. Approved and denied are final. decide() applies a review
+under a row lock, so two reviewers deciding the same request at once make one
+decision; anything else (a decided request decided again, a decision to a state
+that does not exist) raises InvalidTransition (HTTP 409 on any path that answers
+over HTTP). Every transition tried on a request of channel F, accepted or
+refused, is recorded in pas_notify.transition with its event and actor. The
+same request sent again is not a transition: $submit answers with the current
+decision. The legacy activity simulator (legacy_db/seed/simulate_changes.py)
+plays the utilization management system's own reviewers: it decides only
+pended requests (the same transitions) and is not recorded here; CDC keeps the
+history of every change to pa_req.
+
 Notifications (PriorAuthService): the subscriptions and the record of what was
 notified are kept in the payer's database, schema pas_notify (not read by CDC),
 so a restart forgets nothing and a decision made while the gateway was down is
@@ -89,6 +104,52 @@ class PAError(Exception):
     def __init__(self, status: int, message: str, code: str = "processing"):
         super().__init__(message)
         self.status, self.message, self.code = status, message, code
+
+
+class InvalidTransition(PAError):
+    """A transition TRANSITIONS does not allow."""
+
+    def __init__(self, message: str):
+        super().__init__(409, message, "conflict")
+
+
+# --- The request's states (item 9.5) ------------------------------------------------------
+
+STATES = {"P": "pended", "A": "approved", "D": "denied"}
+# (from, to) -> the event that may make it. None: no request yet.
+TRANSITIONS = {
+    (None, "P"): "submit",  # $submit, the documentation short of the criteria
+    (None, "A"): "submit",  # $submit, the criteria met: approved on arrival
+    ("P", "A"): "review",
+    ("P", "D"): "review",
+}
+
+
+def record_transition(cur, pa_id: str, from_state: str | None, to_state: str, event: str, actor: str,
+                      accepted: bool, reason: str | None = None) -> None:
+    cur.execute("INSERT INTO pas_notify.transition (pa_id, from_state, to_state, event, actor, accepted, reason) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)", [pa_id, from_state, to_state, event, actor, accepted, reason])
+
+
+def decide(cur, pa_id: str, to_state: str, actor: str, at: datetime | None = None) -> str:
+    """A review's decision on a request of channel F, under a lock on its row. Returns the
+    state it left; raises InvalidTransition (recorded as refused) when TRANSITIONS does not
+    allow it. The caller commits, the refusal's record included."""
+    ensure_schema(cur)
+    row = cur.execute("SELECT dcsn_cd FROM pa_req WHERE pa_id = %s AND src_cd = 'F' FOR UPDATE", [pa_id]).fetchone()
+    if row is None:
+        raise PAError(404, f"No prior authorization request {pa_id} came through PAS", "not-found")
+    from_state = row[0]
+    if TRANSITIONS.get((from_state, to_state)) != "review":
+        reason = (f"{STATES.get(from_state, from_state)} is final" if from_state in ("A", "D")
+                  else f"no review transition from {from_state} to {to_state}")
+        record_transition(cur, pa_id, from_state, to_state, "review", actor, False, reason)
+        raise InvalidTransition(f"Request {pa_id}: {reason}")
+    t = (at or now()).replace(tzinfo=None)
+    cur.execute("UPDATE pa_req SET dcsn_cd = %s, dcsn_ts = %s, upd_ts = %s WHERE pa_id = %s",
+                [to_state, t, t, pa_id])
+    record_transition(cur, pa_id, from_state, to_state, "review", actor, True)
+    return from_state
 
 
 def now() -> datetime:
@@ -621,6 +682,9 @@ def submit(upstream, base: str, provider_id: str, body: dict, service: "PriorAut
             cur.execute("INSERT INTO pa_doc (pa_id, qnr_url, item_id, ans_txt, ans_src, upd_ts) "
                         "VALUES (%s, %s, %s, %s, %s, %s)", [req["pa_id"], qr["questionnaire"][:120], link_id[:40],
                                                              answer, source, t])
+        ensure_schema(cur)
+        record_transition(cur, req["pa_id"], None, decision, TRANSITIONS[(None, decision)],
+                          f"provider-{provider_id}", True)
         if decision == "A":  # answered now: not an event to notify later
             mark_decided(cur, req["pa_id"])
         conn.commit()
@@ -658,6 +722,11 @@ CREATE TABLE IF NOT EXISTS pas_notify.delivery (
     attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(),
     last_error text, created_at timestamptz NOT NULL DEFAULT now(), sent_at timestamptz,
     PRIMARY KEY (subscription_id, event_number));
+CREATE TABLE IF NOT EXISTS pas_notify.transition (
+    id bigserial PRIMARY KEY, pa_id text NOT NULL, from_state text, to_state text NOT NULL,
+    event text NOT NULL, actor text NOT NULL, accepted boolean NOT NULL, reason text,
+    at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS transition_pa_id ON pas_notify.transition (pa_id);
 """
 RETRY_BASE_SECONDS = float(os.environ.get("PAS_RETRY_BASE_SECONDS", "2"))
 RETRIES = int(os.environ.get("PAS_RETRIES", "6"))

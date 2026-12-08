@@ -364,10 +364,18 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   after each poll, so it never came, and nothing enforced it). After it the status and the files
   answer 404, and a sweeper removes expired jobs and their files. Once the gateway has read what
   HAPI exported, it deletes HAPI's copy (the Binary files, which HAPI otherwise keeps in its
-  database, and the job), so the only copy of an export is the gateway's, which expires. Jobs
-  live in memory, and the gateway removes their directory when it starts, so a restart leaves no
-  file behind. A client may have two exports running at a time; a third is refused with 429 and
-  `Retry-After`, as Bulk Data allows. The checks cannot wait an hour, so a second instance of the
+  database, and the job), so the only copy of an export is the gateway's, which expires. The jobs
+  and their files are kept in the payer's database (schema `bulk_export`, which CDC does not read;
+  `fhir/gateway/export_jobs.py`, item 9.1), one row per job with its state (accepted,
+  in-progress, complete, error, cancelled, expired), its parameters, its progress, the upstream
+  job it waits on, the manifest or the error and its times, and the NDJSON files as `bytea`. A
+  restart forgets nothing: a finished job answers as before until it expires, and a job accepted
+  or running when the gateway stopped runs again from scratch when it starts (its upstream job
+  deleted first; `attempts` counts the runs). Each instance of the gateway sees only its own jobs
+  (keyed by its public base), but a revocation withdraws a group's jobs on every instance. A
+  client may have two exports running (accepted or in progress) at a time, counted in the
+  database under an advisory lock on the instance and the client; a third is refused with 429 and
+  `Retry-After`, as Bulk Data allows. The same request sent twice is two jobs. The checks cannot wait an hour, so a second instance of the
   gateway (`fhir-gateway-expiry`, port 8095, in front of the same server, accepting the same
   tokens) keeps exports 20 seconds and allows one running export per client; it runs no prior
   authorization service, so notifications are not sent twice.
@@ -393,8 +401,24 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   Revocation process"), which revokes by deleting its match group (`DELETE Group/[id]`, scope `d`
   on Group, its own groups only). A new export of the group is then refused (404), and its exports,
   finished or still running, answer 410: a running one stops before writing anything, a finished
-  one's files are no longer served. A member who tells this payer directly to stop sharing, which
-  PDex also allows, is not modelled; nor is revoking one member of a group.
+  one's files are no longer served.
+- **One member's revocation (item 9.2).** The new payer revokes one member by sending its match
+  group back (`PUT Group/[id]`, scope `u` on Group) with that member's `member.inactive` true and
+  nothing else changed (422 otherwise); a revocation is final (making the member active again is
+  refused: that takes a new match), and sending it again changes nothing. A member can also tell
+  this payer directly, which PDex allows: the payer's systems record it in a new legacy table,
+  `mbr_p2p_rvk` (member, the other payer's identifier, the day it takes effect, the channel),
+  captured by CDC like the others, and dbt turns it into a base R4 Consent
+  (`gold.fhir_p2p_consent_revocation`: deny, disclose, the other payer as information recipient,
+  found by its category; no PDex or HRex profile covers a revocation the old payer receives),
+  published to the Provider Access server. Either way, the gateway (`p2p_revocations()`) applies
+  it to the payer the group belongs to: an export leaves the member out and says so in its
+  OperationOutcome, at the start and again before it writes its files, so a revocation made while
+  it runs applies to it; and a finished export's file holding the member's data answers 410 (each
+  file records the members whose data it holds), while its other files are still served until they
+  expire. Every revocation the new payer sends, and every time a revocation leaves a member out of
+  an export or refuses a file, is a row of `p2p_consent.revocation` in the legacy database (not
+  read by CDC); the member's own revocation is the legacy row itself, with its CDC history.
 - **Validation.** `make fhir-validate-provider` validates a sample of each Basis profile, the
   attribution lists and the opt-outs (in force and ended), with their references in the Bundle and
   codes checked by tx.fhir.org, against CARIN 2.1.0 and PDex 2.1.0 together. `make
@@ -425,8 +449,10 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   administration client), and a revocation after an export finished and during one;
   `$member-match`; and, through the 20-second instance, the expiry: a second running export
   refused, `Expires` fixed when the job ended, the files served until then and 404 after, the
-  job's directory removed by the sweeper, a restart that leaves no file, and no Binary left on
-  the server. It resets the attribution lists it exports from gold first, so it can run
+  job expired and its files deleted by the sweeper, and no Binary left on the server; and, killing
+  the main gateway while one export has finished and another runs, the finished one answering as
+  before after the restart (the same manifest, `Expires` and file bytes) and the interrupted one
+  run again from scratch to the same resources (item 9.1). It resets the attribution lists it exports from gold first, so it can run
   again.
 - **What is not done.** There is no
   clinical (US Core) data to share, since the legacy source has only claims, and no drug prior
@@ -555,6 +581,28 @@ and two services that need authorization.
   in the gateway watches `pa_req` and, when a pended PAS request is decided (by the reviewer, or by
   the activity simulator), notifies the subscriptions of the request's provider with the PAS
   response Bundle. `$status` counts the events.
+- **The request's states (item 9.5).** A request's decision (`pa_req.dcsn_cd`) moves only along
+  the transitions of one table, `TRANSITIONS` in `fhir/gateway/prior_auth.py`:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pended: $submit, documentation short of the criteria
+      [*] --> approved: $submit, criteria met (A1 on arrival)
+      pended --> approved: review (A1)
+      pended --> denied: review (A3)
+      approved --> [*]
+      denied --> [*]
+  ```
+
+  A review goes through `decide()`, which locks the request's row, so two reviewers deciding the
+  same request at once make one decision and the other is refused; a decided request decided again
+  is refused too (`InvalidTransition`, HTTP 409 on any path that answers over HTTP; today the
+  reviewer is a script, `fhir/prior_auth_review.py`, which reports it). Every transition tried on a
+  request that came through PAS, accepted or refused, is a row of `pas_notify.transition` (from,
+  to, event, actor, accepted, reason, time). The same request sent again is not a transition:
+  `$submit` answers with the current decision. The activity simulator plays the utilization
+  management system's own reviewers: it decides only pended requests (the same transitions, by a
+  conditional update) and is not recorded there; CDC keeps the history of every change to `pa_req`.
 - **Notifications that survive.** The subscriptions and the record of what was notified are kept in
   the payer's database, in a schema of their own (`pas_notify`), which CDC never reads (it captures
   only the listed tables of `public`). Each decision on a PAS request is an event once
@@ -601,6 +649,56 @@ and two services that need authorization.
   subscription went to `error` learns how many events it missed from `$status` but must ask
   `$inquire` for each; and the rules and the reviewer are a demonstration of the
   flow, not a medical policy.
+
+## Failure matrix (item 9.4)
+
+What each part does when something it relies on fails, and the check that causes the failure for
+real and sees the answer (`make fhir-failure-check` runs the ones no other check covers, in CI after
+the other API checks; it stops and starts the legacy database, and disconnects and reconnects the
+Provider Access FHIR server).
+"Not checked" says what no check causes.
+
+| Failure | What happens | Checked by |
+|---|---|---|
+| The gateway restarts while exports run | Finished jobs answer as before (manifest, `Expires`, the same file bytes); a job accepted or running is run again from scratch at startup, its upstream HAPI job deleted first | `fhir-provider-api-check` (export jobs: restart) |
+| The gateway is down while pended requests are decided | The decisions are notified when it is back: subscriptions and the outbox are in the database | `fhir-prior-auth-check` (notifications) |
+| A provider's notification endpoint refuses | Retried after 2, 4, 8, 16, 32 and 64 s, delivered once and in order when it accepts; after the last retry the subscription is in error and later events are not attempted | `fhir-prior-auth-check` (notifications) |
+| The legacy database is down | The status of an export, a new export and the prior authorization calls answer 503 with `Retry-After`; a running export goes on, and its start and result are written when the database is back (tried every 5 s, up to 30 minutes; a restart meanwhile runs it again); the PAS outbox resumes on its own | `fhir-failure-check` (database down) |
+| The Provider Access FHIR server is unreachable | Reads and new exports answer 503 with `Retry-After`; once it is reachable, everything works again | `fhir-failure-check` (FHIR server down: disconnected from the network and reconnected). Not checked: an export already running fails (502) and the client starts another |
+| A HAPI server restarts | It comes back empty: its embedded H2 database does not keep the data across a restart (found by the first version of the failure check, after which the provider's own list answered 403); the data must be published again (`make fhir-publish`). Item 9.0 measures HAPI on PostgreSQL, which would keep it | Found by `fhir-failure-check`, then left out of it (a republish) |
+| The authorization server is down | Tokens already issued keep working until they expire (the gateway has its keys); a new token cannot be had | Not checked (its signing key lives in memory, so a restart invalidates every token: ADR 0009) |
+| An expired access token | 401 | `fhir-failure-check` (expired token, a client with 5-second tokens) |
+| Concurrent exports over a client's cap | As many accepted as the cap (counted in the database under an advisory lock), the others 429 with `Retry-After` | `fhir-failure-check` (concurrency); `fhir-provider-api-check` (export expiry: the second one on the 20-second instance) |
+| Two reviewers decide one request at once | One decision; the other is refused (409) and recorded | `fhir-prior-auth-check` (state machine) |
+| A decided request decided again | Refused (409), left as it was, recorded | `fhir-prior-auth-check` (state machine) |
+| The same PAS request sent twice | The current answer, no new request | `fhir-prior-auth-check` (pas submit) |
+| The same export kicked off twice | Two jobs, the same resources (Bulk Data asks for no more) | `fhir-failure-check` (duplicates) |
+| A job cancelled twice | 202, then 404 | `fhir-failure-check` (duplicates) |
+| The same revocation sent twice | Changes nothing, recorded once | `fhir-provider-api-check` (consent: one member) |
+| A consent revoked while an export runs | A deleted match group: the job ends 410, no files; one member: left out of it | `fhir-provider-api-check` (consent at export; consent: one member) |
+| A consent revoked after an export finished | A deleted match group: its files 410; one member: the files holding the member 410 | `fhir-provider-api-check` (consent at export; consent: one member) |
+| An export past its expiry | Its status and files 404, swept with its files | `fhir-provider-api-check` (export expiry) |
+| CDC: the loader stopped until the slot is invalidated | The next sync sees the lost slot and takes a new snapshot | `make slot-drill` |
+| CDC: changes applied twice, or the incremental models run again | The current state equals a full rebuild from the changes | `make cdc-check` (`assert_cdc_current_state_matches_full`) |
+| The disk fills, or the database loses data | Not handled beyond the database's own guarantees | Not checked |
+
+## API benchmark (item 9.3)
+
+`make fhir-perf` measures both APIs with k6, from the `grafana/k6` 2.4.0 image pinned by digest
+(`K6_IMAGE` in the Makefile), on the data the CI publishes. `perf/prepare.py` chooses, reproducibly
+from gold, twenty members (each logs in through the SMART App Launch), three providers and their
+lists, a member for `$member-match` and a CRD order, and issues their tokens; `perf/k6/api.js` runs
+five scenarios at once for three minutes (the tokens last five): a member's app (its Patient, a page
+of claims and the next page), a provider (its list, a member's Patient and claims), the new payer
+(its match groups, `$member-match`), a provider's EHR (CRD order-select, DTR
+`$questionnaire-package`) and a provider's Bulk Export (kick-off, status every second, the files).
+`perf/report.py` writes, per request, throughput, error rate and the latency median, p95 and p99,
+and the export jobs' time, into `data/perf/report.md` and an evidence package (`data/perf/evidence/`:
+the manifest with the commit, the image, the load, the runner and the data volume; k6's summary;
+`SHA256SUMS`; the tokens are not kept). A report, not a gate: k6, the gateways and HAPI share one
+runner. The workflow `perf.yml` runs it by hand (`vus`, `duration`) and on pull requests that change
+it. PAS `$submit` is left out (each one is a new request in the legacy tables), and so is the 10x or
+30x volume: item 9.0 measures what the servers hold there.
 
 ## The PBM feed and identity resolution
 

@@ -49,13 +49,15 @@ $davinci-data-export job, its status and its files belong to the client that
 started it (404 for any other).
 
 Export jobs. A client may have at most EXPORT_MAX_RUNNING exports running (2 by
-default); one more is refused with 429 and Retry-After. Once the gateway has read
+default, accepted or in progress, counted in the database); one more is refused
+with 429 and Retry-After. Once the gateway has read
 what HAPI exported it deletes HAPI's copy (the Binary files and the job), so the
 only copy is the job's own. A job ends with its expiry fixed: EXPORT_RETENTION_SECONDS
 after it ended (an hour by default), the Expires the completed status announces.
-After it the status and the files answer 404, and a sweeper removes expired jobs
-and their files. Jobs live in memory: the gateway removes their directory when it
-starts, so a restart leaves no file behind.
+After it the status and the files answer 404, and a sweeper expires the jobs and
+deletes their files. The jobs and their files are kept in the payer's database
+(schema bulk_export, export_jobs.py, item 9.1): a restart forgets no finished job,
+and a job a stop interrupted runs again, from scratch, when the gateway starts.
 
 The PDex operations (provider-access):
 
@@ -151,9 +153,7 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sys
-import tempfile
 import threading
 import traceback
 import unicodedata
@@ -168,6 +168,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smart import Token, Unauthorized, Verifier, security, smart_configuration  # noqa: E402
 import prior_auth  # noqa: E402
+import export_jobs  # noqa: E402
 
 PDEX = "http://hl7.org/fhir/us/davinci-pdex/"
 HREX = "http://hl7.org/fhir/us/davinci-hrex/"
@@ -192,7 +193,6 @@ EXPORT_TYPE_P2P = "hl7.fhir.us.davinci-pdex#payertopayer"
 DEFAULT_TYPES = ["Patient", "Coverage", "ExplanationOfBenefit", "Organization"]
 LOOKBACK_YEARS = 5
 PRIOR_AUTH_STATUS_CHANGE_DAYS = 365
-JOBS_DIR = Path(tempfile.gettempdir()) / "fhir-gateway-jobs"
 
 
 class FhirError(Exception):
@@ -320,6 +320,36 @@ def opted_out_members(upstream: Upstream, day: date) -> set[str]:
             and in_period(c["provision"].get("period"), day)}
 
 
+P2P_REVOCATION_CATEGORY = "https://payer-data-readiness.example/CodeSystem/consent-category|payer-to-payer-revocation"
+
+
+def p2p_revocations(upstream: Upstream, group: dict, day: date) -> dict[str, tuple[str, str | None]]:
+    """The members of a match group whose consent to Payer-to-Payer exchange is revoked on
+    `day` (item 9.2), member -> (source, reference): the new payer's revocation (the member
+    inactive on its match group), or the member's, received by this payer (a Consent published
+    from legacy mbr_p2p_rvk denying disclosure to the group's payer, in force on `day`)."""
+    revoked_members = {}
+    for m in group.get("member", []):
+        ref = m.get("entity", {}).get("reference", "")
+        if m.get("inactive") and ref.startswith("Patient/"):
+            revoked_members[ref] = ("new-payer", None)
+    members = {m.get("entity", {}).get("reference") for m in group.get("member", [])}
+    payers = group.get("identifier", [])
+    for c in upstream.search(f"Consent?category={urllib.parse.quote(P2P_REVOCATION_CATEGORY)}"):
+        ref, provision = c.get("patient", {}).get("reference"), c.get("provision", {})
+        if ref not in members or ref in revoked_members or c.get("status") != "active" \
+                or provision.get("type") != "deny" or not in_period(provision.get("period"), day):
+            continue
+        if any(same_identifier(a.get("reference", {}).get("identifier"), p)
+               for a in provision.get("actor", []) for p in payers):
+            revoked_members[ref] = ("member", f"Consent/{c['id']}")
+    return revoked_members
+
+
+def revocation_text(source: str, reference: str | None) -> str:
+    return "by the requesting payer" if source == "new-payer" else f"by the member, through this payer ({reference})"
+
+
 def group_kind(group: dict) -> str:
     profiles = group.get("meta", {}).get("profile", [])
     codes = {c.get("code") for c in group.get("code", {}).get("coding", [])}
@@ -366,23 +396,47 @@ def revoked(group_id: str) -> FhirError:
 
 
 class ExportJob:
-    def __init__(self, upstream: Upstream, group_id: str, params: dict, request_url: str, owner: str | None = None):
-        self.id = uuid.uuid4().hex
+    """One export: checked by prepare() before it is accepted, then run by run() from its
+    row in the job store (export_jobs.py), which keeps its state, progress and files."""
+
+    def __init__(self, upstream: Upstream, group_id: str, params: dict, request_url: str, owner: str | None = None,
+                 job_id: str | None = None):
+        self.id = job_id or uuid.uuid4().hex
         self.owner = owner
         self.upstream, self.group_id, self.params, self.request_url = upstream, group_id, params, request_url
-        self.status, self.progress, self.manifest, self.error = "running", "queued", None, None
-        self.dir = JOBS_DIR / self.id
-        self.cancelled = False
-        self.revoked = False
-        self.expires_at: datetime | None = None  # set when the job ends: then + RETENTION
+        self.files: dict[str, bytes] = {}
+        self.file_members: dict[str, list[str]] = {}  # the members whose data each file holds
 
-    def revoke(self) -> None:
-        """The match group was deleted: the job fails and its files are removed."""
-        error = revoked(self.group_id)
-        self.revoked = self.cancelled = True
-        self.status, self.error, self.manifest = "failed", (error.status, outcome(error.message, error.code)), None
-        self.expires_at = datetime.now(timezone.utc) + RETENTION
-        shutil.rmtree(self.dir, ignore_errors=True)
+    @classmethod
+    def from_row(cls, upstream: Upstream, row: dict) -> "ExportJob":
+        job = cls(upstream, row["group_id"], row["params"], row["request_url"], row["owner"], row["id"])
+        job.kind, job.export_type, job.types = row["kind"], row["export_type"], row["types"]
+        return job
+
+    def row(self, public_base: str) -> dict:
+        return {"id": self.id, "owner": self.owner, "group_id": self.group_id, "request_url": self.request_url,
+                "public_base": public_base, "params": self.params, "kind": self.kind,
+                "export_type": self.export_type, "types": self.types}
+
+    @property
+    def progress(self) -> None:
+        return None
+
+    @progress.setter
+    def progress(self, text: str) -> None:
+        try:  # what the status shows: not worth failing the export for (item 9.4)
+            STORE.set(self.id, progress=text)
+        except Exception as e:  # noqa: BLE001
+            print(f"Export {self.id}: progress not recorded ({e})", flush=True)
+
+    @property
+    def cancelled(self) -> bool:
+        """Cancelled by its client or revoked meanwhile: no longer in progress. While the
+        job store cannot be read, the job goes on (finish() decides at the end)."""
+        try:
+            return STORE.state(self.id) != "in-progress"
+        except Exception:  # noqa: BLE001
+            return False
 
     def single(self, name: str) -> str | None:
         values = [v for v in self.params.get(name, []) if v]
@@ -394,18 +448,21 @@ class ExportJob:
         return [x.strip() for v in self.params.get(name, []) if v for x in v.split(",") if x.strip()]
 
     def run(self, public_base: str) -> None:
+        if not store_retrying(lambda: STORE.claim(self.id), f"Export {self.id}: not started yet"):
+            return  # cancelled before it started, or run by another thread
         try:
-            result = ("completed", self.export(public_base), None)
+            manifest, error = self.export(public_base), None
         except FhirError as e:
-            result = ("failed", None, (e.status, outcome(e.message, e.code)))
+            manifest, error = None, (e.status, outcome(e.message, e.code))
         except Exception as e:  # noqa: BLE001 - reported to the client as a failed job
             traceback.print_exc()
-            result = ("failed", None, (500, outcome(f"Export failed: {e}", "exception")))
-        if self.revoked:  # revoke() has set the outcome
-            return
-        # The expiry is fixed when the job ends, before the status shows it ended.
-        self.expires_at = datetime.now(timezone.utc) + RETENTION
-        self.status, self.manifest, self.error = result
+            manifest, error = None, (500, outcome(f"Export failed: {e}", "exception"))
+        # The expiry is fixed when the job ends, with the state that shows it ended;
+        # nothing is written when it was cancelled or revoked meanwhile. While the job
+        # store cannot be written (the database down), the result waits and is written
+        # when it is back (item 9.4); a restart meanwhile runs the job again.
+        store_retrying(lambda: STORE.finish(self.id, manifest, self.files if manifest else {}, error,
+                                            self.file_members), f"Export {self.id}: result not written yet")
 
     def prepare(self) -> None:
         """Check the request before accepting it (raises FhirError)."""
@@ -475,6 +532,15 @@ class ExportJob:
                     issues.append(outcome(f"{ref}: the member's consent to Payer-to-Payer exchange {when}; left out",
                                           "suppressed", "information"))
                     selected.remove(ref)
+            # Item 9.2: the members whose consent was revoked, by the new payer (inactive, not
+            # among the members above) or by the member through this payer, are left out.
+            for ref, (source, reference) in sorted(p2p_revocations(self.upstream, group, started.date()).items()):
+                if ref in selected or (source == "new-payer" and (not requested or ref in requested)):
+                    issues.append(outcome(f"{ref}: the consent to Payer-to-Payer exchange was revoked "
+                                          f"{revocation_text(source, reference)}; left out", "suppressed", "information"))
+                    if ref in selected:
+                        selected.remove(ref)
+                    STORE.audit(self.group_id, ref, source, "left-out", reference, job_id=self.id)
         selected_set = set(selected)
 
         # Kick off HAPI's Group export and wait for it.
@@ -491,6 +557,10 @@ class ExportJob:
         if status != 202 or not poll:
             detail = data[:500].decode(errors="replace")
             raise FhirError(502, f"Upstream export kick-off failed with HTTP {status}: {detail}")
+        try:  # deleted on a restart, before the job runs again
+            STORE.set(self.id, upstream_poll=poll)
+        except Exception as e:  # noqa: BLE001
+            print(f"Export {self.id}: upstream job not recorded ({e})", flush=True)
         upstream_manifest = None
         while upstream_manifest is None:
             if self.cancelled:
@@ -552,6 +622,20 @@ class ExportJob:
                         resource, cutoff, status_change_since):
                     continue
                 kept.setdefault(rtype, []).append(resource)
+        if kind == "payertopayer":
+            # Item 9.2: a revocation made while the export ran leaves the member out of it.
+            current = self.upstream.read("Group", self.group_id)
+            late = {r: v for r, v in p2p_revocations(self.upstream, current, datetime.now(timezone.utc).date()).items()
+                    if r in selected_set} if current is not None else {}
+            for ref, (source, reference) in sorted(late.items()):
+                issues.append(outcome(f"{ref}: the consent to Payer-to-Payer exchange was revoked "
+                                      f"{revocation_text(source, reference)} while the export ran; left out",
+                                      "suppressed", "information"))
+                STORE.audit(self.group_id, ref, source, "left-out", reference, job_id=self.id)
+            if late:
+                kept = {rtype: [r for r in rs if patient_of(r) not in late] for rtype, rs in kept.items()}
+                selected = [r for r in selected if r not in late]
+                selected_set -= set(late)
         if "Organization" in types:
             needed = set().union(*(references(r) for rs in kept.values() for r in rs)) if kept else set()
             kept["Organization"] = [organizations[r] for r in sorted(needed) if r in organizations]
@@ -563,8 +647,7 @@ class ExportJob:
         if kind == "payertopayer" and self.upstream.read("Group", self.group_id) is None:
             raise revoked(self.group_id)
 
-        # Write the files and the manifest.
-        self.dir.mkdir(parents=True, exist_ok=True)
+        # The files and the manifest (written to the job store by run()).
         output = []
         for rtype in types:
             resources = kept.get(rtype, [])
@@ -572,12 +655,13 @@ class ExportJob:
             if not resources:
                 continue
             name = f"{rtype}.ndjson"
-            (self.dir / name).write_text("".join(json.dumps(r) + "\n" for r in resources))
+            self.files[name] = "".join(json.dumps(r) + "\n" for r in resources).encode()
+            self.file_members[name] = sorted({patient_of(r) for r in resources} - {None})
             output.append({"type": rtype, "url": f"{public_base}/$export-file/{self.id}/{name}",
                            "count": len(resources)})
         errors = []
         if issues:
-            (self.dir / "OperationOutcome.ndjson").write_text("".join(json.dumps(o) + "\n" for o in issues))
+            self.files["OperationOutcome.ndjson"] = "".join(json.dumps(o) + "\n" for o in issues).encode()
             errors.append({"type": "OperationOutcome",
                            "url": f"{public_base}/$export-file/{self.id}/OperationOutcome.ndjson"})
         transaction_time = upstream_manifest.get("transactionTime") or started.isoformat()
@@ -939,8 +1023,21 @@ def require(token: Token, rtype: str, permission: str, context: str = "system") 
 
 # --- HTTP ----------------------------------------------------------------------------
 
-JOBS: dict[str, ExportJob] = {}
-JOBS_LOCK = threading.Lock()
+STORE: export_jobs.JobStore = None  # the export jobs (Provider Access): set by main()
+STORE_RETRIES, STORE_RETRY_SECONDS = 360, 5  # a running export waits up to 30 minutes for the job store
+
+
+def store_retrying(write, what: str):
+    """A job's own write to the job store (its start, its result), tried again every
+    STORE_RETRY_SECONDS while the database is down (item 9.4)."""
+    for attempt in range(STORE_RETRIES + 1):
+        try:
+            return write()
+        except Exception as e:  # noqa: BLE001
+            if attempt == STORE_RETRIES:
+                raise
+            print(f"{what} ({e}); retrying", flush=True)
+            threading.Event().wait(STORE_RETRY_SECONDS)
 # How long a finished export (its manifest and files) stays available, and how
 # many exports one client may have running at a time.
 RETENTION = timedelta(seconds=int(os.environ.get("EXPORT_RETENTION_SECONDS", "3600")))
@@ -952,15 +1049,34 @@ def http_date(at: datetime) -> str:
 
 
 def sweep_jobs(now: datetime | None = None) -> int:
-    """Remove the expired jobs and their files; the number removed."""
-    now = now or datetime.now(timezone.utc)
-    with JOBS_LOCK:
-        expired = [j for j in JOBS.values() if j.expires_at and j.expires_at <= now]
-        for job in expired:
-            JOBS.pop(job.id, None)
-    for job in expired:
-        shutil.rmtree(job.dir, ignore_errors=True)
-    return len(expired)
+    """Expire the finished jobs past their expiry, deleting their files; the number expired."""
+    return STORE.sweep(now)
+
+
+def discard_interrupted_upstream(upstream: Upstream, poll: str) -> None:
+    """The HAPI job of an interrupted export: when it had finished, its Binary files are
+    deleted with it (a DELETE of the job alone leaves them on the server); otherwise the
+    job is cancelled."""
+    try:
+        status, _, data = upstream.request("GET", poll, headers={"Accept": "application/json"})
+        if status == 200:
+            discard_upstream_export(upstream, poll, json.loads(data))
+        else:
+            upstream.request("DELETE", poll)
+    except Exception as e:  # noqa: BLE001 - the export runs again either way
+        print(f"Could not discard the interrupted upstream export {poll}: {e}", flush=True)
+
+
+def resume_jobs(upstream: Upstream) -> int:
+    """At startup: run again, from scratch, the jobs a stop interrupted (accepted or running)."""
+    resumed = STORE.interrupted()
+    for r in resumed:
+        if r["upstream_poll"]:  # the HAPI job it was waiting on: not needed any more
+            discard_interrupted_upstream(upstream, r["upstream_poll"])
+        row = STORE.get(r["id"])
+        job = ExportJob.from_row(upstream, row)
+        threading.Thread(target=job.run, args=(row["public_base"],), daemon=True).start()
+    return len(resumed)
 
 
 def sweeper() -> None:
@@ -1154,6 +1270,8 @@ class Handler(BaseHTTPRequestHandler):
         caller = token.payer_identifier or {}
         if kind == "delete":
             return self.revoke_match_group(token, rid, caller)
+        if kind == "update":
+            return self.revoke_members(token, rid, caller)
         self.rest_scope(token, kind, rtype)
         if kind == "search":
             wanted = f"{caller.get('system')}|{caller.get('value')}"
@@ -1189,11 +1307,53 @@ class Handler(BaseHTTPRequestHandler):
                                                 headers={"Accept": "application/fhir+json"})
         if status not in (200, 204):
             raise FhirError(502, f"Upstream delete failed with HTTP {status}: {data[:300].decode(errors='replace')}")
-        jobs = [j for j in list(JOBS.values()) if j.group_id == group_id]
-        for job in jobs:
-            job.revoke()
-        self.send(200, outcome(f"Group/{group_id} deleted: the consent is revoked, {len(jobs)} export(s) withdrawn",
+        error = revoked(group_id)
+        withdrawn = STORE.revoke_group(group_id, (error.status, outcome(error.message, error.code)))
+        self.send(200, outcome(f"Group/{group_id} deleted: the consent is revoked, {withdrawn} export(s) withdrawn",
                                "informational", "information"))
+
+    def revoke_members(self, token: Token, group_id: str, caller: dict) -> None:
+        """The requesting payer revokes the consent of some members of its match group (item
+        9.2): it sends the group back (PUT) with those members inactive (Group.member.inactive
+        true) and nothing else changed. A revocation is final: a member made inactive cannot be
+        made active again (that takes a new match). Sending the same revocation again changes
+        nothing. Each member revoked is recorded (p2p_consent.revocation); a running export
+        leaves them out, and a finished export's files holding their data answer 410."""
+        require(token, "Group", "u")
+        if self.command != "PUT":
+            raise FhirError(405, "A match group is updated with PUT", "not-supported")
+        group = self.upstream.read("Group", group_id)
+        if group is None:
+            raise FhirError(404, f"Group/{group_id} not found", "not-found")
+        if group_kind(group) != "payertopayer" or not any(same_identifier(i, caller)
+                                                          for i in group.get("identifier", [])):
+            raise forbidden("A payer may update only its own match groups")
+        sent = self.json_body()
+        if sent.get("resourceType") != "Group" or sent.get("id") != group_id:
+            raise FhirError(400, f"The body must be Group/{group_id}", "invalid")
+        rest = lambda g: {k: v for k, v in g.items() if k not in ("meta", "text", "member")}  # noqa: E731
+        bare = lambda m: {k: v for k, v in m.items() if k != "inactive"}  # noqa: E731
+        old, new = group.get("member", []), sent.get("member", [])
+        if rest(sent) != rest(group) or len(old) != len(new) or any(bare(a) != bare(b) for a, b in zip(old, new)):
+            raise FhirError(422, "Only Group.member.inactive may change: set it to true to revoke a member's consent",
+                            "business-rule")
+        if any(a.get("inactive") and not b.get("inactive") for a, b in zip(old, new)):
+            raise FhirError(422, "A revocation is final: a member made inactive cannot be made active again (that "
+                                 "takes a new $bulk-member-match)", "business-rule")
+        newly = [b["entity"]["reference"] for a, b in zip(old, new) if b.get("inactive") and not a.get("inactive")]
+        if newly:
+            for m in group["member"]:
+                if m.get("entity", {}).get("reference") in newly:
+                    m["inactive"] = True
+            status, _, data = self.upstream.request(
+                "PUT", f"Group/{urllib.parse.quote(group_id)}", json.dumps(group).encode(),
+                {"Content-Type": "application/fhir+json", "Accept": "application/fhir+json"})
+            if status not in (200, 201):
+                raise FhirError(502, f"Upstream update failed with HTTP {status}: "
+                                     f"{data[:300].decode(errors='replace')}")
+            for ref in newly:
+                STORE.audit(group_id, ref, "new-payer", "revoked", actor=token.client_id)
+        self.send(200, self.upstream.read("Group", group_id))
 
     # --- prior authorization (Da Vinci CRD, DTR, PAS: prior_auth.py) ------------------
 
@@ -1281,46 +1441,59 @@ class Handler(BaseHTTPRequestHandler):
         job.prepare()
         for rtype in job.types:
             require(token, rtype, "r")
-        with JOBS_LOCK:
-            running = sum(j.owner == token.client_id and j.status == "running" for j in JOBS.values())
-            if running >= MAX_RUNNING_PER_CLIENT:
-                # Bulk Data: "429 Too Many Requests" with Retry-After, as a server may.
-                raise FhirError(429, f"This client already has {running} export(s) running (at most "
-                                     f"{MAX_RUNNING_PER_CLIENT}); retry when one has finished", "throttled",
-                                {"Retry-After": "20"})
-            JOBS[job.id] = job
+        try:
+            STORE.create(job.row(self.public_base()))
+        except export_jobs.Throttled as e:
+            # Bulk Data: "429 Too Many Requests" with Retry-After, as a server may.
+            raise FhirError(429, f"This client already has {e.running} export(s) running (at most "
+                                 f"{MAX_RUNNING_PER_CLIENT}); retry when one has finished", "throttled",
+                            {"Retry-After": "20"}) from e
         threading.Thread(target=job.run, args=(self.public_base(),), daemon=True).start()
         return self.send(202, outcome("Export accepted", "informational", "information"),
                          headers={"Content-Location": f"{self.public_base()}/$export-status/{job.id}"})
 
     def export_job(self, path: str, method: str) -> None:
         kind, job_id, name = (path.split("/") + ["", ""])[:3]
-        job = JOBS.get(job_id)
-        if job is None or (job.owner != self.token.client_id and self.token.role != "admin"):
+        job = STORE.get(job_id) if STORE and re.fullmatch(r"[0-9a-f]{32}", job_id) else None
+        if job is None or job["state"] == "cancelled" or (
+                job["owner"] != self.token.client_id and self.token.role != "admin"):
             raise FhirError(404, "Unknown export job", "not-found")
-        if job.expires_at and job.expires_at <= datetime.now(timezone.utc):
+        if job["state"] == "expired" or (job["expires_at"] and job["expires_at"] <= datetime.now(timezone.utc)):
             # Past the Expires the manifest announced: gone, as if swept already.
             sweep_jobs()
-            raise FhirError(404, f"The export expired at {http_date(job.expires_at)}; its files were deleted",
+            raise FhirError(404, f"The export expired at {http_date(job['expires_at'])}; its files were deleted",
                             "not-found")
         if kind == "$export-file":
-            if job.revoked:
-                raise revoked(job.group_id)
-            if method != "GET" or not re.fullmatch(r"[A-Za-z]+\.ndjson", name) or not (job.dir / name).exists():
+            if job["revoked"]:
+                raise revoked(job["group_id"])
+            found = STORE.file(job_id, name) if method == "GET" and job["state"] == "complete" and re.fullmatch(
+                r"[A-Za-z]+\.ndjson", name) else None
+            if found is None:
                 raise FhirError(404, "Unknown export file", "not-found")
-            return self.send(200, (job.dir / name).read_bytes(), "application/fhir+ndjson")
+            content, file_members = found
+            if job["kind"] == "payertopayer" and file_members:
+                # Item 9.2: a file holding a member whose consent was revoked since is gone.
+                group = self.upstream.read("Group", job["group_id"])
+                if group is None:
+                    raise revoked(job["group_id"])
+                gone = {r: v for r, v in p2p_revocations(self.upstream, group, datetime.now(timezone.utc).date())
+                        .items() if r in set(file_members)}
+                for ref, (source, reference) in sorted(gone.items()):
+                    STORE.audit(job["group_id"], ref, source, "file-refused", reference, job_id, name,
+                                self.token.client_id)
+                if gone:
+                    raise FhirError(410, f"{name} holds the data of {len(gone)} member(s) whose consent to "
+                                         "Payer-to-Payer exchange was revoked after it was written; it is no longer "
+                                         "available", "deleted")
+            return self.send(200, content, "application/fhir+ndjson")
         if method == "DELETE":
-            job.cancelled = True
-            with JOBS_LOCK:
-                JOBS.pop(job.id, None)
-            shutil.rmtree(job.dir, ignore_errors=True)
+            STORE.cancel(job_id)
             return self.send(202, outcome("Export cancelled", "informational", "information"))
-        if job.status == "running":
-            return self.send(202, b"", headers={"X-Progress": job.progress, "Retry-After": "2"})
-        if job.status == "failed":
-            status, oo = job.error
-            return self.send(status, oo)
-        return self.send(200, job.manifest, "application/json", headers={"Expires": http_date(job.expires_at)})
+        if job["state"] in export_jobs.ACTIVE:
+            return self.send(202, b"", headers={"X-Progress": job["progress"] or job["state"], "Retry-After": "2"})
+        if job["state"] == "error":
+            return self.send(job["error_status"], job["error"])
+        return self.send(200, job["manifest"], "application/json", headers={"Expires": http_date(job["expires_at"])})
 
     # --- upstream -------------------------------------------------------------------
 
@@ -1362,7 +1535,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send(e.status, outcome(e.message, e.code), headers=e.headers)
         except prior_auth.PAError as e:
             self.send(e.status, outcome(e.message, e.code))
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            # The FHIR server or the authorization server's keys cannot be reached (item
+            # 9.4): a temporary failure.
+            self.send(503, outcome(f"A service the gateway relies on (the FHIR server or the authorization "
+                                   f"server) is not available ({e}); retry later", "transient"),
+                      headers={"Retry-After": "30"})
         except Exception as e:  # noqa: BLE001 - answered as an OperationOutcome
+            if any(c.__module__.startswith("psycopg") and c.__name__ in ("OperationalError", "InterfaceError")
+                   for c in type(e).__mro__):
+                # The payer's database (export jobs, prior authorization) is down (item 9.4).
+                return self.send(503, outcome("The payer's database is not available; retry later", "transient"),
+                                 headers={"Retry-After": "30"})
             traceback.print_exc()
             self.send(500, outcome(f"Gateway error: {e}", "exception"))
 
@@ -1390,13 +1574,28 @@ def main() -> None:
     ap.add_argument("--auth-public", default=os.environ.get("AUTH_PUBLIC_URL", "http://localhost:8093"),
                     help="the authorization server, as clients reach it (the token issuer)")
     args = ap.parse_args()
-    shutil.rmtree(JOBS_DIR, ignore_errors=True)
+    global STORE
     Handler.upstream = Upstream(args.upstream)
     Handler.api = args.api
     Handler.auth_public = args.auth_public.rstrip("/")
     Handler.verifier = Verifier(f"{args.auth.rstrip('/')}/jwks", args.auth_public,
                                 args.token_audience or args.public_base)
-    threading.Thread(target=sweeper, daemon=True).start()
+    if args.api == "provider-access":
+        STORE = export_jobs.JobStore(prior_auth.LEGACY_PG_DSN, args.public_base.rstrip("/"), RETENTION,
+                                     MAX_RUNNING_PER_CLIENT)
+        for attempt in range(60):  # the database may still be starting
+            try:
+                STORE.ensure_schema()
+                break
+            except Exception as e:  # noqa: BLE001
+                if attempt == 59:
+                    raise
+                print(f"Waiting for the export job store: {e}", flush=True)
+                threading.Event().wait(2)
+        resumed = resume_jobs(Handler.upstream)
+        if resumed:
+            print(f"Resumed {resumed} export job(s) interrupted by the last stop", flush=True)
+        threading.Thread(target=sweeper, daemon=True).start()
     if args.api == "provider-access" and not args.no_prior_auth:
         Handler.prior_auth = prior_auth.PriorAuthService(Handler.upstream, args.public_base)
         Handler.prior_auth.start()

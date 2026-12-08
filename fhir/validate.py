@@ -163,6 +163,10 @@ MESSAGES_DIR = Path("data/fhir_provider_api/messages")
 PAYER_TO_PAYER_FILES = {
     "MatchRequest": "bulk-member-match-in.json",
     "MatchResponse": "bulk-member-match-out.json",
+    # Item 9.2: a match group with one member revoked by the new payer, and a member's
+    # revocation received by this payer (Consent, base R4).
+    "MatchGroupMemberRevoked": "match-group-member-revoked.json",
+    "MemberRevocation": "p2p-revocation-consent.json",
 }
 # The prior authorization exchange (Da Vinci CRD, DTR, PAS 2.1.0), as make
 # fhir-prior-auth-check saved it; the questionnaires come from the payer's DTR

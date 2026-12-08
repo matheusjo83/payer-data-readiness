@@ -86,6 +86,29 @@ models:
         description: The FHIR Consent resource as JSON, without null values.
         data_tests: [not_null]
 
+  - name: fhir_p2p_consent_revocation
+    description: >
+      Members' revocations of their consent to Payer-to-Payer exchange, received by this payer
+      (item 9.2), as base R4 Consent resources (provision deny, action disclose, the other payer as
+      information recipient by its identifier), found by their category. The Provider Access
+      gateway reads them when it runs or serves a Payer-to-Payer export to that payer.
+    columns:
+      - name: id
+        description: Consent.id ('p2p-revocation-' + legacy revocation ID).
+        data_tests: [unique, not_null]
+      - name: member_id
+        description: "{{ doc('member_id') }}"
+        data_tests: [not_null]
+      - name: payer_system
+        description: Identifier system of the payer the data may no longer be sent to.
+      - name: payer_identifier
+        description: Identifier value of that payer.
+      - name: effective_date
+        description: Day the revocation takes effect.
+      - name: resource
+        description: The FHIR Consent resource as JSON, without null values.
+        data_tests: [not_null]
+
   - name: fhir_explanation_of_benefit_basis
     description: >
       The claims of fhir_explanation_of_benefit without financial data (total, payment, item net

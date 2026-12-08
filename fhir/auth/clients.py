@@ -20,8 +20,9 @@ providers come from gold, so it runs after dbt).
   payer-new-payer,           backend clients of other payers (Payer-to-Payer), each
   payer-other-payer          with its payer identifier: member match (system/Group.c,
                              system/Patient.s), the export of its match groups, and
-                             their deletion when a member's consent is revoked
-                             (system/Group.d).
+                             their deletion when the consent is revoked
+                             (system/Group.d), or one member's revocation, the
+                             member made inactive (system/Group.u, item 9.2).
   admin-patient-access,      the payer's own administration client of each API
   admin-provider-access      (system/*.cruds): publishing (make fhir-publish) and the
                              checks' counts and fault injection.
@@ -57,7 +58,7 @@ PROVIDER_SCOPES = ["system/Patient.rs", "system/Coverage.rs", "system/Explanatio
                    # Prior authorization: DTR $questionnaire-package, PAS $submit (c) and $inquire (r),
                    # PAS subscriptions.
                    "system/Questionnaire.r", "system/Claim.cr", "system/Subscription.crd"]
-PAYER_SCOPES = ["system/Group.crds", "system/Patient.rs", "system/Coverage.r", "system/ExplanationOfBenefit.r",
+PAYER_SCOPES = ["system/Group.cruds", "system/Patient.rs", "system/Coverage.r", "system/ExplanationOfBenefit.r",
                 "system/Organization.r"]
 ADMIN_SCOPES = ["system/*.cruds"]
 # Each provider's endpoint for PAS notifications: its EHR's rest-hook, here the
@@ -99,6 +100,12 @@ def main() -> None:
         backend("admin-provider-access", "provider-access", "admin", ADMIN_SCOPES),
         *(backend(cid, "provider-access", "payer", PAYER_SCOPES, payer_identifier=ident)
           for cid, ident in PAYERS.items()),
+        # make fhir-failure-check (item 9.4): a payer client whose tokens expire after
+        # 5 seconds, to see an expired token refused; another payer's identifier, so it
+        # owns no match group of the other checks.
+        backend("failure-check", "provider-access", "payer", PAYER_SCOPES,
+                payer_identifier={"system": "https://failure-check.example/payer-id", "value": "failure-check"},
+                token_seconds=5),
         *(backend(f"provider-{p}", "provider-access", "provider", PROVIDER_SCOPES, fhirUser=f"Organization/{p}",
                   notification_endpoints=[f"{NOTIFICATION_BASE}/{p}"])
           for p in providers),

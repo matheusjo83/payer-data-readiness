@@ -61,7 +61,8 @@ CONTAINER = "payer-quality-dashboard"
 DASHBOARD = "http://localhost:8501"
 AREAS = {"load", "cdc", "fhir", "linkage", "data_quality", "tests", "performance", "volume"}
 LAKEHOUSE_AREAS = {"load", "linkage", "data_quality"}
-LEGACY_TABLES = ["pln", "mbr_mstr", "elig_span", "prv", "clm_hdr", "clm_ln", "pa_req", "pa_doc", "mbr_cnsnt"]
+LEGACY_TABLES = ["pln", "mbr_mstr", "elig_span", "prv", "clm_hdr", "clm_ln", "pa_req", "pa_doc", "mbr_cnsnt",
+                 "mbr_p2p_rvk"]
 
 
 class Checks:
