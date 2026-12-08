@@ -54,9 +54,18 @@ on:
       terminology_equivalence_ref:
         description: After the timed steps, compare the terminology check with this ref's version (e.g. v3.5.0); empty = skip
         default: ""
+      api:
+        description: After the pipeline, publish this factor's gold to the HAPI FHIR servers and measure them (item 9.0); on which database
+        default: none
+        type: choice
+        options: [none, h2, postgres, both]
+      api_budget_minutes:
+        description: Time allowed for each database's publish (the load stops there and reports how far it got)
+        default: "120"
   pull_request:
     paths:
       - scripts/scale_benchmark.py
+      - scripts/scale_api.py
       - scripts/scale_check.py
       - scripts/evidence.py
       - legacy_db/seed/simulate_changes.py
@@ -197,6 +206,20 @@ jobs:
           python scripts/terminology_equivalence.py --base "$REF" --profiles-dir data/scale/profiles \
             --out "data/scale/terminology_equivalence_${{ matrix.factor }}x.json"
 
+      # Item 9.0, a spike: measured, not gated. After the pipeline's steps, untimed by
+      # them, on the gold they built; one database after the other.
+      - name: FHIR API at this scale
+        if: inputs.api != '' && inputs.api != 'none'
+        env:
+          API: ${{ inputs.api }}
+          BUDGET: ${{ inputs.api_budget_minutes || '120' }}
+        run: |
+          stores=$([ "$API" = both ] && echo "h2 postgres" || echo "$API")
+          for store in $stores; do
+            python scripts/scale_api.py --factor "${{ matrix.factor }}" --store "$store" --budget-minutes "$BUDGET" \
+              || echo "::warning::FHIR API at ${{ matrix.factor }}x on $store failed (see the log)"
+          done
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v7
@@ -207,7 +230,7 @@ jobs:
 
       - name: Stop containers
         if: always()
-        run: docker compose --profile dashboard down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.hapi-postgres.yml --profile dashboard --profile api down -v
 
   # The run's evidence: each factor's package, unchanged, with the jobs' logs
   # (secrets removed), the comparison and SHA256SUMS over all of it.
