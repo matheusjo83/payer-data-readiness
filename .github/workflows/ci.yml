@@ -61,11 +61,13 @@ jobs:
 
       # Synthea and the HL7 validator are pinned in these scripts; the cache key
       # changes when either version does.
+      # Its own key: the benchmarks cache only Synthea, and a shared key let them save an
+      # entry without the HL7 validator, which CI then downloaded on every run.
       - name: Cache tool jars
         uses: actions/cache@v6
         with:
           path: tools/*.jar
-          key: tools-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+          key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
 
       - name: Cache FHIR packages
         uses: actions/cache@v6

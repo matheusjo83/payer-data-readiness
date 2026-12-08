@@ -145,11 +145,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Synthea only: CI's key (tools-ci-) holds the HL7 validator too.
       - name: Cache tool jars
         uses: actions/cache@v6
         with:
           path: tools/*.jar
-          key: tools-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+          key: tools-synthea-${{ hashFiles('scripts/generate_synthea.sh') }}
 
       - name: Week
         id: week
