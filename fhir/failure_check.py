@@ -14,9 +14,10 @@ when something it relies on fails, each failure caused for real and undone.
                     export and a PAS read answer 503 with Retry-After; once it is
                     back, the export completes in the same run (no restart) and
                     a new one is accepted;
-  FHIR server down  the Provider Access HAPI server stopped: a new export and a
-                    read answer 503 with Retry-After; once it is back, an export
-                    completes.
+  FHIR server down  the Provider Access HAPI server out of the gateway's reach
+                    (disconnected from the network: a restart would empty it): a
+                    new export and a read answer 503 with Retry-After; once it is
+                    back, an export completes.
 
 The failures already checked elsewhere (the gateway restarted while exports run or
 a review is notified, a revocation during an export, two reviewers at once, the
@@ -26,7 +27,8 @@ matrix of docs/architecture.md, with the check that covers each.
 Writes data/fhir_failure.json and exits with status 1 if any check fails.
 
 Usage (from the repository root, after make fhir-publish; it stops and starts the
-legacy database and the Provider Access FHIR server with docker):
+legacy database, and disconnects and reconnects the Provider Access FHIR server,
+with docker):
     python fhir/failure_check.py [--base http://localhost:8092/fhir]
 """
 
@@ -130,13 +132,16 @@ def check_duplicates(base: str, checks: Checks, group_id: str) -> None:
 def check_database_down(base: str, checks: Checks, group_id: str) -> None:
     group = "database down"
     client = pac.provider_client(group_id)
+    # The PAS read needs the provider's prior authorization scopes (its subscriptions).
+    pas_client = BackendClient(f"provider-{group_id.removeprefix('attribution-')}", "system/Subscription.crd")
+    pas_client.headers()  # its token now, while the authorization server's clients are readable
     status, poll = pac.kick_off(base, group_id, client, _type="Patient,Coverage,ExplanationOfBenefit")
     state_at_stop = pac.job_row(poll.rsplit("/", 1)[1])[0]
     stopped = docker("stop", LEGACY_DB)
     try:
         during, headers = status_of(poll, client)
         kick = pac.kick_off(base, group_id, client, _type="Patient")[0]
-        pas = pac.call("GET", f"{base}/Subscription/failure-check-unknown", client=client)[0]
+        pas = pac.call("GET", f"{base}/Subscription/failure-check-unknown", client=pas_client)[0]
         checks.add(group, "while down: the export's status, a new export and a PAS read -> 503 with Retry-After",
                    [202, 0, 503, True, 503, 503],
                    [status, stopped, during, bool(headers.get("Retry-After")), kick, pas])
@@ -164,7 +169,13 @@ def check_database_down(base: str, checks: Checks, group_id: str) -> None:
 def check_fhir_server_down(base: str, checks: Checks, group_id: str) -> None:
     group = "FHIR server down"
     client = pac.provider_client(group_id)
-    stopped = docker("stop", FHIR_SERVER)
+    # Out of the gateway's reach, not stopped: HAPI's embedded H2 does not keep the data
+    # across a restart (the first version of this check found the server empty after it),
+    # so a restart is a republish (the failure matrix says so).
+    networks = json.loads(subprocess.run(["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}",
+                                          FHIR_SERVER], capture_output=True, text=True).stdout or "{}")
+    network = next(iter(networks), None)
+    stopped = docker("network", "disconnect", network, FHIR_SERVER) if network else -1
     try:
         status, headers, _ = pac.call("POST", f"{base}/Group/{group_id}/$davinci-data-export",
                                       pac.parameters(_type="Patient"), {"Prefer": "respond-async"}, client)
@@ -172,9 +183,10 @@ def check_fhir_server_down(base: str, checks: Checks, group_id: str) -> None:
         checks.add(group, "while down: a new export and a read -> 503 with Retry-After", [0, 503, True, 503],
                    [stopped, status, bool(headers.get("Retry-After")), read])
     finally:
-        started = docker("start", FHIR_SERVER)
-        back = until(lambda: pac.call("GET", f"{base}/Group/{group_id}", client=client)[0] == 200, 300, 5)
-    checks.add(group, "the FHIR server started again (its data kept)", [0, True], [started, back])
+        started = docker("network", "connect", "--alias", "fhir-server-provider", network, FHIR_SERVER) \
+            if network else -1
+        back = until(lambda: pac.call("GET", f"{base}/Group/{group_id}", client=client)[0] == 200, 120, 3)
+    checks.add(group, "the FHIR server reachable again", [0, True], [started, back])
     status, poll = pac.kick_off(base, group_id, client, _type="Patient")
     checks.add(group, "once it is back: an export accepted and completed", [202, 200],
                [status, pac.wait(poll, client)[0] if poll else None])

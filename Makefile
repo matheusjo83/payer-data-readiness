@@ -121,7 +121,7 @@ fhir-prior-auth-check: ## Check prior authorization end to end (Da Vinci CRD, DT
 pa-review: ## Simulated reviewer: decide the prior authorization requests Da Vinci PAS pended (writes pa_req)
 	$(PY) fhir/prior_auth_review.py
 
-fhir-failure-check: ## Cause failures and check the Provider Access gateway's answer to each: an expired token, six exports at once, duplicates, the legacy database and the FHIR server stopped and started (item 9.4; docker; writes data/fhir_failure.json)
+fhir-failure-check: ## Cause failures and check the Provider Access gateway's answer to each: an expired token, six exports at once, duplicates, the legacy database stopped and started, the FHIR server out of reach and back (item 9.4; docker; writes data/fhir_failure.json)
 	$(PY) fhir/failure_check.py
 
 fhir-perf: ## FHIR API benchmark with k6 (item 9.3; the image pinned by digest; VUS=5 DURATION=3m): both APIs, p50/p95/p99, throughput, errors, Bulk Export; a report, not a gate (after fhir-publish; writes data/perf/report.md and the evidence in data/perf/evidence/)

@@ -654,7 +654,8 @@ and two services that need authorization.
 
 What each part does when something it relies on fails, and the check that causes the failure for
 real and sees the answer (`make fhir-failure-check` runs the ones no other check covers, in CI after
-the other API checks; it stops and starts the legacy database and the Provider Access FHIR server).
+the other API checks; it stops and starts the legacy database, and disconnects and reconnects the
+Provider Access FHIR server).
 "Not checked" says what no check causes.
 
 | Failure | What happens | Checked by |
@@ -663,7 +664,8 @@ the other API checks; it stops and starts the legacy database and the Provider A
 | The gateway is down while pended requests are decided | The decisions are notified when it is back: subscriptions and the outbox are in the database | `fhir-prior-auth-check` (notifications) |
 | A provider's notification endpoint refuses | Retried after 2, 4, 8, 16, 32 and 64 s, delivered once and in order when it accepts; after the last retry the subscription is in error and later events are not attempted | `fhir-prior-auth-check` (notifications) |
 | The legacy database is down | The status of an export, a new export and the prior authorization calls answer 503 with `Retry-After`; a running export goes on, and its start and result are written when the database is back (tried every 5 s, up to 30 minutes; a restart meanwhile runs it again); the PAS outbox resumes on its own | `fhir-failure-check` (database down) |
-| The Provider Access FHIR server is down | Reads and new exports answer 503 with `Retry-After`; it keeps its data across the stop (H2 in the container) | `fhir-failure-check` (FHIR server down). Not checked: an export already running when it stops fails (502) and the client starts another |
+| The Provider Access FHIR server is unreachable | Reads and new exports answer 503 with `Retry-After`; once it is reachable, everything works again | `fhir-failure-check` (FHIR server down: disconnected from the network and reconnected). Not checked: an export already running fails (502) and the client starts another |
+| A HAPI server restarts | It comes back empty: its embedded H2 database does not keep the data across a restart (found by the first version of the failure check, after which the provider's own list answered 403); the data must be published again (`make fhir-publish`). Item 9.0 measures HAPI on PostgreSQL, which would keep it | Found by `fhir-failure-check`, then left out of it (a republish) |
 | The authorization server is down | Tokens already issued keep working until they expire (the gateway has its keys); a new token cannot be had | Not checked (its signing key lives in memory, so a restart invalidates every token: ADR 0009) |
 | An expired access token | 401 | `fhir-failure-check` (expired token, a client with 5-second tokens) |
 | Concurrent exports over a client's cap | As many accepted as the cap (counted in the database under an advisory lock), the others 429 with `Retry-After` | `fhir-failure-check` (concurrency); `fhir-provider-api-check` (export expiry: the second one on the 20-second instance) |

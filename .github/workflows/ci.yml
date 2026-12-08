@@ -141,8 +141,8 @@ jobs:
       - name: Prior authorization checks (Da Vinci CRD, DTR, PAS)
         run: make fhir-prior-auth-check
 
-      # After the other API checks: it stops and starts the legacy database and
-      # the Provider Access FHIR server (item 9.4).
+      # After the other API checks: it stops and starts the legacy database, and
+      # takes the Provider Access FHIR server off the network and back (item 9.4).
       - name: Failure checks (expired token, concurrency, duplicates, database and FHIR server down)
         run: make fhir-failure-check
 
