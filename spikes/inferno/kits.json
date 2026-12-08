@@ -36,7 +36,14 @@
       "lines_to_validate": {
         "value": "200"
       }
-    }
+    },
+    "by_design": [
+      {
+        "test": "_export_",
+        "message": "expected 202, but received 400",
+        "reason": "The Provider Access API exports with $davinci-data-export (PDex 2.1.0) on attribution groups; the gateway refuses the plain $export"
+      }
+    ]
   },
   {
     "id": "smart",

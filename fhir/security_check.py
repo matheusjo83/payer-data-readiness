@@ -565,8 +565,10 @@ def check_access_audit(checks: Checks, provider_id: str, since: float) -> None:
         rows = con.execute("SELECT api, client_id, role, subject, token_jti, method, path, query, status, reason "
                            "FROM access_audit.request WHERE at >= to_timestamp(%s)", (since,)).fetchall()
         # Any token the server issued (a token from an earlier step may still be valid during this one).
+        # Only accepted requests: the negative checks forge tokens signed with the server's key,
+        # which the gateway records (by jti) as it refuses them.
         jtis = {j for (j,) in con.execute("SELECT jti FROM smart_auth.access_token WHERE jti = ANY(%s)",
-                                          ([r[4] for r in rows if r[4]],)).fetchall()}
+                                          ([r[4] for r in rows if r[4] and r[8] < 400],)).fetchall()}
     mine = [r for r in rows if r[1] == provider and r[8] == 200]
     checks.add(group, "the provider's allowed requests recorded: client, role, subject, method, path",
                [True, "provider", provider], [bool(mine), mine[0][2] if mine else None, mine[0][3] if mine else None])
@@ -576,8 +578,8 @@ def check_access_audit(checks: Checks, provider_id: str, since: float) -> None:
     patient = [r for r in rows if r[0] == "patient-access" and r[1] == "patient-app" and r[8] == 200]
     checks.add(group, "the member app's requests recorded with the patient as the subject", [True, True],
                [bool(patient), all(r[3] and not r[3].startswith("patient-app") for r in patient)])
-    audited = {r[4] for r in rows if r[4]}
-    checks.add(group, "every audited token is one the server issued (by its jti)", [True, []],
+    audited = {r[4] for r in rows if r[4] and r[8] < 400}
+    checks.add(group, "every token of an accepted request is one the server issued (by its jti)", [True, []],
                [bool(audited), sorted(audited - jtis)])
     text = json.dumps([r for r in rows], default=str).encode()
     checks.add(group, "no token in any audit row", 0, len(JWT_RE.findall(text)))

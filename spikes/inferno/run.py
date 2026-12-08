@@ -173,16 +173,18 @@ def run_kit(kit: dict, subj: dict) -> dict:
         name = item["name"]
         if name in kit["inputs"]:
             spec = kit["inputs"][name]
-            inputs.append({"name": name, "type": spec.get("type", item.get("type") or "text"),
+            inputs.append({"name": name, "type": spec.get("type", item.get("_type") or "text"),
                            "value": fill(spec["value"], subj)})
         elif name.endswith("_options") or name.endswith("_note"):
             attestations.append(name.rsplit("_", 1)[0])
-            inputs.append({"name": name, "type": item.get("type") or "text",
+            inputs.append({"name": name, "type": item.get("_type") or "text",
                            "value": item.get("value") if name.endswith("_options") else "Not evaluated: an attestation "
                                                                                          "(item 10.3 spike)"})
         else:
-            inputs.append({"name": name, "type": item.get("type") or "text",
-                           "value": item.get("value") if item.get("value") is not None else "not-provided"})
+            kind = item.get("_type") or "text"
+            placeholder = {} if kind == "auth_info" else "not-provided"  # an auth_info is a JSON object
+            inputs.append({"name": name, "type": kind,
+                           "value": item.get("value") if item.get("value") is not None else placeholder})
     preset = {"title": kit["id"], "id": None, "test_suite_id": kit["suite"], "inputs": inputs}
     (data / "preset.json").write_text(json.dumps(preset, indent=1))
     started = time.time()
@@ -198,6 +200,8 @@ def run_kit(kit: dict, subj: dict) -> dict:
         results = json.loads(proc.stdout)
     except json.JSONDecodeError:
         results = []
+    if not isinstance(results, list):  # Inferno answers with a message when the suite cannot start
+        results = []
     (OUT / f"{kit['id']}.json").write_text(json.dumps(results, indent=1))
     tests = [r for r in results if r.get("test_id")]
     prefixes = sorted({a.removesuffix("_attestation") for a in attestations})
@@ -205,12 +209,15 @@ def run_kit(kit: dict, subj: dict) -> dict:
     def category(r):
         if any(p in r["test_id"] for p in prefixes) or "attestation" in r["test_id"]:
             return "attestation (not evaluated)"
+        if r.get("result") == "fail" and any(d["test"] in r["test_id"] and d["message"] in (r.get("result_message") or "")
+                                             for d in kit.get("by_design", [])):
+            return "differs by design"
         return classify(r)
     counts = Counter(category(r) for r in tests)
     return {"id": kit["id"], "kit": kit["kit"], "ref": kit["ref"], "suite": kit["suite"], "guide": kit["guide"],
             "kit_versions": kit["kit_versions"], "project_version": kit["project_version"],
             "comparable": kit["project_version"] in kit["kit_versions"], "seconds": seconds,
-            "exit": proc.returncode, "error": None if results else (proc.stdout + proc.stderr)[-800:],
+            "by_design": kit.get("by_design", []), "exit": proc.returncode, "error": None if results else (proc.stdout + proc.stderr)[-800:],
             "tests": len(tests), "counts": dict(counts),
             "failed": [{"test": r["test_id"], "message": (r.get("result_message") or "")[:300]}
                        for r in tests if category(r) in ("failed", "inconclusive")][:60]}
@@ -220,8 +227,8 @@ SUBJECTS: dict = {}
 
 
 def report(summaries: list[dict]) -> str:
-    cats = ["passed", "failed", "failed for missing TLS", "skipped", "not applicable", "inconclusive",
-            "attestation (not evaluated)"]
+    cats = ["passed", "failed", "failed for missing TLS", "differs by design", "skipped", "not applicable",
+            "inconclusive", "attestation (not evaluated)"]
     head = "| Kit | Suite | Guide | Kit's versions | Project's | Tests | " + " | ".join(c.capitalize() for c in cats) + \
         " | Time |\n|---|---|---|---|---|---:|" + "---:|" * len(cats) + "---:|"
 
@@ -237,6 +244,10 @@ def report(summaries: list[dict]) -> str:
            "", "## Kits for the guide version the project implements", "", head, rows(comparable), "",
            "## Kits for another version of the guide (inconclusive by version)", "",
            "A failure here may come from the version difference, not from a defect.", "", head, rows(other), ""]
+    for s in summaries:
+        for d in s.get("by_design", []):
+            out += [f"- {s['id']}, differs by design (`{d['test']}`): {d['reason']}"]
+    out.append("")
     for s in summaries:
         if s["failed"]:
             out += [f"### {s['id']}: failed and inconclusive tests", ""]
@@ -266,6 +277,13 @@ def main() -> None:
     sh("docker", "rm", "-f", VALIDATOR, check=False, capture_output=True)
     sh("docker", "run", "-d", "--name", VALIDATOR, "-p", "3500:3500", "-e", "SESSION_CACHE_DURATION=-1",
        VALIDATOR_IMAGE, capture_output=True)
+    for _ in range(90):  # the validator loads the core packages first (about a minute)
+        probe = sh("curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://localhost:3500/validator/version",
+                   check=False, capture_output=True).stdout
+        if probe.startswith("2"):
+            break
+        time.sleep(5)
+    print(f"validator: HTTP {probe}", flush=True)
     summaries = []
     try:
         for kit in kits:
