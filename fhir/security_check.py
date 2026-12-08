@@ -30,7 +30,22 @@ allowed request returns with gold:
                    its export job;
   other payer      a match group of another payer refused (read, search,
                    export, deletion); a consent naming another payer as the recipient
-                   does not count; plain searches refused.
+                   does not count; plain searches refused;
+  negative         (item 10.2) tokens signed with the server's own key that differ
+                   from a valid one in one respect (issuer, audience, expiry,
+                   scope, jti, API), unsigned (alg none), HS256 keyed with the
+                   public key, a token in the query string: all 401; a revoked
+                   token refused by the gateway;
+  access audit     (item 10.2) the gateways' audit rows: allowed and refused
+                   requests, the patient as subject, every token by its jti, no
+                   token in any row;
+  logs             (item 10.2) no token in any running container's log;
+  token lifecycle  (item 10.1) the authorization server restarted: an earlier
+                   token, refresh token and used assertion keep their state;
+                   introspection by a gateway only; revocation of an access
+                   token and of a refresh token, by their own client only; a
+                   signing key rotation (it restarts payer-fhir-auth and runs
+                   its --rotate-key with docker).
 
 Writes data/fhir_security.json and exits with status 1 if any check fails.
 
@@ -38,17 +53,26 @@ Usage (from the repository root, after make fhir-publish):
     python fhir/security_check.py
 """
 
+import base64
+import hashlib
+import hmac
 import json
+import os
+import re
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections import defaultdict
 from pathlib import Path
 
 import jwt
+import psycopg
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from api_check import Checks, without_meta
@@ -124,9 +148,13 @@ class Gold:
 
 def check_discovery(checks: Checks) -> None:
     for name, base, backend in (("patient access", PATIENT, False), ("provider access", PROVIDER, True)):
-        status, _, config = call("GET", f"{base}/.well-known/smart-configuration")
+        status, hdrs, config = call("GET", f"{base}/.well-known/smart-configuration",
+                                    headers={"Origin": "https://app.example"})
         checks.add("discovery", f"{name}: smart-configuration token endpoint", f"{AUTH_URL}/token",
                    config.get("token_endpoint") if status == 200 else status)
+        meta_hdrs = call("GET", f"{base}/metadata", headers={"Origin": "https://app.example"})[1]
+        checks.add("discovery", f"{name}: smart-configuration and metadata readable from a browser (CORS)",
+                   ["*", "*"], [hdrs.get("Access-Control-Allow-Origin"), meta_hdrs.get("Access-Control-Allow-Origin")])
         if backend:
             checks.add("discovery", f"{name}: private_key_jwt with ES384", True,
                        "private_key_jwt" in config.get("token_endpoint_auth_methods_supported", [])
@@ -172,6 +200,17 @@ def check_token_endpoint(checks: Checks, provider_id: str, other_provider_id: st
     status, body = token_request(client, PROVIDER_SCOPE)
     checks.add("token endpoint", "valid client assertion -> 200 with the scopes asked", [200, PROVIDER_SCOPE],
                [status, body.get("scope")])
+    # The response's fields (RFC 6749 5.1, SMART Backend Services): found missing by the seeded
+    # defects of item 10.4, where only Inferno checked them.
+    checks.add("token endpoint", "token response: access_token, token_type Bearer, expires_in in seconds",
+               [True, "Bearer", True], [bool(body.get("access_token")), body.get("token_type"),
+                                        isinstance(body.get("expires_in"), int) and body.get("expires_in", 0) > 0])
+    status, _, raw = post_form(f"{AUTH_URL}/token", {
+        "grant_type": "client_credentials", "scope": PROVIDER_SCOPE,
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:saml2-bearer",
+        "client_assertion": assertion(client)})
+    checks.add("token endpoint", "another client_assertion_type than jwt-bearer -> 401 invalid_client",
+               [401, "invalid_client"], [status, json.loads(raw or b"{}").get("error")])
     status, body = token_request("provider-unknown", PROVIDER_SCOPE,
                                  assertion("provider-unknown", KEYS_DIR / f"{client}.pem"))
     checks.add("token endpoint", "unknown client -> 401 invalid_client", [401, "invalid_client"],
@@ -354,6 +393,229 @@ def check_provider(checks: Checks, gold: Gold, provider_id: str, other_provider_
                                                                               file_other])
 
 
+AUTH_CONTAINER = "payer-fhir-auth"
+GATEWAY_KEYS = Path("data/fhir_auth/gateway")
+
+
+def member_tokens(member: str, birth: str, scope: str = FULL_PATIENT_SCOPE) -> dict:
+    verifier, challenge = pkce()
+    _, redirect = login(authorize_params(scope, challenge, "lc"), member, birth)
+    return exchange_code(redirect.get("code", ""), verifier)[1]
+
+
+def kid(token: str) -> str | None:
+    return jwt.get_unverified_header(token).get("kid")
+
+
+def published_kids() -> set[str]:
+    status, _, body = get(f"{AUTH_URL}/jwks")
+    return {k["kid"] for k in json.loads(body).get("keys", [])} if status == 200 else set()
+
+
+def introspect(token: str, client_id: str = "gateway-provider-access") -> tuple[int, dict]:
+    status, _, body = post_form(f"{AUTH_URL}/introspect", {
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion": assertion(client_id, GATEWAY_KEYS / f"{client_id}.pem" if client_id.startswith("gateway-")
+                                      else None), "token": token})
+    return status, json.loads(body or b"{}")
+
+
+def revoke(token: str, client_id: str, public: bool = False, hint: str | None = None) -> int:
+    form = {"token": token, **({"token_type_hint": hint} if hint else {})}
+    form.update({"client_id": client_id} if public else {
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion": assertion(client_id)})
+    return post_form(f"{AUTH_URL}/revoke", form)[0]
+
+
+def refresh(refresh_token: str) -> int:
+    return post_form(f"{AUTH_URL}/token", {"grant_type": "refresh_token", "refresh_token": refresh_token,
+                                           "client_id": "patient-app"})[0]
+
+
+def wait_for_auth(timeout: int = 120) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if get(f"{AUTH_URL}/jwks")[0] == 200:
+                return True
+        except OSError:
+            pass
+        time.sleep(1)
+    return False
+
+
+def check_token_lifecycle(checks: Checks, provider_id: str, other_provider_id: str, member: str, birth: str) -> None:
+    """Item 10.1: the server's keys and grants kept across a restart, introspection, revocation
+    and a signing key rotation (it restarts payer-fhir-auth and runs its --rotate-key)."""
+    group = "token lifecycle"
+    provider = f"provider-{provider_id}"
+    group_url = f"{PROVIDER}/Group/attribution-{provider_id}"
+    status, body = token_request(provider, PROVIDER_SCOPE)
+    before = body.get("access_token", "")
+    member_grant = member_tokens(member, birth)
+    used = assertion(provider)
+    first = token_request(provider, PROVIDER_SCOPE, used)[0]
+
+    restarted = subprocess.run(["docker", "restart", AUTH_CONTAINER], capture_output=True).returncode
+    up = wait_for_auth()
+    checks.add(group, "the authorization server restarted", [0, True], [restarted, up])
+    checks.add(group, "after the restart: the key that signed an earlier token still published, the token "
+                      "accepted by the gateway", [True, 200],
+               [kid(before) in published_kids(), call("GET", group_url, before)[0]])
+    checks.add(group, "after the restart: an earlier refresh token still works", 200,
+               refresh(member_grant.get("refresh_token", "")))
+    checks.add(group, "after the restart: an assertion used before it is still refused (jti kept)", [200, 401],
+               [first, token_request(provider, PROVIDER_SCOPE, used)[0]])
+
+    status, info = introspect(before)
+    checks.add(group, "introspection by a gateway: active, with the token's client, scopes and audience",
+               [200, True, provider, PROVIDER], [status, info.get("active"), info.get("client_id"), info.get("aud")])
+    status, info = introspect(before, provider)
+    checks.add(group, "introspection by a client that is not a resource server -> 403", 403, status)
+    forged = jwt.encode({**jwt.decode(before, options={"verify_signature": False})},
+                        rsa.generate_private_key(public_exponent=65537, key_size=2048), algorithm="RS256",
+                        headers={"kid": kid(before)})
+    checks.add(group, "introspection of a token signed by another key: inactive", [200, False],
+               list(introspect(forged)[:1]) + [introspect(forged)[1].get("active")])
+
+    revoked = token_request(provider, PROVIDER_SCOPE)[1].get("access_token", "")
+    kept = token_request(provider, PROVIDER_SCOPE)[1].get("access_token", "")
+    checks.add(group, "a provider revokes its own access token: 200, then inactive", [200, False],
+               [revoke(revoked, provider, hint="access_token"), introspect(revoked)[1].get("active")])
+    checks.add(group, "another provider cannot revoke it: 200 (RFC 7009), the token still active", [200, True],
+               [revoke(kept, f"provider-{other_provider_id}"), introspect(kept)[1].get("active")])
+    second = member_tokens(member, birth)
+    checks.add(group, "the member app revokes its refresh token: 200, then the refresh refused", [200, 400],
+               [revoke(second.get("refresh_token", ""), "patient-app", public=True, hint="refresh_token"),
+                refresh(second.get("refresh_token", ""))])
+    checks.add(group, "an unknown token revoked: 200", 200, revoke("not-a-token", provider))
+    checks.add(group, "a revocation without client authentication -> 401", 401,
+               post_form(f"{AUTH_URL}/revoke", {"token": kept})[0])
+
+    rotated = subprocess.run(["docker", "exec", AUTH_CONTAINER, "python", "-I", "/opt/auth/server.py",
+                              "--rotate-key"], capture_output=True, text=True)
+    time.sleep(6)  # the server reads its keys again every 5 seconds
+    after = token_request(provider, PROVIDER_SCOPE)[1].get("access_token", "")
+    kids = published_kids()
+    checks.add(group, "key rotation: new tokens signed by a new key, both keys published", [0, True, True],
+               [rotated.returncode, kid(after) != kid(before), {kid(before), kid(after)} <= kids])
+    checks.add(group, "after the rotation the gateway accepts tokens of both keys", [200, 200],
+               [call("GET", group_url, before)[0], call("GET", group_url, after)[0]])
+
+
+LEGACY_PG_DSN = os.environ.get("LEGACY_PG_DSN",
+                               "host=localhost port=5433 dbname=payer_legacy user=legacy password=legacy")
+JWT_RE = re.compile(rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+")
+
+
+def server_signing_key():
+    """The authorization server's current signing key (kid, private key), read from its database:
+    tokens signed with it isolate each claim the gateway must check."""
+    with psycopg.connect(LEGACY_PG_DSN) as con:
+        kid, pem = con.execute("SELECT kid, private_pem FROM smart_auth.signing_key WHERE retired IS NULL "
+                               "ORDER BY created DESC LIMIT 1").fetchone()
+    return kid, serialization.load_pem_private_key(pem.encode(), password=None)
+
+
+def check_negative(checks: Checks, provider_id: str) -> None:
+    """Item 10.2: tokens that differ from a valid one in one respect, each refused; a revoked token
+    refused by the gateway."""
+    group = "negative"
+    provider = f"provider-{provider_id}"
+    group_url = f"{PROVIDER}/Group/attribution-{provider_id}"
+    valid = token_request(provider, PROVIDER_SCOPE)[1]["access_token"]
+    claims = jwt.decode(valid, options={"verify_signature": False})
+    kid_, key = server_signing_key()
+    now = int(time.time())
+
+    def signed(**changes) -> str:
+        body = {k: v for k, v in {**claims, "jti": uuid.uuid4().hex, **changes}.items() if v is not None}
+        return jwt.encode(body, key, algorithm="RS256", headers={"kid": kid_})
+
+    # The control keeps the issued token's jti: every token the gateway accepts is one the server
+    # issued (the access audit group checks it).
+    checks.add(group, "control: a token signed with the server's key and the valid claims -> 200", 200,
+               call("GET", group_url, signed(jti=claims["jti"]))[0])
+    for label, token in (
+            ("another issuer", signed(iss="http://evil.example")),
+            ("an audience of no API", signed(aud="http://evil.example/fhir")),
+            ("expired a minute ago", signed(iat=now - 400, exp=now - 60)),
+            ("no scope claim", signed(scope=None)),
+            ("no jti", signed(jti=None)),
+            ("issued for the other API (api claim)", signed(api="patient-access"))):
+        checks.add(group, f"{label} -> 401", 401, call("GET", group_url, token)[0])
+    unsigned = jwt.encode({**claims, "jti": uuid.uuid4().hex}, None, algorithm="none")
+    checks.add(group, "alg none (unsigned) -> 401", 401, call("GET", group_url, unsigned)[0])
+    public_pem = key.public_key().public_bytes(serialization.Encoding.PEM,
+                                               serialization.PublicFormat.SubjectPublicKeyInfo)
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT", "kid": kid_}).encode()).rstrip(b"=")
+    payload = base64.urlsafe_b64encode(json.dumps({**claims, "jti": uuid.uuid4().hex}).encode()).rstrip(b"=")
+    mac = base64.urlsafe_b64encode(hmac.new(public_pem, header + b"." + payload, hashlib.sha256).digest()).rstrip(b"=")
+    checks.add(group, "HS256 keyed with the server's public key (algorithm confusion) -> 401", 401,
+               call("GET", group_url, (header + b"." + payload + b"." + mac).decode())[0])
+    # Refused, and its value masked in the gateway's log and audit (the logs and audit groups
+    # below would find it otherwise).
+    checks.add(group, "a token in the query string instead of the header -> 401", 401,
+               call("GET", f"{group_url}?access_token={valid}")[0])
+
+    revoked = token_request(provider, PROVIDER_SCOPE)[1]["access_token"]
+    before = call("GET", group_url, revoked)[0]
+    revoke(revoked, provider)
+    deadline, after = time.time() + 15, None
+    while time.time() < deadline:
+        after = call("GET", group_url, revoked)[0]
+        if after == 401:
+            break
+        time.sleep(0.5)
+    checks.add(group, "a revoked access token: 200 before, 401 at the gateway within the revocation list's "
+                      "period", [200, 401], [before, after])
+    checks.add(group, "another token of the same client still works", 200, call("GET", group_url, valid)[0])
+
+
+def check_access_audit(checks: Checks, provider_id: str, since: float) -> None:
+    """Item 10.2: the gateways' audit rows for this run's requests, without credentials."""
+    group = "access audit"
+    provider = f"provider-{provider_id}"
+    time.sleep(3)  # the audit is written in batches, about every second
+    with psycopg.connect(LEGACY_PG_DSN) as con:
+        rows = con.execute("SELECT api, client_id, role, subject, token_jti, method, path, query, status, reason "
+                           "FROM access_audit.request WHERE at >= to_timestamp(%s)", (since,)).fetchall()
+        # Any token the server issued (a token from an earlier step may still be valid during this one).
+        # Only accepted requests: the negative checks forge tokens signed with the server's key,
+        # which the gateway records (by jti) as it refuses them.
+        jtis = {j for (j,) in con.execute("SELECT jti FROM smart_auth.access_token WHERE jti = ANY(%s)",
+                                          ([r[4] for r in rows if r[4] and r[8] < 400],)).fetchall()}
+    mine = [r for r in rows if r[1] == provider and r[8] == 200]
+    checks.add(group, "the provider's allowed requests recorded: client, role, subject, method, path",
+               [True, "provider", provider], [bool(mine), mine[0][2] if mine else None, mine[0][3] if mine else None])
+    refused = [r for r in rows if r[1] is None and r[8] == 401]
+    checks.add(group, "requests without a valid token recorded as 401 with the reason, no client", [True, True],
+               [bool(refused), all(r[9] for r in refused)])
+    patient = [r for r in rows if r[0] == "patient-access" and r[1] == "patient-app" and r[8] == 200]
+    checks.add(group, "the member app's requests recorded with the patient as the subject", [True, True],
+               [bool(patient), all(r[3] and not r[3].startswith("patient-app") for r in patient)])
+    audited = {r[4] for r in rows if r[4] and r[8] < 400}
+    checks.add(group, "every token of an accepted request is one the server issued (by its jti)", [True, []],
+               [bool(audited), sorted(audited - jtis)])
+    text = json.dumps([r for r in rows], default=str).encode()
+    checks.add(group, "no token in any audit row", 0, len(JWT_RE.findall(text)))
+
+
+def check_logs(checks: Checks, secrets_seen: list[str]) -> None:
+    """Item 10.2: no access token, and none of this run's refresh tokens, in any container's log."""
+    names = subprocess.run(["docker", "ps", "--format", "{{.Names}}", "--filter", "name=payer-"],
+                           capture_output=True, text=True).stdout.split()
+    found = {}
+    for name in names:
+        log = subprocess.run(["docker", "logs", name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+        hits = len(JWT_RE.findall(log)) + sum(log.count(s.encode()) for s in secrets_seen if s)
+        if hits:
+            found[name] = hits
+    checks.add("logs", f"no token in the logs of the {len(names)} running containers", [True, {}],
+               [len(names) > 0, found])
+
+
 def check_other_payer(checks: Checks, gold: Gold, member: str) -> None:
     first, last, birth, gender = gold.rows("SELECT first_name, last_name, strftime(birth_date, '%Y-%m-%d'), gender "
                                            "FROM gold.dim_member WHERE member_id = ?", [member])[0]
@@ -386,6 +648,7 @@ def check_other_payer(checks: Checks, gold: Gold, member: str) -> None:
 
 
 def main() -> None:
+    started = time.time()
     con = lakehouse.connect(read_only=True)
     checks = Checks()
     try:
@@ -416,6 +679,10 @@ def main() -> None:
         check_member_app(checks, gold, tokens, member, birth, unattributed)
         check_provider(checks, gold, provider_id, other_provider_id, member, opted_out, unattributed)
         check_other_payer(checks, gold, member)
+        check_token_lifecycle(checks, provider_id, other_provider_id, member, birth)
+        check_negative(checks, provider_id)
+        check_access_audit(checks, provider_id, started)
+        check_logs(checks, [tokens.get("refresh_token", "")])
     finally:
         con.close()
 

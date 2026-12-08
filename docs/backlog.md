@@ -315,6 +315,19 @@ Problems outside the current items. They are not added to a release automaticall
   undistributed code system, and a binding error only when all its codes are from such code
   systems; `make fhir-validate-test` (in CI) checks the classification, both ways.
 
+- Phase 9 (item 9.3): Provider Access about 15 times slower than Patient Access (p50 about 890 ms):
+  every request reads the attribution list and every opt-out from HAPI, uncached. Planned for
+  Phase 11 (v3.9.0): a per-provider cache in the gateway, read again only when the list or the
+  opt-outs change.
+- Phase 9 (item 9.0): HAPI's in-memory H2 runs out of memory at 10x and empties on a restart;
+  PostgreSQL holds 30x. Planned for Phase 11: HAPI on PostgreSQL by default, with an incremental
+  publish.
+- Phase 10 (item 10.3): Inferno's SMART kit requires `authorization_endpoint` of a Backend
+  Services-only server, which SMART 2.2.0 makes conditional; reported as
+  [inferno-framework/smart-app-launch-test-kit#121](https://github.com/inferno-framework/smart-app-launch-test-kit/issues/121),
+  the Provider Access discovery left as it is. Three CARIN tests could not reach the validator while
+  it installed a package on demand; planned for Phase 11: load the guides' packages first.
+
 ## Status
 
 | ID | Status |
@@ -337,4 +350,8 @@ Problems outside the current items. They are not added to a release automaticall
 | 9.0 | done (PR #48, 2026-12-08; [results.md](results.md#hapi-at-10x-and-30x-item-90)): H2 (in memory) ran out of memory at 10x and 30x after about 300,000-360,000 resources; PostgreSQL took the 2.53 million resources of 30x in 109 minutes, 21.9 GB on disk, reads fast; moving to PostgreSQL left for Phase 10; `scripts/scale_api.py` (`make scale-api`), the scale workflow's optional `api` input (h2, postgres or both, with a publish budget); HAPI on PostgreSQL through `docker-compose.hapi-postgres.yml` (one container, a database per server); startup, publish per model, a few reads, peak memory and disk; one run at 1x/10x/30x (48026811578) |
 | 9.4 | done (PR #48, 2026-12-08; results in [results.md](results.md#fhir-api-in-operation-phase-9)): the failure matrix in architecture.md (20 failures, each with what happens and the check that covers it, or "not checked"); `make fhir-failure-check` in CI (expired token, six exports at once, duplicates, the legacy database stopped and started, the FHIR server off the network and back); found along the way: a HAPI restart empties the server (embedded H2), in the matrix; fixed: the database or HAPI down answered 500 (now 503 with Retry-After), and an export running while the database was down stayed in progress until a restart (its start and result writes are now retried); minor detail: a payer client with 5-second tokens (`failure-check`, `token_seconds`) |
 | 9.3 | done (PR #48, 2026-12-08; [results.md](results.md#fhir-api-benchmark-item-93)): no errors in about 29,000 requests; Provider Access about 15 times slower than Patient Access (p50 890 ms: every request reads the attribution list and every opt-out, uncached), a finding left for Phase 10; `make fhir-perf` (k6 2.4.0 pinned by digest, `perf/prepare.py`, `perf/k6/api.js`, `perf/report.py`), five scenarios at once, p50/p95/p99, throughput, errors, the export jobs' time, an evidence package; workflow `perf.yml` (by hand, and on pull requests that change it); a report, not a gate; minor details: three minutes (the tokens last five), PAS `$submit` left out (it writes requests), the base volume (9.0 measures 10x/30x) |
-| 10.x | not started |
+| 10.1 | done (PR #49, 2026-12-08; [ADR 0012](adr/0012-authorization-server-compared.md), results in [results.md](results.md#security-and-conformance-phase-10)): Keycloak 26.8.2 probed (an hour-long assertion accepted, `aud` ignored, no `patient` in the token response, 28–31 s and about 1 GB to start); the project's server kept (alternative 1) and hardened: state in the legacy database (schema `smart_auth`), key rotation (`make fhir-auth-rotate`), revocation (RFC 7009) and introspection (RFC 7662), checked across a restart |
+| 10.2 | done (PR #49, 2026-12-08): negative tokens, access audit (`access_audit.request`, the token's `jti`, never the token), no token in any container's log, tokens masked in a query; the gateways' revocation mode chosen by measurement (`make fhir-revocation-bench`): the list (every 5 s) costs nothing measurable, introspection about 19 ms and 16% of the throughput; minor details: the gateways require a `jti`, a stale list for 60 s answers 503 |
+| 10.3 | done (PR #49, 2026-12-08; spike, a report): seven Inferno kits pinned to commits run headless in `inferno.yml`; Bulk Data 2.0.0 and SMART 2.2.0 comparable (12 differ by design: the plain `$export`), CARIN, PDex, CRD, DTR and PAS at other versions (inconclusive by version); found and fixed: CORS on the discovery documents; found: `authorization_endpoint` (kit stricter than SMART 2.2 for a Backend Services-only API), the validator installing packages on demand |
+| 10.4 | done (PR #49, 2026-12-08): twelve labelled defects, each alone; first run as expected for nine, D05 masked by the answer check as expected, two blind spots of the project's checks (wrong `client_assertion_type`, no `expires_in`) seen only by Inferno and now checked, and Inferno's discovery found not to check `private_key_jwt` |
+| 10.5 | done (PR #49, 2026-12-08): `docs/traceability/requirements.csv` (51 requirements the project implements), `make traceability` in CI, failing on a missing or failed check |

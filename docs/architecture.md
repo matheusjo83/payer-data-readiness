@@ -467,7 +467,9 @@ The two HAPI servers are only on the Docker network, so the gateways are the onl
 chose this design over Keycloak and over HAPI interceptors: an authorization server written here
 covers the SMART specifics (patient context, asymmetric client authentication, v2 scopes) without
 custom mappers and starts in seconds in CI, and the enforcement stays in the Python gateway that
-already implements the PDex operations.
+already implements the PDex operations. Phase 10 reopened the choice and compared it with a probe
+of Keycloak 26.8.2 ([ADR 0012](adr/0012-authorization-server-compared.md)); the server was kept and
+hardened (below).
 
 - **Two flows.** The Patient Access API uses SMART App Launch: the app sends the member to
   `/authorize` with PKCE (S256, required), the member logs in, and the app exchanges the code for an
@@ -507,13 +509,55 @@ already implements the PDex operations.
 - **Check.** `fhir/security_check.py` (`make fhir-security-check`) calls the authorization server
   and both gateways with every kind of client, the requests that must succeed (compared with gold)
   and the ones that must be refused.
+- **State in the payer's database** (item 10.1). The signing keys, the clients (imported from the
+  registration file when it changes), the authorization codes and refresh tokens (by their SHA-256,
+  never in clear), the assertions' `jti` and every access token issued (`jti`, client, subject,
+  expiry, revocation) are in the schema `smart_auth` of the legacy database. A restart keeps them:
+  a token issued before it still works, a refresh token still refreshes once, an assertion used
+  before is still refused. `make fhir-auth-rotate` adds a key and makes it the signing one; the
+  previous one stays published in `/jwks` for a day, so tokens it signed stay valid until they
+  expire.
+- **Revocation and introspection** (items 10.1, 10.2). `POST /revoke` (RFC 7009) lets a client
+  revoke its own access or refresh token (another client's is ignored, as the RFC asks); `POST
+  /introspect` (RFC 7662) answers only the gateways, which authenticate as resource-server clients
+  (`gateway-patient-access`, `gateway-provider-access`, keys in `data/fhir_auth/gateway/`). The
+  gateways learn of revocations by polling `GET /revocations` every 5 seconds (`REVOCATION_MODE`,
+  default `list`; `introspect` asks for every request; `off`). Measured by `make
+  fhir-revocation-bench` in the benchmark workflow: the list costs nothing measurable over no check
+  (p50 88 against 87 ms) and refuses a revoked token within its 5-second period; introspection adds
+  about 19 ms per request and costs 16% of the throughput, for a refusal within 0.02 s. A list
+  older than 60 seconds (the server away) is read once more, and then the gateway answers 503
+  rather than accept a token it cannot check.
+- **Access audit** (item 10.2). Every request to a gateway is recorded in `access_audit.request`
+  (the legacy database): API, client, role, subject, the token's `jti` (never the token), method,
+  path, query, status and the reason of a refusal. A writer thread inserts in batches, so a
+  request never waits on it; if the database is away, rows are kept up to a bound and then
+  dropped (the audit is best effort, the request is not). Tokens are masked (`access_token`,
+  `refresh_token`, `id_token`, `client_assertion` in a query) in the gateways' log and the audit,
+  and the security check reads every running container's log to show none is there.
+- **Negative checks** (item 10.2). Tokens signed with the server's own key but wrong in one respect
+  (another issuer, an audience of no API, expired, no scope, no `jti`, issued for the other API),
+  unsigned (`alg: none`), signed with HS256 keyed with the public key (algorithm confusion), sent in
+  the query string, and revoked are each refused; the control (the same claims, re-signed) is
+  accepted. The gateways require a `jti` in every token.
+- **Discovery from a browser.** `.well-known/smart-configuration` and `metadata` answer with
+  `Access-Control-Allow-Origin: *` (public, no credentials), found missing by Inferno's SMART kit
+  (item 10.3).
+- **External suites and seeded defects** (items 10.3, 10.4). Inferno's test kits run against both
+  APIs in the workflow `inferno.yml` ([results](results.md#security-and-conformance-phase-10));
+  twelve labelled defects, each applied alone, show which ones the project's checks and
+  Inferno detect. Two blind spots of the project's checks found that way (a wrong
+  `client_assertion_type`, a token response without `expires_in`) are now checked.
+- **Traceability** (item 10.5). [docs/traceability/requirements.csv](traceability/requirements.csv)
+  lists the requirements the project implements (not every SHALL of each guide), each with its
+  reference, component and the checks that cover it; `make traceability` (in CI) fails if a cited
+  check is missing or failed and writes the matrix ([docs/traceability](traceability/README.md)).
 - **What is not done.** It is a demonstration, not an identity provider: clients are registered in
-  a file, the server's signing key and the codes and refresh tokens live in memory (a restart
-  invalidates them), the member login is not a real credential, there is no consent screen beyond
-  allow or deny, no token revocation or introspection endpoint, no dynamic client registration,
-  no `launch` from an EHR, and no TLS (everything is `http://localhost`). The gateway checks each
-  answer, so a search with `_summary=text` or `_elements` that leaves out the member is refused or
-  gets the member field added.
+  a file, the member login is not a real credential, there is no consent screen beyond allow or
+  deny, no dynamic client registration, no `launch` from an EHR, and no TLS (everything is
+  `http://localhost`, so tokens travel in clear on the local network and Inferno's TLS tests fail).
+  The gateway checks each answer, so a search with `_summary=text` or `_elements` that leaves out
+  the member is refused or gets the member field added.
 
 ## Prior authorization exchange (Da Vinci CRD, DTR, PAS)
 
@@ -666,7 +710,7 @@ Provider Access FHIR server).
 | The legacy database is down | The status of an export, a new export and the prior authorization calls answer 503 with `Retry-After`; a running export goes on, and its start and result are written when the database is back (tried every 5 s, up to 30 minutes; a restart meanwhile runs it again); the PAS outbox resumes on its own | `fhir-failure-check` (database down) |
 | The Provider Access FHIR server is unreachable | Reads and new exports answer 503 with `Retry-After`; once it is reachable, everything works again | `fhir-failure-check` (FHIR server down: disconnected from the network and reconnected). Not checked: an export already running fails (502) and the client starts another |
 | A HAPI server restarts | It comes back empty: its embedded H2 database does not keep the data across a restart (found by the first version of the failure check, after which the provider's own list answered 403); the data must be published again (`make fhir-publish`). Item 9.0 measures HAPI on PostgreSQL, which would keep it | Found by `fhir-failure-check`, then left out of it (a republish) |
-| The authorization server is down | Tokens already issued keep working until they expire (the gateway has its keys); a new token cannot be had | Not checked (its signing key lives in memory, so a restart invalidates every token: ADR 0009) |
+| The authorization server is down | Tokens already issued keep working until they expire (the gateway has its keys); a new token cannot be had; after 60 seconds without the revocation list the gateways answer 503 | `fhir-security-check` (token lifecycle: the server restarted; keys, refresh tokens and used assertions kept since item 10.1) |
 | An expired access token | 401 | `fhir-failure-check` (expired token, a client with 5-second tokens) |
 | Concurrent exports over a client's cap | As many accepted as the cap (counted in the database under an advisory lock), the others 429 with `Retry-After` | `fhir-failure-check` (concurrency); `fhir-provider-api-check` (export expiry: the second one on the 20-second instance) |
 | Two reviewers decide one request at once | One decision; the other is refused (409) and recorded | `fhir-prior-auth-check` (state machine) |

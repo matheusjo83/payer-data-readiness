@@ -156,6 +156,11 @@ jobs:
       - name: FHIR validation (CARIN Blue Button 2.1.0, Da Vinci PDex, CRD, DTR and PAS 2.1.0, tx.fhir.org)
         run: make fhir-validate-all
 
+      # Each requirement the project implements, tied to the checks above and their result in
+      # this run; fails when a cited check failed or no longer exists (item 10.5).
+      - name: Traceability matrix
+        run: make traceability RUN_ID=${{ github.run_id }}
+
       # Last, so the steps above use the data as generated: simulated legacy
       # changes, a CDC sync, the incremental dbt run, parity with a full rebuild
       # and a row-by-row reconciliation with Postgres.
@@ -209,6 +214,8 @@ jobs:
             data/fhir_prior_auth.json
             data/fhir_prior_auth/
             data/fhir_failure.json
+            data/traceability.md
+            data/traceability.json
             data/cdc_reconcile.json
             data/quality_snapshot.json
             data/quality_check.json

@@ -88,8 +88,11 @@ services:
     build: ./fhir/gateway
     image: payer-fhir-python:local
     container_name: payer-fhir-auth
+    # Its keys, clients and grants are kept in the payer's database (schema smart_auth, item 10.1).
+    depends_on: [legacy-db]
     environment:
       AUTH_CLIENTS: /opt/auth-data/clients.json
+      LEGACY_PG_DSN: host=legacy-db port=5432 dbname=payer_legacy user=legacy password=legacy
       AUTH_PUBLIC_URL: http://localhost:8093
       PATIENT_ACCESS_URL: http://localhost:8090/fhir
       PROVIDER_ACCESS_URL: http://localhost:8092/fhir
@@ -110,9 +113,13 @@ services:
     build: ./fhir/gateway
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway-patient
-    depends_on: [fhir-server, fhir-auth]
+    depends_on: [fhir-server, fhir-auth, legacy-db]
     environment:
       GATEWAY_API: patient-access
+      # The access audit (item 10.2) is kept in the payer's database.
+      LEGACY_PG_DSN: host=legacy-db port=5432 dbname=payer_legacy user=legacy password=legacy
+      # Its key as a resource server: it reads the revocation list (item 10.2).
+      GATEWAY_KEY_FILE: /opt/gateway-keys/gateway-patient-access.pem
       UPSTREAM_FHIR_URL: http://fhir-server:8080/fhir
       PUBLIC_BASE_URL: http://localhost:8090/fhir
       AUTH_INTERNAL_URL: http://fhir-auth:8080
@@ -120,6 +127,7 @@ services:
       PYTHONUNBUFFERED: "1"
     volumes:
       - ./fhir/gateway:/opt/gateway:ro
+      - ./data/fhir_auth/gateway:/opt/gateway-keys:ro
     command: ["python", "-I", "/opt/gateway/gateway.py", "--port", "8080"]
     ports:
       - "8090:8080"
@@ -135,6 +143,9 @@ services:
     depends_on: [fhir-server-provider, fhir-auth, legacy-db]
     environment:
       GATEWAY_API: provider-access
+      GATEWAY_KEY_FILE: /opt/gateway-keys/gateway-provider-access.pem
+      # How a revoked token is refused (item 10.2): list (the default) or introspect.
+      REVOCATION_MODE: ${REVOCATION_MODE:-list}
       UPSTREAM_FHIR_URL: http://fhir-server-provider:8080/fhir
       PUBLIC_BASE_URL: http://localhost:8092/fhir
       AUTH_INTERNAL_URL: http://fhir-auth:8080
@@ -150,6 +161,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./fhir/gateway:/opt/gateway:ro
+      - ./data/fhir_auth/gateway:/opt/gateway-keys:ro
       - ./data/fhir_auth/endpoints:/opt/auth-endpoints:ro
     command: ["python", "-I", "/opt/gateway/gateway.py", "--port", "8080"]
     ports:
@@ -167,6 +179,7 @@ services:
     depends_on: [fhir-server-provider, fhir-auth, legacy-db]
     environment:
       GATEWAY_API: provider-access
+      GATEWAY_KEY_FILE: /opt/gateway-keys/gateway-provider-access.pem
       UPSTREAM_FHIR_URL: http://fhir-server-provider:8080/fhir
       PUBLIC_BASE_URL: http://localhost:8095/fhir
       TOKEN_AUDIENCE: http://localhost:8092/fhir
@@ -180,6 +193,7 @@ services:
       PYTHONUNBUFFERED: "1"
     volumes:
       - ./fhir/gateway:/opt/gateway:ro
+      - ./data/fhir_auth/gateway:/opt/gateway-keys:ro
     command: ["python", "-I", "/opt/gateway/gateway.py", "--port", "8080"]
     ports:
       - "8095:8080"

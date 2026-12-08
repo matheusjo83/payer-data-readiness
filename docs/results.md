@@ -1572,6 +1572,133 @@ same gold tables. One run each, measured only.
   now writes `complete: false` with the error. The table above reads the failure from the log.
 - The k6 benchmark (9.3) ran on the base volume only; with H2 it could not run at 10x.
 
+## Security and conformance (Phase 10)
+
+From the Phase 10 pull request (#49): CI 48149215845 (every check passed), the FHIR API benchmark
+48111132208 (revocation modes) and the Inferno workflow 48149216036 (kits and seeded defects).
+
+### Authorization server (item 10.1)
+
+[ADR 0012](adr/0012-authorization-server-compared.md) compared the project's server with Keycloak
+26.8.2, probed on the same machine (`spikes/keycloak/probe.py`): out of the box Keycloak accepted a
+client assertion valid for an hour (SMART Backend Services allows five minutes), ignored the
+`aud` parameter and returned no `patient` in the token response; its introspection answers only
+for a client in the token's audience; it started in 28–31 s with about 1 GB of memory, against the
+project's server's 0.2 s and 38 MB. The project's server was kept and hardened: its state
+(keys, clients, codes, refresh tokens, used assertions, issued tokens) in the payer's database, key
+rotation, revocation (RFC 7009) and introspection (RFC 7662).
+
+### Checks added (items 10.1, 10.2)
+
+`make fhir-security-check` went from 74 to 110 checks, every one passed:
+
+| Group | Checks | What it shows |
+|---|---:|---|
+| token lifecycle | 14 | the server restarted: the signing key, a refresh token and a used assertion's `jti` kept; introspection by a gateway (active), by a provider (403), of a forged token (inactive); revocation of one's own token, of another client's (ignored), of a refresh token, of an unknown token, unauthenticated (401); a key rotated, the old key still published |
+| negative | 12 | tokens signed with the server's key but wrong in one respect (issuer, audience, expired, no scope, no `jti`, the other API), unsigned, HS256 keyed with the public key, in the query string: each 401; a revoked token refused within the list's period while another token works; the control accepted |
+| access audit | 5 | the provider's requests recorded with client, role, subject, method and path; refusals with their reason; no token in any row; every token of an accepted request one the server issued |
+| logs | 1 | no token in the log of any running container (8) |
+| discovery, token endpoint | +4 | CORS on the public documents; the token response's fields; a wrong `client_assertion_type` refused (the last three found by items 10.3 and 10.4) |
+
+### Revocation at the gateway (item 10.2)
+
+`make fhir-revocation-bench` (benchmark workflow, run 48111132208): 300 serial and 1,200 parallel
+reads of an attribution list (4 threads) through the Provider Access gateway in each mode.
+
+| Mode | Errors | p50 serial | p95 serial | p50 parallel | Per second | Revoked token refused after |
+|---|---:|---:|---:|---:|---:|---:|
+| off (no check) | 0 | 87.4 ms | 126.0 ms | 187.9 ms | 19.6 | never |
+| list (every 5 s) | 0 | 87.8 ms | 124.3 ms | 193.8 ms | 19.7 | 4.63 s |
+| introspect (each request) | 0 | 106.8 ms | 143.8 ms | 226.8 ms | 16.5 | 0.02 s |
+
+The list is the default: no measurable cost, a revoked token refused within the 5-second period
+(tokens last five minutes). The first run of the benchmark (on a009f0e) had list mode refusing
+every request: the server could not serialize the revocation times (a `Decimal`), so the gateways
+found the list stale and answered 503; fixed, and the benchmark records error statuses since.
+
+### Inferno test kits (item 10.3)
+
+`spikes/inferno/run.py` (workflow `inferno.yml`, by hand and on pull requests that change it) runs
+each kit headless (`inferno execute`, pinned to a commit in `spikes/inferno/kits.json`) against the
+CI's data, with Inferno's resource validator (pinned by digest). Inferno is registered as a
+backend client with each kit's public keys; inputs come from gold and the APIs; inputs a kit needs
+and the spike does not set get placeholders, and attestations (statements only an implementer can
+make) are left unanswered and counted apart. Plain HTTP, so every TLS test fails. A report, not a
+gate.
+
+Kits for the versions the project implements:
+
+| Kit | Suite | Tests | Passed | Failed | Failed: no TLS | Differs by design | Skipped |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Bulk Data 2.0.0 (`7428430c`) | `bulk_data_v200` | 48 | 12 | 1 | 2 | 12 | 21 |
+| SMART 2.2.0 (`980e54e4`), Backend Services and introspection | `smart_stu2_2` | 26 | 11 | 3 | 1 | 0 | 11 |
+
+- **Differs by design** (12): the kit's `$export` on Group, Patient and system; the Provider Access
+  API exports with PDex's `$davinci-data-export` on attribution lists, and refuses the plain
+  `$export` (it would bypass the opt-outs).
+- **Failed** (1 + 3): `authorization_endpoint` missing from the Provider Access API's discovery (2
+  tests: the kit requires it, SMART 2.2 requires it only of a server offering a launch, and this
+  API offers Backend Services only; reported as
+  [inferno-framework/smart-app-launch-test-kit#121](https://github.com/inferno-framework/smart-app-launch-test-kit/issues/121)), and the introspection group's standalone launch (1: it needs a
+  browser login the spike does not run).
+- **Found and fixed**: the discovery documents had no CORS header (2 tests in the first run).
+
+Kits for another version of their guide than the project's 2.1.0 (inconclusive by version: a
+failure may come from the version difference):
+
+| Kit (versions) | Tests | Passed | Failed | Failed: no TLS | Skipped | Not applicable | Inconclusive | Attestations |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| CARIN BB (1.1.0, 2.0.0) | 119 | 14 | 10 | 1 | 46 | 0 | 3 | 45 |
+| PDex payer server (2.0.0) | 344 | 17 | 69 | 1 | 244 | 1 | 0 | 12 |
+| CRD service (2.2.1) | 143 | 3 | 14 | 1 | 113 | 12 | 0 | 0 |
+| DTR payer server (2.0.1, 2.2.0) | 46 | 1 | 10 | 0 | 27 | 8 | 0 | 0 |
+| PAS server (2.0.1, 2.2.1) | 18 | 0 | 11 | 0 | 6 | 0 | 1 | 0 |
+
+Their failures are not analysed one by one here: several are version differences (CARIN's
+`instantiates` of 2.0.0, PDex 2.0.0's member match parameters), others need inputs the spike gives
+placeholders. Three CARIN validation tests could not reach the validator while it installed the
+CARIN package on demand (its log is kept in the artifact).
+
+### Seeded defects (item 10.4)
+
+`spikes/inferno/defects.py` (same workflow) applies twelve labelled defects
+(`spikes/inferno/defects.json`) one at a time to the run's checkout, restarts the services running
+that code, runs the security checks and the two comparable kits, and restores the files. A defect
+is detected when a check fails that passed with no defect.
+
+First run (48141762106, before the two checks it led to):
+
+| Defect | Project expected / detected | Inferno expected / detected |
+|---|---|---|
+| D01 the gateway does not check the expiry | yes / yes | no / no |
+| D02 any audience accepted | yes / yes | no / no |
+| D03 any issuer accepted | yes / yes | no / no |
+| D04 the revocation list ignored | yes / yes | no / no |
+| D05 a member's search may name another member | masked / not detected | no / no |
+| D06 the PKCE verifier not checked | yes / yes | no / no |
+| D07 a replayed assertion accepted | yes / yes | no / no |
+| D08 any `client_assertion_type` accepted | no / no | yes / yes |
+| D09 no `expires_in` in the token response | no / only by the check's client stopping | yes / yes |
+| D10 discovery without `private_key_jwt` | yes / yes | yes / **no** |
+| D11 tokens kept in the log and audit | yes / yes | no / no |
+| D12 both compartment layers off | yes / yes | no / no |
+
+- D05 is masked as expected: the gateway also checks every answer and refuses another member's
+  data, so removing the first layer changes no status; D12 removes both and four checks fail.
+- D01–D03 were also caught by the audit check that every accepted token is one the server issued.
+- Inferno's Backend Services discovery does not check `token_endpoint_auth_methods_supported` (D10).
+- Two blind spots of the project's checks (D08, D09), seen only by Inferno, are now checked in the
+  token endpoint group (traceability BACKEND-06 and BACKEND-07). Second run (48149216036): all twelve as expected, D08 and D09 now detected by both.
+
+### Traceability matrix (item 10.5)
+
+[docs/traceability/requirements.csv](traceability/requirements.csv): 51 requirements the
+project implements (SMART App Launch, Backend Services, OAuth revocation and introspection, Bulk
+Data, CARIN BB, PDex, HRex, CRD, DTR, PAS, the CMS rule and the access audit), each with its
+reference, component and the checks that cover it. `make traceability` (in CI, after the FHIR
+validation) reads the reports of the run and fails if a cited check is missing or failed: 51
+of 51 passed ([the matrix of CI 48149215845](traceability/README.md)).
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the

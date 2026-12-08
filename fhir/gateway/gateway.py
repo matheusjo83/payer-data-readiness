@@ -155,6 +155,7 @@ import os
 import re
 import sys
 import threading
+import time
 import traceback
 import unicodedata
 import urllib.error
@@ -166,7 +167,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smart import Token, Unauthorized, Verifier, security, smart_configuration  # noqa: E402
+from smart import (Revocation, RevocationUnavailable, Token, Unauthorized, Verifier, security,  # noqa: E402
+                   smart_configuration)
+import access_audit  # noqa: E402
 import prior_auth  # noqa: E402
 import export_jobs  # noqa: E402
 
@@ -1023,6 +1026,16 @@ def require(token: Token, rtype: str, permission: str, context: str = "system") 
 
 # --- HTTP ----------------------------------------------------------------------------
 
+# A credential a client put in the URL (access_token=, client_assertion=...) is masked
+# before the URL is logged or audited (item 10.2); the gateway refuses it anyway (401).
+SECRET_PARAM = re.compile(r"((?:access_token|refresh_token|id_token|client_assertion)=)[^&\s\"]+",
+                          re.IGNORECASE)
+
+
+def redact(text: str) -> str:
+    return SECRET_PARAM.sub(r"\1[redacted]", text or "")
+
+
 STORE: export_jobs.JobStore = None  # the export jobs (Provider Access): set by main()
 STORE_RETRIES, STORE_RETRY_SECONDS = 360, 5  # a running export waits up to 30 minutes for the job store
 
@@ -1102,6 +1115,7 @@ class Handler(BaseHTTPRequestHandler):
     verifier: Verifier = None
     auth_public: str = ""
     prior_auth: "prior_auth.PriorAuthService" = None
+    audit: "access_audit.AccessAudit" = None
 
     def public_base(self) -> str:
         return f"http://{self.headers.get('Host', 'localhost')}/fhir"
@@ -1109,6 +1123,7 @@ class Handler(BaseHTTPRequestHandler):
     def send(self, status: int, body: dict | bytes, content_type: str = "application/fhir+json",
              headers: dict | None = None) -> None:
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self._status = status
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -1145,11 +1160,14 @@ class Handler(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         method = self.command
 
+        # The two public documents are readable from a browser app on any origin (SMART App
+        # Launch 2.2, CORS): no credentials, so any origin is allowed.
+        public = {"Access-Control-Allow-Origin": "*"}
         if path == "metadata" and method == "GET":
-            return self.send(200, capability_statement(self.upstream, self.api, self.auth_public))
+            return self.send(200, capability_statement(self.upstream, self.api, self.auth_public), headers=public)
         if path == ".well-known/smart-configuration" and method == "GET":
             return self.send(200, smart_configuration(self.auth_public, backend=self.api == "provider-access"),
-                             "application/json")
+                             "application/json", headers=public)
         token = self.authorize()
 
         if path.startswith("$export-status/") or path.startswith("$export-file/"):
@@ -1529,11 +1547,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send(status, data, resp_headers.get("Content-Type", "application/fhir+json"), extra)
 
     def dispatch(self) -> None:
+        started, self._status, self._reason, self.token = time.time(), None, None, None
+        try:
+            self.answer()
+        finally:
+            if self.audit:
+                token, parsed = self.token, urllib.parse.urlsplit(self.path)
+                self.audit.record(
+                    client_id=token.client_id if token else None, role=token.role if token else None,
+                    subject=(token.patient if token and token.patient else token.client_id) if token else None,
+                    token_jti=token.claims.get("jti") if token else None, method=self.command, path=parsed.path,
+                    query=redact(parsed.query), status=self._status or 0, reason=self._reason, started=started,
+                    remote=self.client_address[0] if self.client_address else None)
+
+    def answer(self) -> None:
         try:
             self.handle_any()
+        except RevocationUnavailable as e:
+            self._reason = str(e)
+            self.send(503, outcome(f"{e}; retry later", "transient"), headers={"Retry-After": "10"})
         except FhirError as e:
+            self._reason = e.message
             self.send(e.status, outcome(e.message, e.code), headers=e.headers)
         except prior_auth.PAError as e:
+            self._reason = e.message
             self.send(e.status, outcome(e.message, e.code))
         except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
             # The FHIR server or the authorization server's keys cannot be reached (item
@@ -1553,7 +1590,7 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = dispatch
 
     def log_message(self, fmt, *args) -> None:
-        print(f"{self.address_string()} {fmt % args}", flush=True)
+        print(f"{self.address_string()} {redact(fmt % args)}", flush=True)
 
 
 def main() -> None:
@@ -1573,13 +1610,36 @@ def main() -> None:
                     help="the authorization server, as this gateway reaches it (for its keys)")
     ap.add_argument("--auth-public", default=os.environ.get("AUTH_PUBLIC_URL", "http://localhost:8093"),
                     help="the authorization server, as clients reach it (the token issuer)")
+    ap.add_argument("--revocation", choices=["list", "introspect", "off"],
+                    default=os.environ.get("REVOCATION_MODE", "list"),
+                    help="how a revoked token is refused (item 10.2): a revocation list read every few seconds, "
+                         "or introspection on every request")
+    ap.add_argument("--gateway-key", default=os.environ.get("GATEWAY_KEY_FILE"),
+                    help="this gateway's private key as a resource server (gateway-<api>), to read the revocation "
+                         "list or introspect")
     args = ap.parse_args()
     global STORE
     Handler.upstream = Upstream(args.upstream)
     Handler.api = args.api
     Handler.auth_public = args.auth_public.rstrip("/")
+    revocation = None
+    if args.revocation != "off":
+        key = Path(args.gateway_key or f"data/fhir_auth/gateway/gateway-{args.api}.pem")
+        revocation = Revocation(args.revocation, args.auth, f"{args.auth_public.rstrip('/')}/token",
+                                f"gateway-{args.api}", key)
     Handler.verifier = Verifier(f"{args.auth.rstrip('/')}/jwks", args.auth_public,
-                                args.token_audience or args.public_base)
+                                args.token_audience or args.public_base, revocation)
+    Handler.audit = access_audit.AccessAudit(prior_auth.LEGACY_PG_DSN, args.api)
+    for attempt in range(60):  # the database may still be starting
+        try:
+            Handler.audit.ensure_schema()
+            break
+        except Exception as e:  # noqa: BLE001
+            if attempt == 59:
+                raise
+            print(f"Waiting for the access audit: {type(e).__name__}", flush=True)
+            threading.Event().wait(2)
+    Handler.audit.start()
     if args.api == "provider-access":
         STORE = export_jobs.JobStore(prior_auth.LEGACY_PG_DSN, args.public_base.rstrip("/"), RETENTION,
                                      MAX_RUNNING_PER_CLIENT)

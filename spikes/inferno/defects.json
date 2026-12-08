@@ -1,0 +1,252 @@
+[
+  {
+    "id": "D01",
+    "label": "The gateway does not check the token's expiry",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "Neither kit sends an expired token to the resource server",
+    "changes": [
+      {
+        "file": "fhir/gateway/smart.py",
+        "old": "options={\"require\": [\"exp\", \"iss\", \"aud\", \"scope\", \"jti\"]})",
+        "new": "options={\"require\": [\"exp\", \"iss\", \"aud\", \"scope\", \"jti\"], \"verify_exp\": False})"
+      }
+    ]
+  },
+  {
+    "id": "D02",
+    "label": "The gateway accepts a token for any audience",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "Neither kit sends a token minted for another server",
+    "changes": [
+      {
+        "file": "fhir/gateway/smart.py",
+        "old": "options={\"require\": [\"exp\", \"iss\", \"aud\", \"scope\", \"jti\"]})",
+        "new": "options={\"require\": [\"exp\", \"iss\", \"aud\", \"scope\", \"jti\"], \"verify_aud\": False})"
+      }
+    ]
+  },
+  {
+    "id": "D03",
+    "label": "The gateway accepts a token from any issuer",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "Neither kit forges tokens",
+    "changes": [
+      {
+        "file": "fhir/gateway/smart.py",
+        "old": "options={\"require\": [\"exp\", \"iss\", \"aud\", \"scope\", \"jti\"]})",
+        "new": "options={\"require\": [\"exp\", \"iss\", \"aud\", \"scope\", \"jti\"], \"verify_iss\": False})"
+      }
+    ]
+  },
+  {
+    "id": "D04",
+    "label": "The gateway ignores the revocation list",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "Token revocation (RFC 7009) is outside the kits' resource server tests",
+    "changes": [
+      {
+        "file": "fhir/gateway/smart.py",
+        "old": "if claims.get(\"jti\") in self.revoked:",
+        "new": "if False and claims.get(\"jti\") in self.revoked:"
+      }
+    ]
+  },
+  {
+    "id": "D05",
+    "label": "A member's app can search another member's data",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": false,
+      "inferno": false
+    },
+    "why": "Expected masked: a second layer refuses the answer (403), so no check can see the first layer is gone; D12 removes both",
+    "changes": [
+      {
+        "file": "fhir/gateway/gateway.py",
+        "old": "if named - {token.patient}:",
+        "new": "if False and named - {token.patient}:"
+      }
+    ],
+    "masked_by": "the answer check (forward_checked/check_answer): the gateway also refuses any answer holding another member's data"
+  },
+  {
+    "id": "D06",
+    "label": "The authorization server does not check the PKCE verifier",
+    "services": [
+      "fhir-auth"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "The App Launch groups need a browser login and are not run",
+    "changes": [
+      {
+        "file": "fhir/auth/server.py",
+        "old": "if b64url_sha256(form.get(\"code_verifier\", \"\")) != grant[\"code_challenge\"]:",
+        "new": "if False and b64url_sha256(form.get(\"code_verifier\", \"\")) != grant[\"code_challenge\"]:"
+      }
+    ]
+  },
+  {
+    "id": "D07",
+    "label": "The authorization server accepts a replayed client assertion",
+    "services": [
+      "fhir-auth"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "The Backend Services tests do not replay an assertion",
+    "changes": [
+      {
+        "file": "fhir/auth/server.py",
+        "old": "if not self.store.first_use_of_assertion(",
+        "new": "if False and not self.store.first_use_of_assertion("
+      }
+    ]
+  },
+  {
+    "id": "D08",
+    "label": "The authorization server accepts any client_assertion_type",
+    "services": [
+      "fhir-auth"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": true
+    },
+    "why": "Backend Services tests send a wrong client_assertion_type and expect 400/401; the project's token endpoint group checks it since this experiment's first run, which it passed unseen",
+    "changes": [
+      {
+        "file": "fhir/auth/server.py",
+        "old": "if form.get(\"client_assertion_type\") != JWT_BEARER or not form.get(\"client_assertion\"):",
+        "new": "if not form.get(\"client_assertion\"):"
+      }
+    ]
+  },
+  {
+    "id": "D09",
+    "label": "The token response has no expires_in",
+    "services": [
+      "fhir-auth"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": true
+    },
+    "why": "Backend Services checks the token response's fields; the project's token endpoint group checks them since this experiment's first run (before, only its client stopped)",
+    "changes": [
+      {
+        "file": "fhir/auth/server.py",
+        "old": "\"token_type\": \"Bearer\", \"expires_in\": seconds,",
+        "new": "\"token_type\": \"Bearer\","
+      }
+    ]
+  },
+  {
+    "id": "D10",
+    "label": "Discovery no longer advertises private_key_jwt",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "The project's discovery group checks private_key_jwt; Inferno's Backend Services discovery does not (the first run expected it to)",
+    "changes": [
+      {
+        "file": "fhir/gateway/smart.py",
+        "old": "\"token_endpoint_auth_methods_supported\": [\"private_key_jwt\"],",
+        "new": "\"token_endpoint_auth_methods_supported\": [\"client_secret_basic\"],"
+      }
+    ]
+  },
+  {
+    "id": "D11",
+    "label": "The gateway's log and audit keep tokens in the query",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "Inferno sees only the HTTP interface, not the server's logs",
+    "changes": [
+      {
+        "file": "fhir/gateway/gateway.py",
+        "old": "return SECRET_PARAM.sub(r\"\\1[redacted]\", text or \"\")",
+        "new": "return text or \"\""
+      }
+    ]
+  },
+  {
+    "id": "D12",
+    "label": "Both compartment layers off: a member's app gets another member's data",
+    "services": [
+      "fhir-gateway-patient",
+      "fhir-gateway",
+      "fhir-gateway-expiry"
+    ],
+    "changes": [
+      {
+        "file": "fhir/gateway/gateway.py",
+        "old": "if named - {token.patient}:",
+        "new": "if False and named - {token.patient}:"
+      },
+      {
+        "file": "fhir/gateway/gateway.py",
+        "old": "            check_answer(data, allowed, allowed_types)\n",
+        "new": "            pass  # defect D12: answer not checked\n"
+      }
+    ],
+    "expected": {
+      "project": true,
+      "inferno": false
+    },
+    "why": "The patient-facing kit (CARIN) runs at another version; Bulk and Backend Services use system scopes"
+  }
+]

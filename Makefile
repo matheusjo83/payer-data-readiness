@@ -2,7 +2,7 @@ PY ?= python
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -99,9 +99,12 @@ fhir-validate-all: ## The five validations above in one HL7 validator run (loadi
 	$(PY) fhir/validate.py --ig carin-bb pdex provider-access payer-to-payer prior-auth --top 60 --tx https://tx.fhir.org
 
 fhir-up:   ## Start the HAPI FHIR servers empty (recreated each time), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
-	mkdir -p data/fhir_auth/endpoints
+	mkdir -p data/fhir_auth/endpoints data/fhir_auth/gateway
 	docker compose --profile api up -d --build --force-recreate fhir-server fhir-server-provider fhir-auth fhir-gateway-patient fhir-gateway \
 		fhir-gateway-expiry
+
+fhir-auth-rotate: ## Rotate the authorization server's signing key: a new key signs, the old one stays published for a day, so no token is invalidated (item 10.1)
+	docker compose --profile api exec -T fhir-auth python -I /opt/auth/server.py --rotate-key
 
 fhir-clients: ## Register the SMART clients (the member app, one backend client per provider, two payers, the admin clients) and their keys in data/fhir_auth/ (after dbt)
 	$(PY) fhir/auth/clients.py
@@ -129,6 +132,12 @@ fhir-perf: ## FHIR API benchmark with k6 (item 9.3; the image pinned by digest; 
 	docker run --rm --network host --user $$(id -u):$$(id -g) -v "$(CURDIR)/perf/k6:/scripts:ro" -v "$(CURDIR)/data/perf:/out" \
 		-e VUS=$(or $(VUS),5) -e DURATION=$(or $(DURATION),3m) $(K6_IMAGE) run --quiet /scripts/api.js
 	$(PY) perf/report.py --image $(K6_IMAGE) --vus $(or $(VUS),5) --duration $(or $(DURATION),3m)
+
+fhir-revocation-bench: ## The cost of refusing revoked tokens at the gateway, per mode (off, list, introspect): p50/p95/p99 and how soon a revoked token is refused (item 10.2; recreates the Provider Access gateway; writes data/perf/revocation.json)
+	$(PY) perf/revocation_bench.py
+
+traceability: ## The traceability matrix: each requirement implemented, its guide and version, component, checks and their result in this run (item 10.5; after the API checks and fhir-validate-all; writes data/traceability.md, fails if a cited check failed or is missing)
+	$(PY) scripts/traceability.py --reports data --run-id "$(RUN_ID)" --out data/traceability.md
 
 fhir-provider-api-check: ## Check the Provider Access and Payer-to-Payer APIs (gateway) against gold: attribution, $$davinci-data-export, opt-outs, $$bulk-member-match (writes data/fhir_provider_api.json)
 	$(PY) fhir/provider_api_check.py

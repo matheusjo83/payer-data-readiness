@@ -1,0 +1,142 @@
+{
+  "facts": {
+    "image": "quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43",
+    "startup_seconds": 27.7,
+    "memory_mb_idle": 873.4,
+    "memory_mb_after": 935.9
+  },
+  "results": [
+    {
+      "area": "scopes",
+      "question": "SMART v2 scope names (system/Group.rs, launch/patient) accepted as client scopes",
+      "outcome": "yes",
+      "detail": "7/7 created"
+    },
+    {
+      "area": "backend",
+      "question": "client_credentials with a signed JWT (ES384) assertion",
+      "outcome": "yes",
+      "detail": "HTTP 200"
+    },
+    {
+      "area": "backend",
+      "question": "the SMART scopes asked for are granted and in the token",
+      "outcome": "yes",
+      "detail": "profile system/Group.rs system/Patient.rs email"
+    },
+    {
+      "area": "backend",
+      "question": "the FHIR base as the token's audience (audience mapper)",
+      "outcome": "yes",
+      "detail": "['http://localhost:8092/fhir', 'account']"
+    },
+    {
+      "area": "backend",
+      "question": "token lifetime 5 minutes as configured",
+      "outcome": "yes",
+      "detail": "300 s"
+    },
+    {
+      "area": "backend",
+      "question": "SMART fhirUser / role claims for the provider",
+      "outcome": "needs configuration",
+      "detail": "a hardcoded-claim mapper per client; no SMART-specific claim"
+    },
+    {
+      "area": "backend",
+      "question": "a scope the client may not have is left out (not granted)",
+      "outcome": "refused",
+      "detail": "HTTP 400, granted []"
+    },
+    {
+      "area": "backend",
+      "question": "an assertion replayed (same jti) is refused",
+      "outcome": "yes",
+      "detail": "HTTP 200 then 400"
+    },
+    {
+      "area": "backend",
+      "question": "an assertion expiring an hour ahead is refused (SMART: at most 5 minutes)",
+      "outcome": "no",
+      "detail": "HTTP 200"
+    },
+    {
+      "area": "backend",
+      "question": "an assertion signed with another key is refused",
+      "outcome": "yes",
+      "detail": "HTTP 400"
+    },
+    {
+      "area": "backend",
+      "question": "an assertion with another algorithm (RS384, unregistered key) is refused",
+      "outcome": "yes",
+      "detail": "HTTP 400"
+    },
+    {
+      "area": "lifecycle",
+      "question": "introspection (RFC 7662) of a live token: active",
+      "outcome": "yes",
+      "detail": "HTTP 200, {\"exp\": 1796746727, \"iat\": 1796746427, \"jti\": \"trrtcc:eef54a99-8c86-0287-32e1-053e9abcc622\", \"iss\": \"http://localhost:8180/realms/pdr\", \"aud\": [\"http://localhost:8092/fhir\", \"fhir-gateway\", \"account\"]"
+    },
+    {
+      "area": "lifecycle",
+      "question": "revocation (RFC 7009) of an access token, then introspection: inactive",
+      "outcome": "yes",
+      "detail": "revoke HTTP 200, then active=False"
+    },
+    {
+      "area": "lifecycle",
+      "question": "a revoked self-contained JWT still verifies offline (the gateways verify by JWKS)",
+      "outcome": "limitation",
+      "detail": "revocation reaches only who introspects; a gateway verifying the signature alone accepts it until it expires"
+    },
+    {
+      "area": "lifecycle",
+      "question": "signing key rotation: new tokens with the new key, both keys in the JWKS",
+      "outcome": "yes",
+      "detail": "2 RS256 keys published"
+    },
+    {
+      "area": "lifecycle",
+      "question": "keys, clients and sessions persist across a restart",
+      "outcome": "needs configuration",
+      "detail": "start-dev uses an embedded H2 file; production mode needs an external database (PostgreSQL)"
+    },
+    {
+      "area": "app launch",
+      "question": "an authorization request without PKCE is refused (S256 required)",
+      "outcome": "yes",
+      "detail": "HTTP 302"
+    },
+    {
+      "area": "app launch",
+      "question": "the SMART `aud` parameter is checked against the FHIR base",
+      "outcome": "no",
+      "detail": "a wrong aud still got a code: Keycloak ignores the parameter"
+    },
+    {
+      "area": "app launch",
+      "question": "authorization code with PKCE, the member logging in on Keycloak's form",
+      "outcome": "yes",
+      "detail": "HTTP 200"
+    },
+    {
+      "area": "app launch",
+      "question": "the patient context (`patient`) in the token response, as SMART requires",
+      "outcome": "no",
+      "detail": "absent: plain Keycloak adds no parameter to the token response; a claim inside the token needs a user-attribute mapper, and the response parameter an extension (SPI)"
+    },
+    {
+      "area": "app launch",
+      "question": "launch/patient and patient/Patient.rs granted in the token",
+      "outcome": "yes",
+      "detail": "openid fhirUser launch/patient profile patient/Patient.rs email"
+    },
+    {
+      "area": "app launch",
+      "question": "a patient picker / the member chosen at login bound to the token",
+      "outcome": "no",
+      "detail": "would need an extension (SPI) or a custom authenticator"
+    }
+  ]
+}

@@ -89,6 +89,9 @@ jobs:
       - name: Benchmark (k6)
         run: make fhir-perf VUS="${{ inputs.vus || '5' }}" DURATION="${{ inputs.duration || '3m' }}"
 
+      - name: Revocation modes (item 10.2)
+        run: python perf/revocation_bench.py
+
       - name: Summary
         if: always()
         run: cat data/perf/report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -100,6 +103,14 @@ jobs:
           name: perf-evidence
           if-no-files-found: ignore
           path: data/perf/evidence/
+
+      - name: Upload the revocation measurement
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: revocation-bench
+          if-no-files-found: ignore
+          path: data/perf/revocation.json
 
       - name: Stop containers
         if: always()

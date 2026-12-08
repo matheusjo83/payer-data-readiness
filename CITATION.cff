@@ -12,7 +12,7 @@ authors:
     family-names: de Oliveira
 repository-code: "https://github.com/matheusjo83/payer-data-readiness"
 license: MIT
-version: 3.7.0
+version: 3.8.0
 date-released: 2026-12-08
 keywords:
   - FHIR

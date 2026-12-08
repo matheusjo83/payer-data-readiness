@@ -1,0 +1,235 @@
+[
+  {
+    "id": "bulk-data",
+    "kit": "bulk-data-test-kit",
+    "ref": "7428430c05fa399ae3e84d411e6b7e270f14fb5e",
+    "suite": "bulk_data_v200",
+    "guide": "Bulk Data Access",
+    "kit_versions": [
+      "2.0.0"
+    ],
+    "project_version": "2.0.0",
+    "jwks": "lib/bulk_data_test_kit/bulk_data_jwks.json",
+    "inputs": {
+      "bulk_server_url": {
+        "value": "{{provider_base}}"
+      },
+      "smart_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "backend_services",
+          "use_discovery": "true",
+          "encryption_algorithm": "ES384",
+          "requested_scopes": "{{provider_scopes}}",
+          "client_id": "inferno-bulk-data"
+        }
+      },
+      "group_id": {
+        "value": "{{group_id}}"
+      },
+      "since_timestamp": {
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "bulk_timeout": {
+        "value": 300
+      },
+      "lines_to_validate": {
+        "value": "200"
+      }
+    },
+    "by_design": [
+      {
+        "test": "_export_",
+        "message": "expected 202, but received 400",
+        "reason": "The Provider Access API exports with $davinci-data-export (PDex 2.1.0) on attribution groups; the gateway refuses the plain $export"
+      }
+    ]
+  },
+  {
+    "id": "smart",
+    "kit": "smart-app-launch-test-kit",
+    "ref": "980e54e4ed632b28267d797013399a8588772174",
+    "suite": "smart_stu2_2",
+    "groups": [
+      "3",
+      "4"
+    ],
+    "guide": "SMART App Launch (Backend Services, token introspection)",
+    "kit_versions": [
+      "2.2.0"
+    ],
+    "project_version": "2.2.0",
+    "jwks": "lib/smart_app_launch/smart_jwks.json",
+    "inputs": {
+      "url": {
+        "value": "{{provider_base}}"
+      },
+      "backend_services_smart_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "backend_services",
+          "use_discovery": "true",
+          "encryption_algorithm": "ES384",
+          "requested_scopes": "{{provider_scopes}}",
+          "client_id": "inferno-smart"
+        }
+      }
+    }
+  },
+  {
+    "id": "carin-bb",
+    "kit": "carin-for-blue-button-test-kit",
+    "ref": "386f6a0b024e47cda82d2ed0fd15dc6495557ca8",
+    "suite": "c4bb_v200",
+    "guide": "CARIN Blue Button",
+    "kit_versions": [
+      "1.1.0",
+      "2.0.0"
+    ],
+    "project_version": "2.1.0",
+    "inputs": {
+      "url": {
+        "value": "{{patient_base}}"
+      },
+      "smart_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "public",
+          "client_id": "patient-app",
+          "token_url": "{{auth_url}}/token",
+          "access_token": "{{patient_token}}",
+          "refresh_token": "{{patient_refresh}}",
+          "issue_time": "{{issue_time}}",
+          "expires_in": "300"
+        }
+      },
+      "c4bb_v200_coverage__id_search_test_param": {
+        "value": "{{coverage_id}}"
+      },
+      "c4bb_v200_organization__id_search_test_param": {
+        "value": "{{organization_id}}"
+      }
+    }
+  },
+  {
+    "id": "pdex",
+    "kit": "davinci-pdex-test-kit",
+    "ref": "1bdf7b40fb54ead7d80d389e5669beaa4139e41f",
+    "suite": "pdex_payer_server",
+    "guide": "Da Vinci PDex (payer server)",
+    "kit_versions": [
+      "2.0.0"
+    ],
+    "project_version": "2.1.0",
+    "inputs": {
+      "url": {
+        "value": "{{provider_base}}"
+      },
+      "smart_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "public",
+          "access_token": "{{payer_token}}"
+        }
+      },
+      "bulk_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "public",
+          "access_token": "{{payer_token}}"
+        }
+      },
+      "member_match_request": {
+        "value": "{{member_match}}"
+      },
+      "no_member_match_request": {
+        "value": "{{no_member_match}}"
+      },
+      "multiple_member_match_request": {
+        "value": "{{no_member_match}}"
+      },
+      "patient_ids": {
+        "value": "{{patient_id}}"
+      },
+      "implantable_device_codes": {
+        "value": "none"
+      },
+      "lines_to_validate": {
+        "value": "100"
+      },
+      "bulk_timeout": {
+        "value": 180
+      }
+    }
+  },
+  {
+    "id": "crd",
+    "kit": "davinci-crd-test-kit",
+    "ref": "3ba739838c628a45f22a588eacbb9f1ce0ffe515",
+    "suite": "crd_server_v221",
+    "guide": "Da Vinci CRD (CRD service)",
+    "kit_versions": [
+      "2.2.1"
+    ],
+    "project_version": "2.1.0",
+    "inputs": {
+      "base_url": {
+        "value": "http://localhost:8092"
+      },
+      "authentication_required": {
+        "value": "no"
+      }
+    }
+  },
+  {
+    "id": "dtr",
+    "kit": "davinci-dtr-test-kit",
+    "ref": "14dde0e5adc9d355c6ebdfe156839adbac20a781",
+    "suite": "dtr_payer_server_v220",
+    "guide": "Da Vinci DTR (payer server)",
+    "kit_versions": [
+      "2.0.1",
+      "2.2.0"
+    ],
+    "project_version": "2.1.0",
+    "inputs": {
+      "url": {
+        "value": "{{provider_base}}"
+      },
+      "smart_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "public",
+          "access_token": "{{provider_token}}"
+        }
+      }
+    }
+  },
+  {
+    "id": "pas",
+    "kit": "davinci-pas-test-kit",
+    "ref": "ca635282ba81afc04c301ba5b330c7b2d7018a04",
+    "suite": "davinci_pas_server_suite_v221",
+    "guide": "Da Vinci PAS (server)",
+    "kit_versions": [
+      "2.0.1",
+      "2.2.1"
+    ],
+    "project_version": "2.1.0",
+    "inputs": {
+      "server_endpoint": {
+        "value": "{{provider_base}}"
+      },
+      "url": {
+        "value": "{{provider_base}}"
+      },
+      "smart_auth_info": {
+        "type": "auth_info",
+        "value": {
+          "auth_type": "public",
+          "access_token": "{{provider_token}}"
+        }
+      }
+    }
+  }
+]
