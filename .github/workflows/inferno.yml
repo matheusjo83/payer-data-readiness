@@ -1,0 +1,104 @@
+# Inferno conformance suites against both APIs (item 10.3, a spike): each kit pinned
+# to a commit (spikes/inferno/kits.json), run headless against the CI's data. A
+# report, not a gate: results by category in the run's summary and the artifact
+# inferno-results. Kits for another version of a guide than the project's are
+# reported apart (inconclusive by version).
+#
+# Run by hand (Actions > Inferno conformance > Run workflow), and on pull requests
+# that change the spike.
+name: Inferno conformance
+
+on:
+  workflow_dispatch:
+    inputs:
+      kits:
+        description: Kit ids from spikes/inferno/kits.json, comma-separated (empty for all)
+        default: ""
+  pull_request:
+    paths:
+      - spikes/inferno/**
+      - .github/workflows/inferno.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inferno-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inferno:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Synthea only: CI's key (tools-ci-) holds the HL7 validator too.
+      - name: Cache tool jars
+        uses: actions/cache@v6
+        with:
+          path: tools/*.jar
+          key: tools-synthea-${{ hashFiles('scripts/generate_synthea.sh') }}
+
+      - name: Week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache code system releases
+        uses: actions/cache@v6
+        with:
+          path: |
+            data/terminology/*.zip
+            data/terminology/*.modified
+          key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Runner
+        run: |
+          nproc
+          free -m
+
+      - name: The pipeline and the APIs, as in the CI
+        run: |
+          make up
+          make fhir-up
+          make seed pbm synthea ingest dbt
+          make fhir-publish
+
+      - name: Inferno suites
+        run: python spikes/inferno/run.py --kits "${{ inputs.kits }}"
+
+      - name: Summary
+        if: always()
+        run: cat data/inferno/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: inferno-results
+          if-no-files-found: ignore
+          path: |
+            data/inferno/*.json
+            data/inferno/report.md
+
+      - name: Stop containers
+        if: always()
+        run: docker compose --profile api down -v

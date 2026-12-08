@@ -1,0 +1,38 @@
+[
+  {
+    "id": "bulk-data",
+    "kit": "bulk-data-test-kit",
+    "ref": "7428430c05fa399ae3e84d411e6b7e270f14fb5e",
+    "suite": "bulk_data_v200",
+    "guide": "Bulk Data Access",
+    "kit_versions": ["2.0.0"],
+    "project_version": "2.0.0",
+    "jwks": "lib/bulk_data_test_kit/bulk_data_jwks.json",
+    "inputs": {
+      "bulk_server_url": {"value": "{{provider_base}}"},
+      "smart_auth_info": {"type": "auth_info", "value": {"auth_type": "backend_services", "use_discovery": "true",
+        "encryption_algorithm": "ES384", "requested_scopes": "{{provider_scopes}}", "client_id": "inferno-bulk-data"}},
+      "group_id": {"value": "{{group_id}}"},
+      "since_timestamp": {"value": "2020-01-01T00:00:00Z"},
+      "bulk_timeout": {"value": 300},
+      "lines_to_validate": {"value": "200"}
+    }
+  },
+  {
+    "id": "smart",
+    "kit": "smart-app-launch-test-kit",
+    "ref": "980e54e4ed632b28267d797013399a8588772174",
+    "suite": "smart_stu2_2",
+    "groups": ["3", "4"],
+    "guide": "SMART App Launch (Backend Services, token introspection)",
+    "kit_versions": ["2.2.0"],
+    "project_version": "2.2.0",
+    "jwks": "lib/smart_app_launch/smart_jwks.json",
+    "inputs": {
+      "url": {"value": "{{provider_base}}"},
+      "backend_services_smart_auth_info": {"type": "auth_info", "value": {"auth_type": "backend_services",
+        "use_discovery": "true", "encryption_algorithm": "ES384", "requested_scopes": "{{provider_scopes}}",
+        "client_id": "inferno-smart"}}
+    }
+  }
+]

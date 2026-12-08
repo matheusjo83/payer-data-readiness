@@ -117,6 +117,8 @@ def main() -> None:
                 time.sleep(0.1)
             results[mode] = {
                 "errors": sum(1 for s, _ in serial + parallel if s != 200),
+                "error_statuses": {str(k): v for k, v in sorted(
+                    __import__("collections").Counter(s for s, _ in serial + parallel if s != 200).items())},
                 "serial": percentiles([ms for _, ms in serial]),
                 "parallel": {**percentiles([ms for _, ms in parallel]), "threads": args.threads,
                              "per_second": round(len(parallel) / wall, 1)},

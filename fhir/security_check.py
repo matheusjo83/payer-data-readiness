@@ -576,8 +576,8 @@ def check_access_audit(checks: Checks, provider_id: str, since: float) -> None:
     checks.add(group, "the member app's requests recorded with the patient as the subject", [True, True],
                [bool(patient), all(r[3] and not r[3].startswith("patient-app") for r in patient)])
     audited = {r[4] for r in rows if r[4]}
-    checks.add(group, "every audited token is one the server issued (by its jti)", [True, set()],
-               [bool(audited), audited - jtis])
+    checks.add(group, "every audited token is one the server issued (by its jti)", [True, []],
+               [bool(audited), sorted(audited - jtis)])
     text = json.dumps([r for r in rows], default=str).encode()
     checks.add(group, "no token in any audit row", 0, len(JWT_RE.findall(text)))
 

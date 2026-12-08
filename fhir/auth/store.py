@@ -213,7 +213,7 @@ class AuthStore:
     def revoked_since(self, since: float) -> list[dict]:
         """Access tokens revoked since `since` and not yet expired (the gateways' revocation list)."""
         with self.connect() as con:
-            rows = con.execute("SELECT jti, expires, extract(epoch FROM revoked) FROM smart_auth.access_token "
+            rows = con.execute("SELECT jti, expires, extract(epoch FROM revoked)::float8 FROM smart_auth.access_token "
                                "WHERE revoked IS NOT NULL AND expires > %s AND revoked > to_timestamp(%s) "
                                "ORDER BY revoked", (time.time(), since)).fetchall()
         return [{"jti": j, "exp": int(e), "revoked": r} for j, e, r in rows]
