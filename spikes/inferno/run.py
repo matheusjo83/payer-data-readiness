@@ -25,6 +25,7 @@ Writes data/inferno/<kit>.json (Inferno's results), data/inferno/summary.json an
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -281,8 +282,15 @@ def prepare(kits: list[dict]) -> None:
             sh("git", "-C", str(repo), "checkout", "-q", "FETCH_HEAD")
     register(kits)
     sh("docker", "rm", "-f", VALIDATOR, check=False, capture_output=True)
+    # The kits ask the validator for their guides by a local path (igs/<file>.tgz, shipped in each
+    # kit's lib/*/igs): their own compose mounts them at /app/igs, and so does this (item 11.3).
+    igs = WORK / "validator-igs"
+    igs.mkdir(parents=True, exist_ok=True)
+    for kit in kits:
+        for tgz in (WORK / kit["kit"] / "lib").glob("*/igs/*.tgz"):
+            shutil.copyfile(tgz, igs / tgz.name)
     sh("docker", "run", "-d", "--name", VALIDATOR, "-p", "3500:3500", "-e", "SESSION_CACHE_DURATION=-1",
-       VALIDATOR_IMAGE, capture_output=True)
+       "-v", f"{igs}:/app/igs:ro", VALIDATOR_IMAGE, capture_output=True)
     for _ in range(90):  # the validator loads the core packages first (about a minute)
         probe = sh("curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://localhost:3500/validator/version",
                    check=False, capture_output=True).stdout
@@ -290,10 +298,9 @@ def prepare(kits: list[dict]) -> None:
             break
         time.sleep(5)
     print(f"validator: HTTP {probe}", flush=True)
-    # Each guide's package installed before the kits run (item 11.3): the validator installs a
-    # package on its first request for it (about a minute), and a kit's requests meanwhile failed
-    # as "Unable to connect to validator".
-    for ig in sorted({ig for kit in kits for ig in kit.get("validator_igs", [])}):
+    # Each guide loaded once before the kits run: the first request for a guide installs its
+    # dependencies (up to a minute).
+    for ig in sorted(f"igs/{t.name}" for t in igs.glob("*.tgz")):
         body = json.dumps({"cliContext": {"sv": "4.0.1", "igs": [ig], "locale": "en"}, "sessionId": None,
                            "filesToValidate": [{"fileName": "p.json", "fileType": "json",
                                                 "fileContent": '{"resourceType": "Patient", "id": "p"}'}]})
