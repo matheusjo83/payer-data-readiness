@@ -50,14 +50,29 @@ This project was developed with AI assistance, using Claude Code (Anthropic's co
 - **After v3.0.0** Matheus chose the next direction (the Provider Access and Payer-to-Payer APIs,
   with the other options kept in a backlog) and, for it, a gateway in front of HAPI for the PDex
   operations, the claims without financial data as a gold model on a second server, the opt-outs
-  as a legacy table captured by CDC, and PDex 2.1.0.
+  as a legacy table captured by CDC, and PDex 2.1.0. Up to v3.5.0 he chose, from the options
+  Claude Code presented, the security design (an authorization server written for the project,
+  the enforcement in the gateway), the payer's side of CRD, DTR and PAS 2.1.0, the consent checked
+  again at export, the export expiry, the persistent PAS notifications, the quality history and
+  the scale benchmark.
+- **Phase 8 (v3.6.0)** started from a diagnosis of v3.5.0 ([backlog](backlog.md#diagnosis-2026-11-28)),
+  and Matheus approved its backlog and experimental method. He chose an append-only branch to keep the quality history,
+  evidence packages with the provenance of each fact, a calibration dataset with separate
+  evaluation datasets for identity resolution, a scenario with public name distributions (SSA and
+  Census) and, after it, a birth date guard; and he asked for the retrospective architecture
+  decision records. The architecture decision records in [docs/adr/](adr/README.md) say, for each
+  decision, who took it and from which alternatives.
 - **Documentation.** Claude Code drafted the Results section (now in `docs/results.md`) and the
   README sections added from Phase 2 on (now in `docs/architecture.md`), the technical
   write-up and the migration checklist, in the language, format and voice Matheus chose. Matheus
   reviewed the drafts and checked facts independently, including whether CMS requires or
   recommends the CARIN Blue Button guide.
-- **Git history.** Matheus made the commits and merged the pull requests, so git lists him as the
-  author of every commit. Commit authorship records who committed a change, not who wrote the code.
+- **Git history.** Until 2026-12-07 Matheus made the commits and merged the pull requests. From
+  then on, with his authorization, Claude Code made the commits and opened and merged the pull
+  requests it recommended, with Matheus's git identity and GitHub account, and Matheus reviews each
+  release. Either way git lists him as the author of every commit; the commits Claude Code wrote
+  carry a `Co-Authored-By` line. Commit authorship records who committed a change, not who wrote
+  the code.
 
 This write-up is written in Matheus's voice: "I" refers to his decisions, his supervision and the
 work he did himself. Work done by Claude Code is attributed to it.
@@ -101,7 +116,9 @@ work he did himself. Work done by Claude Code is attributed to it.
   2,991 member cardholder IDs correctly and none wrongly (recall 97.9%) and sends 74 uncertain
   cases to review; exact rules link 2,794 correctly and 14 wrongly (recall 93.4%). With the queue
   worked by a simulated reviewer, recall reaches 98.9%, still with no wrong link, and 93 of the 94
-  duplicate IDs are merged, none wrongly.
+  duplicate IDs are merged, none wrongly. These are v3.5.0's figures; Phase 8 changed the model
+  (recall 97.3% by the model, the deduplication's from 69% to 97%) and measured it at 10 and 30
+  times the volume (see "Thirty times the data").
 
 These figures describe synthetic data generated with a fixed seed. They show that the pipeline
 behaves as designed. They do not describe any real health plan.
@@ -673,6 +690,16 @@ family name still matches; two members with the same demographics do not. This p
 to tell sensitive data apart, so a consent for non-sensitive data only cannot be complied with,
 and the member goes to the third group instead of receiving everything.
 
+Two gaps were left open at first and closed in v3.4.0, each by a design I chose from Claude Code's
+options. PDex says the export, not only the match, must check consent: the match group now keeps
+each member's consent period, and the export leaves out a member whose consent no longer covers
+the day it runs. Revocation belongs to the new payer, which revokes by deleting its match group;
+the exports of that group, finished or running, then answer 410. And an export used to announce an
+expiry it never enforced: it now expires an hour after the job ends, HAPI's own copy of the files
+is deleted once the gateway has read them, and a client may run two exports at a time. Checking an
+expiry of an hour would take an hour, so the checks use a second gateway that keeps exports 20
+seconds.
+
 The checks work the same way as before: a script plays the provider and the new payer, and gold
 decides what the answers should be. It exports three attribution lists, puts an opt-out on the
 server after the lists were built, runs a download and then a delta, sends a match request with a
@@ -718,6 +745,76 @@ three faults put into the service, 15 of them failed. Validating the service's r
 one defect in CRD itself: an invariant that fails whenever an optional element is present, so the
 service leaves the element out.
 
+The notifications were the weak part of that first version: the subscriptions lived in the
+gateway's memory, a single failed delivery put a subscription in error, and a provider could name
+any address. In v3.5.0, by a design I chose, they moved into the payer's database, in a schema CDC
+does not read: each decision is an event once, and each delivery is an outbox row written in the
+same transaction, so a restart forgets nothing and a decision made while the gateway was down is
+notified when it is back. A failed delivery is retried with backoff before the subscription goes
+to error, and a subscription may notify only the endpoint its provider registered.
+
+## A quality history that outlives the runners
+
+Every figure above came from one run, on a runner that is thrown away. Each run measured its
+quality, in the reports the checks write and in the quality marts, and then nothing was kept from
+one run to the next. In v3.5.0, by a design I chose, each run ends with a snapshot of its metrics
+(the run's time, commit, scenario and volume, then area, metric, dimension and value), CI uploads it
+as an artifact, and a collector builds `gold.quality_history` from all of them; the runs of
+`main` from before the snapshots were rebuilt from their reports. A Streamlit dashboard shows
+load reliability, CDC latency, FHIR conformance and identity quality over time. `make dq-check`
+compares the snapshot, the history and the dashboard with their sources, and six faults put into
+them were each caught.
+
+GitHub deletes artifacts after 90 days, so the history had an expiry date: the first runs' would
+have gone on 2026-12-29. Item 8.0 keeps them on an orphan branch that only one workflow writes,
+one directory per run with a byte copy of each artifact checked against GitHub's digest, and that
+a repository ruleset keeps from being rewritten or deleted
+([ADR 0001](adr/0001-quality-history-archive.md)). The history rebuilt from the branch alone equals
+the one rebuilt from GitHub's artifacts, row for row.
+
+## Thirty times the data, and what it took
+
+Everything up to v3.5.0 ran at one volume: 5,000 members. The scale benchmark (v3.5.0, a design I
+chose: its own workflow and `make scale`, the data pipeline only, a change batch proportional to
+the volume) ran the same pipeline at 10 and 30 times that, each factor on a fresh CI runner. It
+found two problems. At 30x the full dbt build took 46 minutes, 95% of it in one model, the
+terminology check. And the identity resolution I had published at 100% precision fell apart:
+recall dropped from 96% to 80%, the review queue grew 149 times for 30 times the people, and both
+quality gates failed.
+
+Phase 8 was the answer, and its first rule was to be able to trust a comparison. Every benchmark
+run now writes an evidence package: each fact with its provenance (recorded by the run, read from
+its logs, implied by the commit, or not recorded, never reconstructed), the logs, the reproduction
+steps and checksums ([ADR 0002](adr/0002-evidence-packages.md)). Each change was measured against
+the v3.5.0 pipeline rerun with the same harness, on data whose identity the packages prove, three
+runs per stage on runners that turned out to have six different CPU models. Two things that would
+have spoiled comparisons were caught on the way: a change batch that was not repeatable (by the
+first comparison of packages), and, in the last campaign, a harness that left newer files beside
+an older pipeline (by a unit test that failed where it should not have run).
+
+The terminology check was a join plan, not the volume: a condition inside each `left join` made
+DuckDB compare every code with every row of the code system releases. Joining on (system, code)
+took it from 2,677 to 193 seconds at 30x, with identical output both ways. The SQL on FHIR compiler
+now extracts each path step once, which halved the views. The identity problems had two causes,
+and finding them took a second dataset. Within the original data, the model was linking twins and
+look-alikes, which a guard on the first names and a birth date level for swapped day and month
+fixed, with the deduplication's recall at the base volume going from 67% to 97%. But the fall with
+the volume did not go away, and the reason was the generator: 15 first names and 14 last names, so
+at 30x hundreds of people share every name. A scenario with the public name distributions (SSA
+first names by decade of birth, Census surnames, ZIP codes of the member's state) kept the recall
+at about 96.5% at every volume. It also exposed the opposite failure: with rare names, a shared
+name and ZIP code outweighed a birth date years apart, and the model linked 732 people wrongly at
+30x. A guard that sends such pairs to review took that to 9, and left the original scenario's
+figures exactly as they were.
+
+The consolidated benchmark measured every stage at every volume. At 30x the full build went from
+2,814 to 201 seconds (−92.8%) and the whole benchmark from 95 to 8 minutes; the incremental
+current state stayed at 8 to 19 seconds throughout. The build's memory went the other way, from
+8.5 to 9.7 GB of an 11 GB limit, which is the next thing a larger volume would hit. The identity
+gates still fail at 10x and 30x in the original scenario; they were not relaxed, and the benchmark
+reports them. All the figures are in
+[results](results.md#consolidated-benchmark-item-88).
+
 ## What this does not show, and what would change for production
 
 - **Terminology.** CPT and NUBC revenue codes are licensed, so nothing here checks them, and the
@@ -733,15 +830,15 @@ service leaves the element out.
   this project (clients in a file, keys in memory, a simulated member login, no TLS) in front of
   gateways that decide what each client sees. It shows the rules (a member's app sees one patient;
   a provider only the members on its list who have not opted out, one at a time; another payer
-  only the members whose consent names it), not a production identity provider. The Payer-to-Payer consent is checked when the match is made, not
-  again at export. The legacy source has no clinical data, so the US Core data both APIs share is
+  only the members whose consent names it), not a production identity provider; its signing key
+  and its tokens live in memory, and it has no revocation or introspection. Export jobs live in
+  the gateway's memory, and one member of a match group cannot be revoked alone. The legacy source has no clinical data, so the US Core data both APIs share is
   absent. The servers
   run on HAPI's embedded H2 database and are rebuilt on every publish, so their `lastUpdated` is
   the publish time; a production server would sit on a real database and receive only what
   changed. The prior authorization exchange (Da Vinci CRD, DTR and PAS) is the payer's side only,
   against a simulated EHR: FHIR without the X12 278, one service per request, no updates or
-  cancellations, rules and a reviewer that demonstrate the flow rather than a medical policy, and
-  subscriptions kept in memory.
+  cancellations, and rules and a reviewer that demonstrate the flow rather than a medical policy.
 - **Scale and concurrency.** DuckLake takes several writers and the current state is incremental,
   but everything still runs on one machine, the gold models are rebuilt in full on every build,
   and the tables are readable only through DuckDB. A deployment that other engines must read
@@ -757,9 +854,10 @@ service leaves the element out.
   reference date (`--as-of`) instead of the day it runs, and the Synthea script downloads a fixed
   release (v4.0.0, checked by SHA-256) and runs it with fixed seeds, a fixed reference date and a
   fixed end date (without the end date, Synthea simulates up to the moment it runs). The gold
-  models use a pinned reference date (the dbt variable `as_of_date`) instead of `current_date`. What still
-  varies is timing: load times, CDC latency and the activity simulator, which runs in real time
-  without a fixed seed. Synthea
+  models use a pinned reference date (the dbt variable `as_of_date`) instead of `current_date`. The change
+  batch the scale benchmark applies is repeatable too (a seeded generator over rows read in a fixed
+  order, on a fixed clock). What still varies is timing (load times, CDC latency) and the
+  streaming demo's activity simulator, which runs in real time without a fixed seed. Synthea
   leaves a few allergy details (CarePlan activities, a reaction severity) unstable between runs,
   in resource types no model reads.
 - **The compiler.** It covers the FHIRPath features the shareable tests exercise, without the
@@ -790,9 +888,16 @@ service leaves the element out.
 
 ```bash
 make up && make seed && make pbm && make synthea && make ingest && make dbt
-make coverage conformance fhir-validate-carin fhir-validate-pdex
-make fhir-up fhir-publish fhir-api-check
+make coverage conformance
+make fhir-up fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check
+make fhir-validate-all   # CARIN, PDex, Provider Access, Payer-to-Payer and the prior authorization exchange
+make dq-snapshot dq-history dashboard-up dq-check   # the quality history and its dashboard
 make review   # optional: rewrites the review decisions seed from the ground truth
+
+# The scale benchmark (deletes the legacy database and the lakehouse):
+make scale SCALE="1 10 30" && make dq-history dashboard-up scale-check
+make scale SCALE=1 SEED=1001          # an evaluation dataset instead of the calibration one
+make scale SCALE=1 NAMES=public       # the public-names scenario
 ```
 
 Requirements and the CDC streaming demo are in the repository's README, and the Airflow setup is
