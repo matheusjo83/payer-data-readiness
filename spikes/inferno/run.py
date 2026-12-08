@@ -290,6 +290,18 @@ def prepare(kits: list[dict]) -> None:
             break
         time.sleep(5)
     print(f"validator: HTTP {probe}", flush=True)
+    # Each guide's package installed before the kits run (item 11.3): the validator installs a
+    # package on its first request for it (about a minute), and a kit's requests meanwhile failed
+    # as "Unable to connect to validator".
+    for ig in sorted({ig for kit in kits for ig in kit.get("validator_igs", [])}):
+        body = json.dumps({"cliContext": {"sv": "4.0.1", "igs": [ig], "locale": "en"}, "sessionId": None,
+                           "filesToValidate": [{"fileName": "p.json", "fileType": "json",
+                                                "fileContent": '{"resourceType": "Patient", "id": "p"}'}]})
+        started = time.time()
+        loaded = sh("curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-m", "600", "-X", "POST",
+                    "-H", "Content-Type: application/json", "-d", body, "http://localhost:3500/validate",
+                    check=False, capture_output=True).stdout
+        print(f"validator: {ig} loaded, HTTP {loaded}, {time.time() - started:.0f} s", flush=True)
 
 
 def teardown() -> None:

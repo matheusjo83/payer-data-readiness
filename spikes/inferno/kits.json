@@ -109,7 +109,10 @@
       "c4bb_v200_organization__id_search_test_param": {
         "value": "{{organization_id}}"
       }
-    }
+    },
+    "validator_igs": [
+      "hl7.fhir.us.carin-bb#2.0.0"
+    ]
   },
   {
     "id": "pdex",
@@ -160,7 +163,10 @@
       "bulk_timeout": {
         "value": 180
       }
-    }
+    },
+    "validator_igs": [
+      "hl7.fhir.us.davinci-pdex#2.0.0"
+    ]
   },
   {
     "id": "crd",
@@ -179,7 +185,10 @@
       "authentication_required": {
         "value": "no"
       }
-    }
+    },
+    "validator_igs": [
+      "hl7.fhir.us.davinci-crd#2.2.1"
+    ]
   },
   {
     "id": "dtr",
@@ -203,7 +212,10 @@
           "access_token": "{{provider_token}}"
         }
       }
-    }
+    },
+    "validator_igs": [
+      "hl7.fhir.us.davinci-dtr#2.2.0"
+    ]
   },
   {
     "id": "pas",
@@ -230,6 +242,9 @@
           "access_token": "{{provider_token}}"
         }
       }
-    }
+    },
+    "validator_igs": [
+      "hl7.fhir.us.davinci-pas#2.2.1"
+    ]
   }
 ]
