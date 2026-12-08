@@ -41,6 +41,11 @@ SCENARIOS, not taken from the service:
                  pended requests: provider X is notified of exactly its pended
                  requests, each with the reviewer's decision; $status counts them;
   pas inquire    the decision before and after the review; an unknown request;
+  state machine  (item 9.5) each request's transitions recorded (created by
+                 $submit, then the review); two reviewers deciding one pended
+                 request at the same moment make one decision, the other is
+                 refused (409) and recorded; a decided request decided again is
+                 refused and left as it was;
   end to end     CDC carries the requests to the lakehouse and dbt builds them:
                  gold.fhir_prior_authorization (PDex) has each with its final
                  decision, diagnosis, date, place, quantity and priority; the
@@ -70,6 +75,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -86,6 +92,9 @@ from smart_client import BackendClient, patient_login
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
 import lakehouse  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "gateway"))
+import prior_auth  # noqa: E402  the state machine (item 9.5)
 
 REPORT = Path("data/fhir_prior_auth.json")
 OUT_DIR = Path("data/fhir_prior_auth")
@@ -678,6 +687,69 @@ def main() -> None:
         y_gaps = [round(b["at"] - a["at"]) for a, b in zip(y_tries, y_tries[1:])]
         checks.add("notifications", "provider Y: retries after 2, 4, 8, 16, 32 and 64 s (backoff)", True,
                    len(y_gaps) == len(RETRY_DELAYS) and all(d - 1 <= g <= d + 3 for g, d in zip(y_gaps, RETRY_DELAYS)))
+        # --- the state machine (item 9.5) -------------------------------------------------
+        code = {"A1": "A", "A4": "P", "A3": "D"}
+
+        def transitions(pa_list):
+            with prior_auth.connect() as conn:
+                rows = conn.execute("SELECT pa_id, from_state, to_state, event, accepted FROM pas_notify.transition "
+                                    "WHERE pa_id = ANY(%s) ORDER BY id", [pa_list]).fetchall()
+            out = defaultdict(list)
+            for pa_id, *rest in rows:
+                out[pa_id].append(rest)
+            return dict(out)
+
+        expected = {pa_ids[s[0]]: [[None, code[s[7]], "submit", True]]
+                    + ([["P", code[s[8]], "review", True]] if s[7] == "A4" else []) for s in SCENARIOS}
+        checks.add("state machine", "each request's transitions are recorded: created by $submit, then the review",
+                   dict(sorted(expected.items())), dict(sorted(transitions(ids).items())))
+        base_p, base_pt, base_cov = base["provider"], base["patient"], base["coverage"]
+        order = ehr.order("order-state-machine", base_pt, base_cov, base_p.id, "97110", "M54.50", 12, when)
+        bundle = ehr.pas_request(f"{run}-state-machine", base_pt, base_cov, base_p.org, order, None, base_p.id,
+                                 "11", 100.0, EHR_BASE)
+        status, resp = http.call("POST", "/Claim/$submit", bundle, base_p.client)
+        sm_id = claim_response(resp).get("preAuthRef")
+        checks.add("state machine", "a request without documentation: pended", [200, "A4"],
+                   [status, review_code(claim_response(resp))])
+        outcome, barrier = {}, threading.Barrier(2, timeout=30)
+
+        def review_as(actor, to_state):
+            with prior_auth.connect() as conn, conn.cursor() as cur:
+                barrier.wait()
+                try:
+                    prior_auth.decide(cur, sm_id, to_state, actor)
+                    outcome[actor] = ("decided", to_state)
+                except prior_auth.InvalidTransition as e:
+                    outcome[actor] = (e.status, to_state)
+                conn.commit()
+
+        threads = [threading.Thread(target=review_as, args=(actor, to)) for actor, to in
+                   (("check-reviewer-1", "A"), ("check-reviewer-2", "D"))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        winner = next((a for a, (r, _) in outcome.items() if r == "decided"), None)
+        final = legacy_rows(run)[0].get(f"{run}-state-machine", {}).get("dcsn_cd")
+        checks.add("state machine", "two reviewers at once: one decision, the other refused (409), the request "
+                                    "left with the decision made", [["409", "decided"], True],
+                   [sorted(str(r) for r, _ in outcome.values()), winner is not None and final == outcome[winner][1]])
+        loser_state = next((to for a, (r, to) in outcome.items() if a != winner), None)
+        recorded = transitions([sm_id]).get(sm_id, [])
+        checks.add("state machine", "the audit holds the creation, the decision and the refusal",
+                   [[None, "P", "submit", True], ["P", final, "review", True], [final, loser_state, "review", False]],
+                   recorded)
+        with prior_auth.connect() as conn, conn.cursor() as cur:
+            try:
+                prior_auth.decide(cur, sm_id, "P" if final == "A" else "A", "check-reviewer-3")
+                again = "decided"
+            except prior_auth.InvalidTransition as e:
+                again = e.status
+            conn.commit()
+        checks.add("state machine", "a decided request decided again: refused (409) and left as it was, the "
+                                    "refusal recorded", [409, final, False],
+                   [again, legacy_rows(run)[0].get(f"{run}-state-machine", {}).get("dcsn_cd"),
+                    transitions([sm_id]).get(sm_id, [[None] * 4])[-1][3]])
         report_extra = {"x_retry_gaps": gaps, "y_retry_gaps": y_gaps}
     finally:
         # The subscriptions are kept by the payer: remove this run's, so the next run

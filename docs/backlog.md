@@ -331,4 +331,5 @@ Problems outside the current items. They are not added to a release automaticall
 | 8.8 | done (2026-12-07; results in [results.md](results.md#consolidated-benchmark-item-88)): six stages at 1x/10x/30x, three runs each (8.2's six reused, nine new, three with public names); full build at 30x 2,814 -> 201 s (-92.8%), whole benchmark -91.5%, peak memory 8.5 -> 9.7 GB of an 11 GB limit |
 | 8.10 | done (2026-12-07): eight retrospective ADRs (0004-0011) with their sources; CHANGELOG.md and CITATION.cff (version 3.6.0, released 2026-12-08) |
 | 8.9 | done (2026-12-07): the write-up covers the consent at export, the persistent PAS notifications, the quality history, the scale benchmark and Phase 8's results; "Reproduce it" lists the current targets |
+| 9.5 | in progress (2026-12-08, Phase 9 PR): the transitions in one table, `decide()` under a row lock, `InvalidTransition` (409), every transition tried recorded in `pas_notify.transition`; checks in `fhir-prior-auth-check` (state machine group) |
 | 8.8–8.10, 9.x, 10.x | not started |

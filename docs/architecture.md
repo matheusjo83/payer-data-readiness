@@ -555,6 +555,28 @@ and two services that need authorization.
   in the gateway watches `pa_req` and, when a pended PAS request is decided (by the reviewer, or by
   the activity simulator), notifies the subscriptions of the request's provider with the PAS
   response Bundle. `$status` counts the events.
+- **The request's states (item 9.5).** A request's decision (`pa_req.dcsn_cd`) moves only along
+  the transitions of one table, `TRANSITIONS` in `fhir/gateway/prior_auth.py`:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pended: $submit, documentation short of the criteria
+      [*] --> approved: $submit, criteria met (A1 on arrival)
+      pended --> approved: review (A1)
+      pended --> denied: review (A3)
+      approved --> [*]
+      denied --> [*]
+  ```
+
+  A review goes through `decide()`, which locks the request's row, so two reviewers deciding the
+  same request at once make one decision and the other is refused; a decided request decided again
+  is refused too (`InvalidTransition`, HTTP 409 on any path that answers over HTTP; today the
+  reviewer is a script, `fhir/prior_auth_review.py`, which reports it). Every transition tried on a
+  request that came through PAS, accepted or refused, is a row of `pas_notify.transition` (from,
+  to, event, actor, accepted, reason, time). The same request sent again is not a transition:
+  `$submit` answers with the current decision. The activity simulator plays the utilization
+  management system's own reviewers: it decides only pended requests (the same transitions, by a
+  conditional update) and is not recorded there; CDC keeps the history of every change to `pa_req`.
 - **Notifications that survive.** The subscriptions and the record of what was notified are kept in
   the payer's database, in a schema of their own (`pas_notify`), which CDC never reads (it captures
   only the listed tables of `public`). Each decision on a PAS request is an event once

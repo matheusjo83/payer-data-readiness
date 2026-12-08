@@ -9,7 +9,10 @@ from the answers stored with it (pa_doc), with each service's review rule
 goals are documented, chest imaging when there was no chest imaging in the
 last 30 days; otherwise the request is denied (X12 306 A3). The decision is
 written to pa_req, as a reviewer's would be: CDC carries it to the lakehouse,
-and the PAS service notifies the provider's subscriptions.
+and the PAS service notifies the provider's subscriptions. Each decision goes
+through the state machine (prior_auth.decide, item 9.5): under a lock on the
+request's row, recorded in pas_notify.transition; a request another reviewer
+decided in the meantime is refused, not decided twice.
 
 Usage (from the repository root, with the legacy database up):
     python fhir/prior_auth_review.py            # decide every pended PAS request
@@ -17,7 +20,6 @@ Usage (from the repository root, with the legacy database up):
 """
 
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "gateway"))
@@ -33,11 +35,12 @@ def review(pa_ids: list[str] | None = None) -> dict[str, str]:
         for pa_id, svc_cd in pended:
             answers = {k: v for k, (v, _) in prior_auth.load_answers(cur, pa_id).items()}
             decision = prior_auth.RULES[svc_cd].review(answers)
-            t = datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None)
-            cur.execute("UPDATE pa_req SET dcsn_cd = %s, dcsn_ts = %s, upd_ts = %s WHERE pa_id = %s",
-                        [decision, t, t, pa_id])
-            decided[pa_id] = decision
-        conn.commit()
+            try:  # another reviewer may have decided it since: the state machine refuses
+                prior_auth.decide(cur, pa_id, decision, "reviewer")
+                decided[pa_id] = decision
+            except prior_auth.InvalidTransition as e:
+                print(f"Not decided: {e.message}")
+            conn.commit()
     return decided
 
 
