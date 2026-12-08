@@ -3,7 +3,7 @@
 // Five scenarios at the same time, for DURATION (3 minutes by default: the access
 // tokens perf/prepare.py issued last 300 seconds), each with its own virtual users:
 //
-//   patient_access   a member's app (VUS users): its Patient, a page of its claims
+//   patient_access   a member's app (VUS users): its Patient, a page of three of its claims
 //                    and the next page
 //   provider_access  a provider (VUS users): its attribution list, a member's
 //                    Patient and claims (a provider's search names the member)
@@ -59,7 +59,7 @@ export function patientAccess() {
   const p = pick(input.patients);
   const base = input.patient_base;
   http.get(`${base}/Patient/${p.id}`, params(p.token, 'patient_read'));
-  const page = http.get(`${base}/ExplanationOfBenefit?_count=10`, params(p.token, 'patient_claims_page'));
+  const page = http.get(`${base}/ExplanationOfBenefit?_count=3`, params(p.token, 'patient_claims_page'));
   let next = null;
   try {
     next = (page.json('link') || []).find((l) => l.relation === 'next');
