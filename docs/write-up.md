@@ -831,8 +831,8 @@ reports them. All the figures are in
   gateways that decide what each client sees. It shows the rules (a member's app sees one patient;
   a provider only the members on its list who have not opted out, one at a time; another payer
   only the members whose consent names it), not a production identity provider; its signing key
-  and its tokens live in memory, and it has no revocation or introspection. Export jobs live in
-  the gateway's memory, and one member of a match group cannot be revoked alone. The legacy source has no clinical data, so the US Core data both APIs share is
+  and its tokens live in memory, and it has no revocation or introspection. Export jobs are kept in
+  the payer's database since v3.7.0 (a restart resumes them), and one member of a match group cannot be revoked alone. The legacy source has no clinical data, so the US Core data both APIs share is
   absent. The servers
   run on HAPI's embedded H2 database and are rebuilt on every publish, so their `lastUpdated` is
   the publish time; a production server would sit on a real database and receive only what

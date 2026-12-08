@@ -364,10 +364,18 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   after each poll, so it never came, and nothing enforced it). After it the status and the files
   answer 404, and a sweeper removes expired jobs and their files. Once the gateway has read what
   HAPI exported, it deletes HAPI's copy (the Binary files, which HAPI otherwise keeps in its
-  database, and the job), so the only copy of an export is the gateway's, which expires. Jobs
-  live in memory, and the gateway removes their directory when it starts, so a restart leaves no
-  file behind. A client may have two exports running at a time; a third is refused with 429 and
-  `Retry-After`, as Bulk Data allows. The checks cannot wait an hour, so a second instance of the
+  database, and the job), so the only copy of an export is the gateway's, which expires. The jobs
+  and their files are kept in the payer's database (schema `bulk_export`, which CDC does not read;
+  `fhir/gateway/export_jobs.py`, item 9.1), one row per job with its state (accepted,
+  in-progress, complete, error, cancelled, expired), its parameters, its progress, the upstream
+  job it waits on, the manifest or the error and its times, and the NDJSON files as `bytea`. A
+  restart forgets nothing: a finished job answers as before until it expires, and a job accepted
+  or running when the gateway stopped runs again from scratch when it starts (its upstream job
+  deleted first; `attempts` counts the runs). Each instance of the gateway sees only its own jobs
+  (keyed by its public base), but a revocation withdraws a group's jobs on every instance. A
+  client may have two exports running (accepted or in progress) at a time, counted in the
+  database under an advisory lock on the instance and the client; a third is refused with 429 and
+  `Retry-After`, as Bulk Data allows. The same request sent twice is two jobs. The checks cannot wait an hour, so a second instance of the
   gateway (`fhir-gateway-expiry`, port 8095, in front of the same server, accepting the same
   tokens) keeps exports 20 seconds and allows one running export per client; it runs no prior
   authorization service, so notifications are not sent twice.
@@ -425,8 +433,10 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   administration client), and a revocation after an export finished and during one;
   `$member-match`; and, through the 20-second instance, the expiry: a second running export
   refused, `Expires` fixed when the job ended, the files served until then and 404 after, the
-  job's directory removed by the sweeper, a restart that leaves no file, and no Binary left on
-  the server. It resets the attribution lists it exports from gold first, so it can run
+  job expired and its files deleted by the sweeper, and no Binary left on the server; and, killing
+  the main gateway while one export has finished and another runs, the finished one answering as
+  before after the restart (the same manifest, `Expires` and file bytes) and the interrupted one
+  run again from scratch to the same resources (item 9.1). It resets the attribution lists it exports from gold first, so it can run
   again.
 - **What is not done.** There is no
   clinical (US Core) data to share, since the legacy source has only claims, and no drug prior

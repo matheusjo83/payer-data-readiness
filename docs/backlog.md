@@ -332,4 +332,5 @@ Problems outside the current items. They are not added to a release automaticall
 | 8.10 | done (2026-12-07): eight retrospective ADRs (0004-0011) with their sources; CHANGELOG.md and CITATION.cff (version 3.6.0, released 2026-12-08) |
 | 8.9 | done (2026-12-07): the write-up covers the consent at export, the persistent PAS notifications, the quality history, the scale benchmark and Phase 8's results; "Reproduce it" lists the current targets |
 | 9.5 | in progress (2026-12-08, Phase 9 PR): the transitions in one table, `decide()` under a row lock, `InvalidTransition` (409), every transition tried recorded in `pas_notify.transition`; checks in `fhir-prior-auth-check` (state machine group) |
-| 8.8–8.10, 9.x, 10.x | not started |
+| 9.1 | in progress (2026-12-08, Phase 9 PR): jobs and files in the legacy database (schema `bulk_export`, `fhir/gateway/export_jobs.py`), six states, the per-client cap counted in the database, a job interrupted by a stop run again from scratch at startup (its upstream job deleted), finished jobs kept across a restart; files as `bytea` (minor detail: one store for rows and files, no orphan file possible); each gateway instance keyed by its public base; checks in `fhir-provider-api-check` (export jobs: restart) |
+| 9.0, 9.2–9.4, 10.x | not started |

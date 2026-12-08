@@ -47,11 +47,15 @@ computed from the gold models, independently of the server:
                    second export while one runs refused (429, Retry-After); the
                    Expires the manifest announces fixed when the job ends; the
                    files served until then; after it, the job's directory gone
-                   (removed by the sweeper, before any request), its status and
-                   files 404; after a restart, a finished job unknown and its
-                   files gone; and no copy left on the FHIR server (no Binary:
-                   the gateway deletes HAPI's export files once it has read
-                   them).
+                   (expired by the sweeper, before any request: its files deleted
+                   from the job store), its status and files 404; and no copy
+                   left on the FHIR server (no Binary: the gateway deletes HAPI's
+                   export files once it has read them);
+  export jobs:     (item 9.1) the gateway killed while one export has finished
+  restart          and another runs: after it starts, the finished one answers
+                   as before (manifest, Expires, the same files), the
+                   interrupted one runs again from scratch and completes with
+                   the same resources, and no copy is left on the FHIR server.
 
 Every call carries a SMART access token (Backend Services): each attribution
 list is read and exported by its own provider's client (provider-<id>), the
@@ -69,6 +73,7 @@ Usage (from the repository root, after make fhir-publish):
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -82,6 +87,8 @@ from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+import psycopg
+
 from api_check import Checks, sample, without_meta
 from smart_client import BackendClient
 
@@ -93,6 +100,9 @@ MESSAGES = Path("data/fhir_provider_api/messages")
 DEFAULT_BASE = os.environ.get("FHIR_GATEWAY_URL", "http://localhost:8092/fhir")
 EXPIRY_BASE = os.environ.get("FHIR_GATEWAY_EXPIRY_URL", "http://localhost:8095/fhir")
 EXPIRY_CONTAINER = "payer-fhir-gateway-expiry"
+GATEWAY_CONTAINER = "payer-fhir-gateway"
+LEGACY_PG_DSN = os.environ.get(
+    "LEGACY_PG_DSN", "host=localhost port=5433 dbname=payer_legacy user=legacy password=legacy")
 PROVIDER_SCOPE = "system/Patient.rs system/Coverage.rs system/ExplanationOfBenefit.rs system/Group.rs system/Organization.rs"
 PAYER_SCOPE = "system/Group.crds system/Patient.rs system/Coverage.r system/ExplanationOfBenefit.r system/Organization.r"
 ADMIN = BackendClient("admin-provider-access", "system/*.cruds")
@@ -639,13 +649,13 @@ def check_payer_to_payer(base: str, gold: Gold, checks: Checks) -> dict:
             "prior_auths_of_matched_members": all_pas, "prior_auths_in_scope": kept_pas}
 
 
-def job_dirs(container: str) -> list[str]:
-    """The export job directories in a gateway container."""
-    out = subprocess.run(["docker", "exec", container, "python", "-c",
-                          "import os, tempfile; d = os.path.join(tempfile.gettempdir(), 'fhir-gateway-jobs'); "
-                          "print(' '.join(sorted(os.listdir(d))) if os.path.isdir(d) else '')"],
-                         capture_output=True, text=True, check=True)
-    return out.stdout.split()
+def job_row(job_id: str) -> tuple[str | None, int, int]:
+    """An export job in the gateway's job store (legacy database, schema bulk_export):
+    its state, its runs, and the number of files it holds."""
+    with psycopg.connect(LEGACY_PG_DSN) as conn:
+        row = conn.execute("SELECT state, attempts, (SELECT count(*) FROM bulk_export.output WHERE job_id = j.id) "
+                           "FROM bulk_export.job j WHERE id = %s", [job_id]).fetchone()
+    return tuple(row) if row else (None, 0, 0)
 
 
 def wait_up(base: str) -> None:
@@ -696,29 +706,63 @@ def check_export_expiry(base: str, expiry_base: str, checks: Checks, group_id: s
     status, _, count = call("GET", f"{base}/Binary?_summary=count", client=ADMIN)
     checks.add(group, "no copy left on the FHIR server (Binary count)", [200, 0], [status, count.get("total")])
     job_id = poll.rsplit("/", 1)[1]
-    checks.add(group, "before Expires: the job's directory on disk", True, job_id in job_dirs(EXPIRY_CONTAINER))
+    checks.add(group, "before Expires: the job complete, its files in the job store", ["complete", len(files)],
+               [job_row(job_id)[0], job_row(job_id)[2]])
 
-    # Past Expires: the sweeper removes the job, before any request for it.
+    # Past Expires: the sweeper expires the job, before any request for it.
     time.sleep(max(0.0, (expires - datetime.now(timezone.utc)).total_seconds()) + 7)
-    checks.add(group, "after Expires: the job's directory removed (sweeper)", False,
-               job_id in job_dirs(EXPIRY_CONTAINER))
+    checks.add(group, "after Expires: the job expired and its files deleted (sweeper)", ["expired", 0],
+               [job_row(job_id)[0], job_row(job_id)[2]])
     checks.add(group, "after Expires: status 404", 404, call("GET", poll, client=client)[0])
     checks.add(group, "after Expires: files 404", [404] * len(files), [get(u) for u in files])
+    return {"retention_seconds": round((expires - ended).total_seconds())}
 
-    # A restart: jobs live in memory, so their files on disk are removed at startup.
+
+def check_export_restart(base: str, checks: Checks, group_id: str) -> dict:
+    """Export jobs outlive the gateway (item 9.1): its container is killed while one job
+    has finished and another is running; when it starts again the finished one answers as
+    before and the interrupted one runs again from scratch, to the same files."""
+    group = "export jobs: restart"
+    client = provider_client(group_id)
+    url = f"{base}/Group/{group_id}/$davinci-data-export"
+    body, prefer = parameters(_type="Patient,Coverage"), {"Prefer": "respond-async"}
+    def get(u):  # (status, headers, the SHA-256 of the body)
+        status, hdrs, data = call("GET", u, headers={"Accept": "application/fhir+ndjson"}, client=client)
+        raw = data if isinstance(data, bytes) else json.dumps(data, sort_keys=True).encode()
+        return status, hdrs, hashlib.sha256(raw).hexdigest()
+
+    _, headers, _ = call("POST", url, body, prefer, client)
+    done_poll = headers.get("Content-Location")
+    status, done_headers, done_manifest = finished(done_poll, client)
+    checks.add(group, "a first export completes", 200, status)
+    before = {o["url"]: get(o["url"])[2] for o in done_manifest.get("output", [])}
     status, headers, _ = call("POST", url, body, prefer, client)
     poll = headers.get("Content-Location")
+    job_id = (poll or "/").rsplit("/", 1)[1]
+    state_at_kill = job_row(job_id)[0]
+    killed = subprocess.run(["docker", "kill", GATEWAY_CONTAINER], capture_output=True).returncode
+    started = subprocess.run(["docker", "start", GATEWAY_CONTAINER], capture_output=True).returncode
+    wait_up(base)
+    checks.add(group, "a second export accepted, the gateway killed while it runs, then started", [202, True, 0, 0],
+               [status, state_at_kill in ("accepted", "in-progress"), killed, started])
+    status, headers, manifest = finished(done_poll, client)
+    checks.add(group, "after the restart: the finished job answers as before (manifest, Expires)",
+               [200, done_manifest, done_headers.get("Expires")], [status, manifest, headers.get("Expires")])
+    checks.add(group, "after the restart: its files served, the same bytes (SHA-256)",
+               {u: [200, b] for u, b in before.items()}, {u: [get(u)[0], get(u)[2]] for u in before})
     status, _, manifest = finished(poll, client)
-    files = [o["url"] for o in manifest["output"]]
-    job_id = poll.rsplit("/", 1)[1]
-    present = job_id in job_dirs(EXPIRY_CONTAINER)
-    subprocess.run(["docker", "restart", EXPIRY_CONTAINER], capture_output=True, check=True)
-    wait_up(expiry_base)
-    checks.add(group, "restart: the finished job's files on disk before, gone after", [True, False],
-               [present, job_id in job_dirs(EXPIRY_CONTAINER)])
-    checks.add(group, "restart: the job's status and files 404", [404] + [404] * len(files),
-               [call("GET", poll, client=client)[0]] + [get(u) for u in files])
-    return {"retention_seconds": round((expires - ended).total_seconds())}
+    state, attempts, n_files = job_row(job_id)
+    checks.add(group, "the interrupted job ran again from scratch and completed (two runs)",
+               [200, "complete", 2], [status, state, attempts])
+    counts = lambda m: {o["type"]: o["count"] for o in m.get("output", [])}  # noqa: E731
+    checks.add(group, "the interrupted job: the same resources as the first export",
+               counts(done_manifest), counts(manifest))
+    files = [o["url"] for o in manifest.get("output", [])]
+    checks.add(group, "the interrupted job: its files served", [200] * len(files), [get(u)[0] for u in files])
+    status, _, count = call("GET", f"{base}/Binary?_summary=count", client=ADMIN)
+    checks.add(group, "no copy left on the FHIR server, the interrupted run's included (Binary count)", [200, 0],
+               [status, count.get("total")])
+    return {"state_at_kill": state_at_kill, "attempts": attempts, "files": n_files}
 
 
 def main() -> None:
@@ -752,6 +796,7 @@ def main() -> None:
         timings = check_provider_exports(base, gold, checks, groups)
         p2p = check_payer_to_payer(base, gold, checks)
         expiry = check_export_expiry(base, args.expiry_base.rstrip("/"), checks, groups[0])
+        expiry["restart"] = check_export_restart(base, checks, groups[0])
     finally:
         con.close()
 
