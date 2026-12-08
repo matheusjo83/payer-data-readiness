@@ -120,7 +120,11 @@ class State:
         import psycopg  # only the publish needs it; scale_api imports this module too
         self.server = server
         self.con = psycopg.connect(STATE_DSN, autocommit=True)
-        self.con.execute(STATE_SCHEMA)
+        # Both servers' publishes start at once: CREATE TABLE IF NOT EXISTS is not safe against a
+        # concurrent one (pg_type's unique index), so the creation is serialized.
+        with self.con.transaction():
+            self.con.execute("SELECT pg_advisory_xact_lock(110200)")
+            self.con.execute(STATE_SCHEMA)
 
     def of_type(self, rtype: str) -> dict[str, str]:
         return dict(self.con.execute("SELECT id, sha256 FROM published WHERE server = %s AND resource_type = %s",
