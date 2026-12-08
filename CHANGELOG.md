@@ -4,7 +4,7 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
-## [3.6.0] – unreleased
+## [3.6.0] – 2026-12-08
 
 Phase 8: evidence and identity resolution at scale ([backlog](docs/backlog.md)).
 
@@ -72,7 +72,7 @@ integration, and pinned generators.
 The first complete version: a simulated legacy payer warehouse, CDC from the Postgres log, bronze,
 silver and gold in dbt, Airflow, a SQL on FHIR compiler to DuckDB and legacy data as FHIR.
 
-[3.6.0]: https://github.com/matheusjo83/payer-data-readiness/compare/v3.5.0...main
+[3.6.0]: https://github.com/matheusjo83/payer-data-readiness/releases/tag/v3.6.0
 [3.5.0]: https://github.com/matheusjo83/payer-data-readiness/releases/tag/v3.5.0
 [3.4.0]: https://github.com/matheusjo83/payer-data-readiness/releases/tag/v3.4.0
 [3.3.0]: https://github.com/matheusjo83/payer-data-readiness/releases/tag/v3.3.0
