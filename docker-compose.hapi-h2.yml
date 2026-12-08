@@ -1,0 +1,21 @@
+# Item 9.0's other store, kept for scripts/scale_api.py --store h2: both HAPI FHIR
+# servers on HAPI's default embedded H2 database, in memory, as before item 11.2
+# made PostgreSQL (fhir-db) the default:
+#   docker compose -f docker-compose.yml -f docker-compose.hapi-h2.yml --profile api up -d ...
+# fhir-db still starts (the servers depend on it) but is not used.
+services:
+  fhir-server:
+    environment:
+      spring.datasource.url: jdbc:h2:mem:test_mem
+      spring.datasource.username: sa
+      spring.datasource.password: ""
+      spring.datasource.driverClassName: org.h2.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirH2Dialect
+
+  fhir-server-provider:
+    environment:
+      spring.datasource.url: jdbc:h2:mem:test_mem
+      spring.datasource.username: sa
+      spring.datasource.password: ""
+      spring.datasource.driverClassName: org.h2.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirH2Dialect

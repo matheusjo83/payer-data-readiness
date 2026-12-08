@@ -4,10 +4,11 @@ Can the two HAPI FHIR servers hold the data of a scale factor, and what would
 PostgreSQL change? Run after scripts/scale_benchmark.py has built gold at that
 factor, once per database:
 
-    h2        the servers as they are (docker-compose.yml): HAPI's embedded H2
-              database, inside each container
-    postgres  the same servers on PostgreSQL 16 (docker-compose.hapi-postgres.yml:
-              one container, one database per server, HAPI's PostgreSQL dialect)
+    h2        the servers on HAPI's embedded H2 database, in memory
+              (docker-compose.hapi-h2.yml), as they were before item 11.2
+    postgres  the servers as they are (docker-compose.yml, since item 11.2):
+              PostgreSQL 16, one container, one database per server, HAPI's
+              PostgreSQL dialect
 
 Steps, each timed while docker stats samples the HAPI containers (and the
 PostgreSQL one):
@@ -59,7 +60,7 @@ BATCH = 500
 
 def compose_files(store: str) -> list[str]:
     files = ["-f", "docker-compose.yml"]
-    return files + (["-f", "docker-compose.hapi-postgres.yml"] if store == "postgres" else [])
+    return files + (["-f", "docker-compose.hapi-h2.yml"] if store == "h2" else [])
 
 
 def compose(store: str, *args: str) -> None:
@@ -71,6 +72,10 @@ def remove_api() -> None:
     name: a compose down would also stop the legacy database and the lakehouse catalog,
     which have no profile."""
     compose("postgres", "rm", "--stop", "--force", "--volumes", *SERVICES, "fhir-db")
+    # PostgreSQL's data is in a named volume (item 11.2), which rm --volumes keeps.
+    project = json.loads(subprocess.run(["docker", "compose", "config", "--format", "json"], cwd=ROOT, check=True,
+                                        capture_output=True, text=True).stdout)["name"]
+    subprocess.run(["docker", "volume", "rm", "-f", f"{project}_fhir_db_data"], check=True, capture_output=True)
 
 
 class Sampler:
@@ -156,8 +161,7 @@ def main() -> None:
         for d in ("endpoints", "gateway"):  # mounted by the gateways: created here, not by docker as root
             (ROOT / "data" / "fhir_auth" / d).mkdir(parents=True, exist_ok=True)
         sampler.step, started = "startup", time.time()
-        compose(args.store, "up", "-d", "--build", "--force-recreate", *SERVICES,
-                *(["fhir-db"] if args.store == "postgres" else []))
+        compose(args.store, "up", "-d", "--build", "--force-recreate", *SERVICES, "fhir-db")
         for _, (base, *_rest) in publish.SERVERS.items():
             publish.wait_for_server(base.rstrip("/"), timeout=900)
         report["steps"]["startup"] = {"seconds": round(time.time() - started, 1), **sampler.summary("startup")}

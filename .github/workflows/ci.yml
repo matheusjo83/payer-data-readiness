@@ -170,6 +170,13 @@ jobs:
       # This run's quality metrics (data/quality_snapshot.json, uploaded as the
       # quality-snapshot artifact), the history of main's runs from GitHub with
       # this one, the dashboard, and the checks of all three.
+      # Item 11.2: gold rebuilt after the change batch, then published again: only the
+      # changes are sent, a second publish sends nothing, and a HAPI restart keeps the data.
+      - name: Incremental publish and HAPI restart
+        run: |
+          make dbt
+          make fhir-publish-check
+
       - name: Data quality history and dashboard
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -207,6 +214,7 @@ jobs:
             data/fhir_validation_prior-auth/validator.log
             data/fhir_publish.json
             data/fhir_publish_provider.json
+            data/fhir_publish_check*.json
             data/fhir_api.json
             data/fhir_provider_api.json
             data/fhir_provider_api/messages/

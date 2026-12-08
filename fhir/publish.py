@@ -31,15 +31,31 @@ server:
 Each batch is a FHIR transaction of PUTs (update by id), so a run either loads a
 batch completely or not at all, and publishing again replaces the resources
 instead of duplicating them. Both servers are loaded in parallel, one thread
-each. `make fhir-up` recreates the server empty, so a
-resource removed from gold does not linger. Writes data/fhir_publish.json
-(patient-access) and data/fhir_publish_provider.json (provider-access).
+each.
+
+Incremental (item 11.2). The servers keep their data on PostgreSQL (fhir-db), so
+a publish sends only what changed. The publish's state, in the database
+fhir_publish of fhir-db (so it lives and dies with the servers' data), holds the
+SHA-256 of each resource last accepted by each server. A resource whose hash
+differs, or that is new, is sent; one the state holds and gold no longer has is
+deleted (transactions of DELETEs, in the reverse order of the models, so nothing
+still referenced is deleted first). A type whose count on the server is below
+the state's (the server emptied, or resources deleted behind the publish's back)
+has its state dropped and is sent again whole. Resources the APIs create (match
+groups, prior authorization requests) are not in the state and are left alone.
+The state is written after each transaction the server accepts, so a publish
+that stops part way sends the rest next time. --full sends everything.
+
+Writes data/fhir_publish.json (patient-access) and
+data/fhir_publish_provider.json (provider-access): per model the resources sent
+(new or changed), unchanged and deleted, and the time.
 
 Usage (from the repository root, the servers running):
-    python fhir/publish.py [--server all|patient-access|provider-access] [--batch 500]
+    python fhir/publish.py [--server all|patient-access|provider-access] [--batch 500] [--full]
 """
 
 import argparse
+import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -81,6 +97,50 @@ SERVERS = {
                         Path("data/fhir_publish_provider.json"), "admin-provider-access"),
 }
 ADMIN_SCOPE = "system/*.cruds"
+STATE_DSN = os.environ.get("FHIR_PUBLISH_DSN", "host=localhost port=5435 dbname=fhir_publish user=hapi password=hapi")
+STATE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS published (
+    server        text NOT NULL,
+    resource_type text NOT NULL,
+    id            text NOT NULL,
+    sha256        text NOT NULL,
+    published_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (server, resource_type, id))
+"""
+
+
+def digest(resource: dict) -> str:
+    return hashlib.sha256(json.dumps(resource, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+class State:
+    """What each server last accepted: (type, id) -> SHA-256, in fhir-db's fhir_publish."""
+
+    def __init__(self, server: str):
+        import psycopg  # only the publish needs it; scale_api imports this module too
+        self.server = server
+        self.con = psycopg.connect(STATE_DSN, autocommit=True)
+        self.con.execute(STATE_SCHEMA)
+
+    def of_type(self, rtype: str) -> dict[str, str]:
+        return dict(self.con.execute("SELECT id, sha256 FROM published WHERE server = %s AND resource_type = %s",
+                                     (self.server, rtype)).fetchall())
+
+    def drop_type(self, rtype: str) -> None:
+        self.con.execute("DELETE FROM published WHERE server = %s AND resource_type = %s", (self.server, rtype))
+
+    def accepted(self, rows: list[tuple[str, str, str]]) -> None:
+        with self.con.cursor() as cur:
+            cur.executemany("INSERT INTO published (server, resource_type, id, sha256) VALUES (%s, %s, %s, %s) "
+                            "ON CONFLICT (server, resource_type, id) DO UPDATE SET sha256 = excluded.sha256, "
+                            "published_at = now()", [(self.server, *r) for r in rows])
+
+    def deleted(self, rtype: str, ids: list[str]) -> None:
+        self.con.execute("DELETE FROM published WHERE server = %s AND resource_type = %s AND id = ANY(%s)",
+                         (self.server, rtype, ids))
+
+    def close(self) -> None:
+        self.con.close()
 
 
 def request(method: str, url: str, body: dict | None = None, timeout: int = 300,
@@ -117,53 +177,113 @@ def transaction(resources: list[dict]) -> dict:
         for r in resources]}
 
 
-def put_all(base: str, resources: list[dict], batch: int, client: BackendClient) -> None:
+def put_all(base: str, resources: list[dict], batch: int, client: BackendClient, state: State | None = None) -> None:
     for start in range(0, len(resources), batch):
-        _, response = request("POST", base, transaction(resources[start:start + batch]), client=client)
+        chunk = resources[start:start + batch]
+        _, response = request("POST", base, transaction(chunk), client=client)
         failed = [e for e in response.get("entry", [])
                   if not e.get("response", {}).get("status", "").startswith(("200", "201"))]
         if failed:
             raise SystemExit(f"Transaction rejected entries: {failed[:3]}")
+        if state:
+            state.accepted([(r["resourceType"], r["id"], digest(r)) for r in chunk])
 
 
-def publish(name: str, base: str, models: list, report_path: Path, client_id: str, batch: int) -> None:
+def delete_all(base: str, rtype: str, ids: list[str], batch: int, client: BackendClient, state: State) -> None:
+    for start in range(0, len(ids), batch):
+        chunk = ids[start:start + batch]
+        bundle = {"resourceType": "Bundle", "type": "transaction",
+                  "entry": [{"request": {"method": "DELETE", "url": f"{rtype}/{i}"}} for i in chunk]}
+        _, response = request("POST", base, bundle, client=client)
+        failed = [e for e in response.get("entry", [])
+                  if not e.get("response", {}).get("status", "").startswith(("200", "204"))]
+        if failed:
+            raise SystemExit(f"Transaction rejected deletions: {failed[:3]}")
+        state.deleted(rtype, chunk)
+
+
+def server_count(base: str, rtype: str, client: BackendClient) -> int:
+    return request("GET", f"{base}/{rtype}?_summary=count", client=client)[1].get("total", 0)
+
+
+def publish(name: str, base: str, models: list, report_path: Path, client_id: str, batch: int,
+            full: bool = False) -> dict:
     base = base.rstrip("/")
     wait_for_server(base)
     client = BackendClient(client_id, ADMIN_SCOPE)
-    report = {"server": base, "apis": name, "loads": []}
-
-    params = [json.loads(p.read_text()) for p in sorted(SEARCH_PARAMETERS.glob("*.json"))]
-    started = time.time()
-    put_all(base, params, batch, client)
-    report["search_parameters"] = [p["url"] for p in params]
-    print(f"[{name}] Search parameters: {len(params)} ({time.time() - started:.1f} s)")
-
+    state = State(name)
+    report = {"server": base, "apis": name, "full": full, "loads": [], "deletions": [], "state_dropped": []}
+    started_all = time.time()
     con = lakehouse.connect(read_only=True)
     try:
-        for label, model in models:
-            resources = [json.loads(r) for (r,) in con.execute(f"SELECT resource FROM {model} ORDER BY id").fetchall()]
+        types = ["SearchParameter"] + list(dict.fromkeys(
+            con.execute(f"SELECT resource->>'$.resourceType' FROM {model} LIMIT 1").fetchone()[0]
+            for _, model in models if con.execute(f"SELECT count(*) FROM {model}").fetchone()[0]))
+        # Also the types the state still holds (a model now empty: its resources are deleted).
+        types += [t for (t,) in state.con.execute("SELECT DISTINCT resource_type FROM published WHERE server = %s "
+                                                  "ORDER BY 1", (name,)).fetchall() if t not in types]
+        known: dict[str, dict[str, str]] = {}
+        for rtype in types:
+            if full:
+                state.drop_type(rtype)
+            known[rtype] = state.of_type(rtype)
+            if known[rtype] and server_count(base, rtype, client) < len(known[rtype]):
+                state.drop_type(rtype)  # the server lost resources the state says it has
+                known[rtype] = {}
+                report["state_dropped"].append(rtype)
+        seen: dict[str, set[str]] = {t: set() for t in types}
+
+        def load(label: str, model: str, resources: list[dict]) -> dict:
             started = time.time()
-            put_all(base, resources, batch, client)
+            pending = [r for r in resources if known.get(r["resourceType"], {}).get(r["id"]) != digest(r)]
+            new = sum(1 for r in pending if r["id"] not in known.get(r["resourceType"], {}))
+            for r in resources:
+                seen.setdefault(r["resourceType"], set()).add(r["id"])
+            put_all(base, pending, batch, client, state)
             seconds = round(time.time() - started, 1)
-            report["loads"].append({"resources": label, "model": model, "count": len(resources), "seconds": seconds})
-            print(f"[{name}] {label}: {len(resources)} ({seconds} s)")
+            print(f"[{name}] {label}: {len(resources)}, sent {len(pending)} ({new} new) ({seconds} s)")
+            return {"resources": label, "model": model, "count": len(resources), "sent": len(pending),
+                    "new": new, "changed": len(pending) - new, "unchanged": len(resources) - len(pending),
+                    "seconds": seconds,
+                    "changed_ids": [r["id"] for r in pending if r["id"] in known.get(r["resourceType"], {})][:50]}
+
+        # Kept apart from the loads, as before item 11.2 (the quality history counts the loads).
+        params = [json.loads(p.read_text()) for p in sorted(SEARCH_PARAMETERS.glob("*.json"))]
+        report["search_parameters"] = [p["url"] for p in params]
+        report["search_parameters_load"] = load("Search parameters", "fhir/server/search_parameters", params)
+        for label, model in models:
+            report["loads"].append(load(label, model, [json.loads(r) for (r,) in
+                                                       con.execute(f"SELECT resource FROM {model} ORDER BY id")
+                                                       .fetchall()]))
+        for rtype in reversed(types):  # what references comes before what it references
+            gone = sorted(set(known[rtype]) - seen.get(rtype, set()))
+            if gone:
+                started = time.time()
+                delete_all(base, rtype, gone, batch, client, state)
+                report["deletions"].append({"type": rtype, "count": len(gone), "ids": gone[:50],
+                                            "seconds": round(time.time() - started, 1)})
+                print(f"[{name}] {rtype}: deleted {len(gone)}")
     finally:
         con.close()
+        state.close()
+    report["seconds"] = round(time.time() - started_all, 1)
     report_path.write_text(json.dumps(report, indent=2))
     print(f"[{name}] Written to {report_path}")
+    return report
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--server", choices=["all", *SERVERS], default="all", help="which server to load")
     ap.add_argument("--batch", type=int, default=500, help="resources per transaction")
+    ap.add_argument("--full", action="store_true", help="send every resource, whatever the state says")
     args = ap.parse_args()
     chosen = [(name, *spec) for name, spec in SERVERS.items() if args.server in ("all", name)]
     # The servers are loaded at the same time: each waits mostly on its own HAPI,
     # and each thread opens its own lakehouse connection. A failure on either one
     # is raised here, after both have finished.
     with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
-        futures = [pool.submit(publish, name, base, models, report_path, client_id, args.batch)
+        futures = [pool.submit(publish, name, base, models, report_path, client_id, args.batch, args.full)
                    for name, base, models, report_path, client_id in chosen]
     for future in futures:
         future.result()
