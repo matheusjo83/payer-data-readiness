@@ -680,6 +680,24 @@ the other API checks; it stops and starts the legacy database and the Provider A
 | CDC: changes applied twice, or the incremental models run again | The current state equals a full rebuild from the changes | `make cdc-check` (`assert_cdc_current_state_matches_full`) |
 | The disk fills, or the database loses data | Not handled beyond the database's own guarantees | Not checked |
 
+## API benchmark (item 9.3)
+
+`make fhir-perf` measures both APIs with k6, from the `grafana/k6` 2.4.0 image pinned by digest
+(`K6_IMAGE` in the Makefile), on the data the CI publishes. `perf/prepare.py` chooses, reproducibly
+from gold, twenty members (each logs in through the SMART App Launch), three providers and their
+lists, a member for `$member-match` and a CRD order, and issues their tokens; `perf/k6/api.js` runs
+five scenarios at once for three minutes (the tokens last five): a member's app (its Patient, a page
+of claims and the next page), a provider (its list, a member's Patient and claims), the new payer
+(its match groups, `$member-match`), a provider's EHR (CRD order-select, DTR
+`$questionnaire-package`) and a provider's Bulk Export (kick-off, status every second, the files).
+`perf/report.py` writes, per request, throughput, error rate and the latency median, p95 and p99,
+and the export jobs' time, into `data/perf/report.md` and an evidence package (`data/perf/evidence/`:
+the manifest with the commit, the image, the load, the runner and the data volume; k6's summary;
+`SHA256SUMS`; the tokens are not kept). A report, not a gate: k6, the gateways and HAPI share one
+runner. The workflow `perf.yml` runs it by hand (`vus`, `duration`) and on pull requests that change
+it. PAS `$submit` is left out (each one is a new request in the legacy tables), and so is the 10x or
+30x volume: item 9.0 measures what the servers hold there.
+
 ## The PBM feed and identity resolution
 
 A second source sends the same people under different identifiers. A pharmacy benefit manager

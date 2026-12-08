@@ -1,0 +1,105 @@
+# FHIR API benchmark (item 9.3): k6, from an image pinned by digest, against both
+# APIs on the CI's data (the base volume), on a runner like the CI's. A report,
+# not a gate: per request, throughput, errors and the latency median, p95 and p99,
+# and the Bulk Export jobs' time, in an evidence package (artifact perf-evidence)
+# and the run's summary. The spike of item 9.0 (the scale workflow's api input)
+# says which volumes the servers hold; this benchmark runs at the base volume.
+#
+# Run by hand (Actions > FHIR API benchmark > Run workflow), and on pull requests
+# that change the benchmark (a workflow can be run by hand only once it is on main).
+name: FHIR API benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      vus:
+        description: Virtual users on each of Patient Access and Provider Access (one on each other scenario)
+        default: "5"
+      duration:
+        description: How long the scenarios run (under the tokens' 300 seconds)
+        default: "3m"
+  pull_request:
+    paths:
+      - perf/**
+      - .github/workflows/perf.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache tool jars
+        uses: actions/cache@v6
+        with:
+          path: tools/*.jar
+          key: tools-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+
+      - name: Week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache code system releases
+        uses: actions/cache@v6
+        with:
+          path: |
+            data/terminology/*.zip
+            data/terminology/*.modified
+          key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Runner
+        run: |
+          nproc
+          free -m
+
+      - name: The pipeline and the APIs, as in the CI
+        run: |
+          make up
+          make fhir-up
+          make seed pbm synthea ingest dbt
+          make fhir-publish
+
+      - name: Benchmark (k6)
+        run: make fhir-perf VUS="${{ inputs.vus || '5' }}" DURATION="${{ inputs.duration || '3m' }}"
+
+      - name: Summary
+        if: always()
+        run: cat data/perf/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-evidence
+          if-no-files-found: ignore
+          path: data/perf/evidence/
+
+      - name: Stop containers
+        if: always()
+        run: docker compose --profile api down -v

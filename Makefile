@@ -1,6 +1,8 @@
 PY ?= python
+# k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
+K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -121,6 +123,12 @@ pa-review: ## Simulated reviewer: decide the prior authorization requests Da Vin
 
 fhir-failure-check: ## Cause failures and check the Provider Access gateway's answer to each: an expired token, six exports at once, duplicates, the legacy database and the FHIR server stopped and started (item 9.4; docker; writes data/fhir_failure.json)
 	$(PY) fhir/failure_check.py
+
+fhir-perf: ## FHIR API benchmark with k6 (item 9.3; the image pinned by digest; VUS=5 DURATION=3m): both APIs, p50/p95/p99, throughput, errors, Bulk Export; a report, not a gate (after fhir-publish; writes data/perf/report.md and the evidence in data/perf/evidence/)
+	$(PY) perf/prepare.py
+	docker run --rm --network host --user $$(id -u):$$(id -g) -v "$(CURDIR)/perf/k6:/scripts:ro" -v "$(CURDIR)/data/perf:/out" \
+		-e VUS=$(or $(VUS),5) -e DURATION=$(or $(DURATION),3m) $(K6_IMAGE) run --quiet /scripts/api.js
+	$(PY) perf/report.py --image $(K6_IMAGE) --vus $(or $(VUS),5) --duration $(or $(DURATION),3m)
 
 fhir-provider-api-check: ## Check the Provider Access and Payer-to-Payer APIs (gateway) against gold: attribution, $$davinci-data-export, opt-outs, $$bulk-member-match (writes data/fhir_provider_api.json)
 	$(PY) fhir/provider_api_check.py
