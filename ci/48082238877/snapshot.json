@@ -1,0 +1,2375 @@
+{
+  "branch": "main",
+  "ci_event": "push",
+  "ci_run_id": 48082238877,
+  "commit": "d2769990b8111a81a1b0d5be6f34f877a3569c25",
+  "conclusion": "success",
+  "duration_seconds": 1859.0,
+  "metrics": [
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_passed",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "shareable",
+      "metric": "sof_tests_total",
+      "value": 133.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_passed",
+      "value": 3.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "experimental",
+      "metric": "sof_tests_total",
+      "value": 11.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_validated",
+      "value": 1600.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "carin-bb",
+      "metric": "validation_terminology_unverified",
+      "value": 1384.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_validated",
+      "value": 547.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pdex",
+      "metric": "validation_terminology_unverified",
+      "value": 1094.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_validated",
+      "value": 157.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "validation_terminology_unverified",
+      "value": 135.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_validated",
+      "value": 4.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_warnings",
+      "value": 2.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "payer-to-payer",
+      "metric": "validation_terminology_unverified",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_validated",
+      "value": 10.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_warnings",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_resources_with_errors",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "validation_terminology_unverified",
+      "value": 36.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "patient-access",
+      "metric": "api_checks_passed",
+      "value": 143.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "patient-access",
+      "metric": "api_checks_total",
+      "value": 143.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "api_checks_passed",
+      "value": 175.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "provider-access",
+      "metric": "api_checks_total",
+      "value": 175.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "security",
+      "metric": "api_checks_passed",
+      "value": 74.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "security",
+      "metric": "api_checks_total",
+      "value": 74.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "api_checks_passed",
+      "value": 107.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "prior-auth",
+      "metric": "api_checks_total",
+      "value": 107.0
+    },
+    {
+      "area": "performance",
+      "dimension": "patient-access",
+      "metric": "bulk_export_seconds",
+      "value": 53.7
+    },
+    {
+      "area": "performance",
+      "dimension": "payer-to-payer",
+      "metric": "bulk_export_seconds",
+      "value": 18.2
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Coverage",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:ExplanationOfBenefit (claims)",
+      "metric": "fhir_resources_published",
+      "value": 29194.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:ExplanationOfBenefit (prior authorizations)",
+      "metric": "fhir_resources_published",
+      "value": 3000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Organization",
+      "metric": "fhir_resources_published",
+      "value": 326.0
+    },
+    {
+      "area": "volume",
+      "dimension": "patient-access:Patient",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Consent (Payer-to-Payer revocations received by this payer)",
+      "metric": "fhir_resources_published",
+      "value": 0.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Consent (Provider Access opt-outs)",
+      "metric": "fhir_resources_published",
+      "value": 132.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Coverage",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:ExplanationOfBenefit (claims, without financial data)",
+      "metric": "fhir_resources_published",
+      "value": 29194.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:ExplanationOfBenefit (prior authorizations)",
+      "metric": "fhir_resources_published",
+      "value": 3000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Group (attribution lists)",
+      "metric": "fhir_resources_published",
+      "value": 300.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Organization",
+      "metric": "fhir_resources_published",
+      "value": 326.0
+    },
+    {
+      "area": "volume",
+      "dimension": "provider-access:Patient",
+      "metric": "fhir_resources_published",
+      "value": 5000.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "reconcile_source_rows",
+      "value": 101521.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pln",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_mstr",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "elig_span",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "prv",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_hdr",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_ln",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_req",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_doc",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_cnsnt",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_p2p_rvk",
+      "metric": "reconcile_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_passed",
+      "value": 1.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "slot_drill_alert_retained_mb",
+      "value": 517.0
+    },
+    {
+      "area": "tests",
+      "dimension": "pass",
+      "metric": "dbt_tests",
+      "value": 312.0
+    },
+    {
+      "area": "tests",
+      "dimension": "warn",
+      "metric": "dbt_tests",
+      "value": 7.0
+    },
+    {
+      "area": "tests",
+      "dimension": "fail",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "error",
+      "metric": "dbt_tests",
+      "value": 0.0
+    },
+    {
+      "area": "tests",
+      "dimension": "",
+      "metric": "dbt_models",
+      "value": 73.0
+    },
+    {
+      "area": "performance",
+      "dimension": "",
+      "metric": "dbt_build_seconds",
+      "value": 28.02704691886902
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_hdr",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_hdr",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_hdr",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_hdr",
+      "metric": "load_avg_seconds",
+      "value": 0.1
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_ln",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_ln",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_ln",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.clm_ln",
+      "metric": "load_avg_seconds",
+      "value": 0.1
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_cnsnt",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_cnsnt",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_cnsnt",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_cnsnt",
+      "metric": "load_avg_seconds",
+      "value": 0.1
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_mstr",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_mstr",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_mstr",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_mstr",
+      "metric": "load_avg_seconds",
+      "value": 0.1
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_p2p_rvk",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_p2p_rvk",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_p2p_rvk",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.mbr_p2p_rvk",
+      "metric": "load_avg_seconds",
+      "value": 0.07
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_doc",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_doc",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_doc",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_doc",
+      "metric": "load_avg_seconds",
+      "value": 0.07
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_req",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_req",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_req",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.cdc.pa_req",
+      "metric": "load_avg_seconds",
+      "value": 0.09
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_hdr",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_hdr",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_hdr",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_hdr",
+      "metric": "load_avg_seconds",
+      "value": 0.08
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_ln",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_ln",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_ln",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.clm_ln",
+      "metric": "load_avg_seconds",
+      "value": 0.12
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.elig_span",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.elig_span",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.elig_span",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.elig_span",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_cnsnt",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_cnsnt",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_cnsnt",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_cnsnt",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_mstr",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_mstr",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_mstr",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_mstr",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_p2p_rvk",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_p2p_rvk",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_p2p_rvk",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.mbr_p2p_rvk",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_doc",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_doc",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_doc",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_doc",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_req",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_req",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_req",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pa_req",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pln",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pln",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pln",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.pln",
+      "metric": "load_avg_seconds",
+      "value": 0.06
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.prv",
+      "metric": "load_runs",
+      "value": 2.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.prv",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.prv",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "legacy.snapshot.prv",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_claims",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_claims",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_claims",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_claims",
+      "metric": "load_avg_seconds",
+      "value": 0.05
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_members",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_members",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_members",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_members",
+      "metric": "load_avg_seconds",
+      "value": 0.19
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_pharmacies",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_pharmacies",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_pharmacies",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.pbm_pharmacies",
+      "metric": "load_avg_seconds",
+      "value": 0.25
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.truth",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.truth",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.truth",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "pbm.truth",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.AllergyIntolerance",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.AllergyIntolerance",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.AllergyIntolerance",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.AllergyIntolerance",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CarePlan",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CarePlan",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CarePlan",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CarePlan",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CareTeam",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CareTeam",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CareTeam",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.CareTeam",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Claim",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Claim",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Claim",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Claim",
+      "metric": "load_avg_seconds",
+      "value": 0.24
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Condition",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Condition",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Condition",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Condition",
+      "metric": "load_avg_seconds",
+      "value": 0.05
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Device",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Device",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Device",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Device",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DiagnosticReport",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DiagnosticReport",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DiagnosticReport",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DiagnosticReport",
+      "metric": "load_avg_seconds",
+      "value": 0.28
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DocumentReference",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DocumentReference",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DocumentReference",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.DocumentReference",
+      "metric": "load_avg_seconds",
+      "value": 0.2
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Encounter",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Encounter",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Encounter",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Encounter",
+      "metric": "load_avg_seconds",
+      "value": 0.11
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ExplanationOfBenefit",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ExplanationOfBenefit",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ExplanationOfBenefit",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ExplanationOfBenefit",
+      "metric": "load_avg_seconds",
+      "value": 0.65
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ImagingStudy",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ImagingStudy",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ImagingStudy",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.ImagingStudy",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Immunization",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Immunization",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Immunization",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Immunization",
+      "metric": "load_avg_seconds",
+      "value": 0.04
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Location",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Location",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Location",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Location",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Medication",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Medication",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Medication",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Medication",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationAdministration",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationAdministration",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationAdministration",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationAdministration",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationRequest",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationRequest",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationRequest",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.MedicationRequest",
+      "metric": "load_avg_seconds",
+      "value": 0.09
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Observation",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Observation",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Observation",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Observation",
+      "metric": "load_avg_seconds",
+      "value": 0.32
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Organization",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Organization",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Organization",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Organization",
+      "metric": "load_avg_seconds",
+      "value": 0.02
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Patient",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Patient",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Patient",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Patient",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Practitioner",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Practitioner",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Practitioner",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Practitioner",
+      "metric": "load_avg_seconds",
+      "value": 0.09
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.PractitionerRole",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.PractitionerRole",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.PractitionerRole",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.PractitionerRole",
+      "metric": "load_avg_seconds",
+      "value": 0.03
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Procedure",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Procedure",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Procedure",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Procedure",
+      "metric": "load_avg_seconds",
+      "value": 0.27
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Provenance",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Provenance",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Provenance",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.Provenance",
+      "metric": "load_avg_seconds",
+      "value": 0.26
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.SupplyDelivery",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.SupplyDelivery",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.SupplyDelivery",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "synthea.SupplyDelivery",
+      "metric": "load_avg_seconds",
+      "value": 0.24
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.icd10cm",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.icd10cm",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.icd10cm",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.icd10cm",
+      "metric": "load_avg_seconds",
+      "value": 0.57
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.ndc",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.ndc",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.ndc",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.ndc",
+      "metric": "load_avg_seconds",
+      "value": 0.19
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.releases",
+      "metric": "load_runs",
+      "value": 1.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.releases",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.releases",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "terminology.releases",
+      "metric": "load_avg_seconds",
+      "value": 0.07
+    },
+    {
+      "area": "load",
+      "dimension": "",
+      "metric": "load_runs",
+      "value": 59.0
+    },
+    {
+      "area": "load",
+      "dimension": "",
+      "metric": "load_failed_runs",
+      "value": 0.0
+    },
+    {
+      "area": "load",
+      "dimension": "",
+      "metric": "load_success_rate_pct",
+      "value": 100.0
+    },
+    {
+      "area": "load",
+      "dimension": "",
+      "metric": "load_rows",
+      "value": 1624775.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_hdr",
+      "metric": "cdc_changes",
+      "value": 88.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_hdr",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 11.6
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_hdr",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 20.77
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_hdr",
+      "metric": "cdc_max_latency_seconds",
+      "value": 21.76
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_ln",
+      "metric": "cdc_changes",
+      "value": 191.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_ln",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 12.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_ln",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 21.13
+    },
+    {
+      "area": "cdc",
+      "dimension": "clm_ln",
+      "metric": "cdc_max_latency_seconds",
+      "value": 21.67
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_cnsnt",
+      "metric": "cdc_changes",
+      "value": 13.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_cnsnt",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 16.32
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_cnsnt",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 21.41
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_cnsnt",
+      "metric": "cdc_max_latency_seconds",
+      "value": 21.44
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_mstr",
+      "metric": "cdc_changes",
+      "value": 20.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_mstr",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 11.49
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_mstr",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 18.8
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_mstr",
+      "metric": "cdc_max_latency_seconds",
+      "value": 20.34
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_p2p_rvk",
+      "metric": "cdc_changes",
+      "value": 1.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_p2p_rvk",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 1.11
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_p2p_rvk",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 1.11
+    },
+    {
+      "area": "cdc",
+      "dimension": "mbr_p2p_rvk",
+      "metric": "cdc_max_latency_seconds",
+      "value": 1.11
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_doc",
+      "metric": "cdc_changes",
+      "value": 38.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_doc",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 25.46
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_doc",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 25.53
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_doc",
+      "metric": "cdc_max_latency_seconds",
+      "value": 25.53
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_req",
+      "metric": "cdc_changes",
+      "value": 96.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_req",
+      "metric": "cdc_p50_latency_seconds",
+      "value": 14.06
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_req",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 25.46
+    },
+    {
+      "area": "cdc",
+      "dimension": "pa_req",
+      "metric": "cdc_max_latency_seconds",
+      "value": 613.72
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "cdc_changes",
+      "value": 447.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "cdc_p95_latency_seconds",
+      "value": 25.53
+    },
+    {
+      "area": "cdc",
+      "dimension": "",
+      "metric": "cdc_max_latency_seconds",
+      "value": 613.72
+    },
+    {
+      "area": "cdc",
+      "dimension": "lakehouse_cdc",
+      "metric": "slot_losses",
+      "value": 1.0
+    },
+    {
+      "area": "cdc",
+      "dimension": "lakehouse_cdc",
+      "metric": "slot_max_pending_mb",
+      "value": 2.14
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "match_precision",
+      "value": 0.995
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "match_recall",
+      "value": 0.9341
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "match_linked_wrong",
+      "value": 14.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "match_in_review",
+      "value": 0.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "match_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "match_recall",
+      "value": 0.9733
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "match_linked_wrong",
+      "value": 0.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "match_in_review",
+      "value": 93.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "match_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "match_recall",
+      "value": 0.9833
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "match_linked_wrong",
+      "value": 0.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "match_in_review",
+      "value": 19.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "dedupe_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "dedupe_recall",
+      "value": 0.9681
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "dedupe_in_review",
+      "value": 29.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "dedupe_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "dedupe_recall",
+      "value": 0.9894
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "dedupe_in_review",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_cluster_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_cluster_recall",
+      "value": 0.9681
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_cluster_f1",
+      "value": 0.9838
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_cluster_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_cluster_recall",
+      "value": 0.9894
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_cluster_f1",
+      "value": 0.9947
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_cluster_pairwise_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_cluster_pairwise_recall",
+      "value": 0.9681
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_cluster_pairwise_f1",
+      "value": 0.9838
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_cluster_pairwise_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_cluster_pairwise_recall",
+      "value": 0.9894
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_cluster_pairwise_f1",
+      "value": 0.9947
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_pair_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_pair_recall",
+      "value": 0.9681
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_dedupe_pair_f1",
+      "value": 0.9838
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_pair_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_pair_recall",
+      "value": 0.9894
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_dedupe_pair_f1",
+      "value": 0.9947
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "eval_linkage_pair_precision",
+      "value": 0.995
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "eval_linkage_pair_recall",
+      "value": 0.9341
+    },
+    {
+      "area": "linkage",
+      "dimension": "deterministic",
+      "metric": "eval_linkage_pair_f1",
+      "value": 0.9636
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_linkage_pair_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_linkage_pair_recall",
+      "value": 0.9733
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_linkage_pair_f1",
+      "value": 0.9864
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_linkage_pair_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_linkage_pair_recall",
+      "value": 0.9833
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_linkage_pair_f1",
+      "value": 0.9916
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_persons_cluster_precision",
+      "value": 0.9972
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_persons_cluster_recall",
+      "value": 0.9731
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_persons_cluster_f1",
+      "value": 0.985
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_persons_cluster_precision",
+      "value": 0.9983
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_persons_cluster_recall",
+      "value": 0.9831
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_persons_cluster_f1",
+      "value": 0.9906
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_persons_cluster_pairwise_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_persons_cluster_pairwise_recall",
+      "value": 0.9721
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink",
+      "metric": "eval_persons_cluster_pairwise_f1",
+      "value": 0.9859
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_persons_cluster_pairwise_precision",
+      "value": 1.0
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_persons_cluster_pairwise_recall",
+      "value": 0.9825
+    },
+    {
+      "area": "linkage",
+      "dimension": "splink_reviewed",
+      "metric": "eval_persons_cluster_pairwise_f1",
+      "value": 0.9912
+    },
+    {
+      "area": "data_quality",
+      "dimension": "claims_outside_eligibility",
+      "metric": "issue_count",
+      "value": 251.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "claims_outside_eligibility",
+      "metric": "issue_rate_pct",
+      "value": 1.01
+    },
+    {
+      "area": "data_quality",
+      "dimension": "claims_paid_exceeds_charged",
+      "metric": "issue_count",
+      "value": 405.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "claims_paid_exceeds_charged",
+      "metric": "issue_rate_pct",
+      "value": 1.62
+    },
+    {
+      "area": "data_quality",
+      "dimension": "claims_unknown_member",
+      "metric": "issue_count",
+      "value": 242.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "claims_unknown_member",
+      "metric": "issue_rate_pct",
+      "value": 0.97
+    },
+    {
+      "area": "data_quality",
+      "dimension": "duplicate_member_ids",
+      "metric": "issue_count",
+      "value": 94.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "duplicate_member_ids",
+      "metric": "issue_rate_pct",
+      "value": 1.88
+    },
+    {
+      "area": "data_quality",
+      "dimension": "invalid_gender",
+      "metric": "issue_count",
+      "value": 51.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "invalid_gender",
+      "metric": "issue_rate_pct",
+      "value": 1.02
+    },
+    {
+      "area": "data_quality",
+      "dimension": "orphan_claim_lines",
+      "metric": "issue_count",
+      "value": 312.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "orphan_claim_lines",
+      "metric": "issue_rate_pct",
+      "value": 0.5
+    },
+    {
+      "area": "data_quality",
+      "dimension": "unparseable_birth_date",
+      "metric": "issue_count",
+      "value": 44.0
+    },
+    {
+      "area": "data_quality",
+      "dimension": "unparseable_birth_date",
+      "metric": "issue_rate_pct",
+      "value": 0.88
+    },
+    {
+      "area": "fhir",
+      "dimension": "legacy_claim_lines",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "legacy_claims",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "legacy_coverage",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "legacy_patients",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "legacy_prior_auths",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pbm_claim_lines",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "pbm_claims",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "synthea_patients",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "",
+      "metric": "view_parity_mismatched_rows",
+      "value": 0.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "unverified",
+      "metric": "terminology_codes",
+      "value": 74585.0
+    },
+    {
+      "area": "fhir",
+      "dimension": "valid",
+      "metric": "terminology_codes",
+      "value": 114897.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "legacy_members",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "legacy_claims",
+      "value": 25000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "legacy_claim_lines",
+      "value": 62871.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "legacy_prior_auths",
+      "value": 3042.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "synthea_patients",
+      "value": 556.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "pbm_members",
+      "value": 3269.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "pbm_claims",
+      "value": 5275.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "fhir_patients",
+      "value": 5000.0
+    },
+    {
+      "area": "volume",
+      "dimension": "",
+      "metric": "fhir_explanations_of_benefit",
+      "value": 29194.0
+    }
+  ],
+  "metrics_from": "snapshot",
+  "release": null,
+  "rules_version": "sha256:e78cc7f67593cc9a67b32a218179cd602d13e49468b1a22a554fc78a02dac9af",
+  "run_at": "2026-12-08T14:58:21+00:00",
+  "run_key": "ci-48082238877",
+  "scenario": "base",
+  "seeds": {
+    "legacy": 42,
+    "pbm": 42,
+    "synthea": 42,
+    "synthea_clinician": 42
+  },
+  "source": "ci"
+}
