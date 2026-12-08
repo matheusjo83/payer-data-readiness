@@ -1467,6 +1467,111 @@ the three runs of a stage:
   links (records with no birth date, and twins; item 8.11) and the dedupe gate at 30x on 8 wrong
   merges.
 
+## FHIR API in operation (Phase 9)
+
+From the Phase 9 pull request (#48): CI 48006630809 (every check passed), the FHIR API
+benchmark 48003458383 and the scale run 48026811578 (`api=both`, 1x/10x/30x, one run each).
+
+### Checks added
+
+| Item | Make target (group) | Checks | What it shows |
+|---|---|---:|---|
+| 9.5 state machine | `fhir-prior-auth-check` (state machine) | 5 | the transitions recorded; two reviewers deciding the same request at once: one 200, one 409, one decision recorded; deciding again: 409, refused attempt audited |
+| 9.1 export jobs | `fhir-provider-api-check` (export jobs: restart) | 8 | the gateway killed: a finished job served again with the same manifest and the same files (SHA-256); a job interrupted in progress run again from scratch, with the same counts, and no file left behind on HAPI |
+| 9.2 one member's consent | `fhir-provider-api-check` (consent: one member) | 14 | the new payer revokes one member (final, idempotent, another payer 403); the member left out of new and running exports and audited; a finished file holding the member answers 410; a member revoking through this payer (legacy table to CDC to dbt to a published Consent) has the same effect |
+| 9.4 failures | `fhir-failure-check` | 12 | below |
+
+### Failure checks (item 9.4)
+
+The matrix is in [architecture.md](architecture.md#failure-matrix-item-94); `make fhir-failure-check` runs the
+five failures no other check covered, 12 of 12 passing in CI:
+
+| Failure | What happens |
+|---|---|
+| a token expires | 401, a new token is accepted (a client with 5-second tokens) |
+| six exports at once by one provider | two accepted (the cap, counted in the database), four 429 with `Retry-After`; the two complete |
+| the same request twice | two independent jobs with the same resources (no dedupe, as designed); a cancel repeated: 202, then 404 |
+| the legacy database stops for a minute | the status, a new export and a PAS read answer 503 with `Retry-After`; the export running at the time completes in the same run once the database is back |
+| the Provider Access FHIR server is unreachable | reads and new exports answer 503 with `Retry-After`; once it is reachable, an export completes |
+
+Found by these checks and fixed in the pull request: the database or HAPI down answered 500 (now 503
+with `Retry-After`), and an export running while the database was down stayed in progress until the
+next restart (its start and result writes are now retried). Found and not fixed: **a HAPI restart
+empties the server**, because its embedded H2 database lives in memory; the data has to be published
+again. Item 9.0 below measures the alternative.
+
+### FHIR API benchmark (item 9.3)
+
+`make fhir-perf` (k6 2.4.0, pinned by digest), workflow run 48003458383: five scenarios at once for
+three minutes on the base volume (5,000 patients, 29,194 claims), five users on each of Patient Access
+and Provider Access and one on each other. One GitHub runner with k6, the gateways and HAPI on the same
+machine, so a report, not a gate.
+
+| Request | Requests | Per second | Errors | p50 ms | p95 ms | p99 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Patient Access: read the patient | 6,163 | 32.4 | 0% | 20.7 | 39.5 | 53.7 |
+| Patient Access: a page of claims (3 a page) | 6,163 | 32.4 | 0% | 62.1 | 112.6 | 152.6 |
+| Patient Access: the next page | 6,163 | 32.4 | 0% | 51.7 | 100.7 | 137.5 |
+| Provider Access: read the attribution list | 330 | 1.7 | 0% | 889.5 | 1,326.6 | 1,473.6 |
+| Provider Access: read a member | 330 | 1.7 | 0% | 874.0 | 1,276.1 | 1,401.3 |
+| Provider Access: search a member's claims | 330 | 1.7 | 0% | 932.9 | 1,418.9 | 1,611.5 |
+| Payer-to-Payer: search the match groups | 1,930 | 10.1 | 0% | 27.4 | 58.3 | 83.7 |
+| Payer-to-Payer: `$member-match` | 1,930 | 10.1 | 0% | 58.6 | 108.4 | 146.3 |
+| CRD: `order-select` | 2,586 | 13.6 | 0% | 58.9 | 108.7 | 155.9 |
+| DTR: `$questionnaire-package` | 2,586 | 13.6 | 0% | 4.2 | 14.3 | 24.6 |
+| Bulk Export: kick-off | 9 | 0.05 | 0% | 1,229.8 | 1,777.3 | 1,935.3 |
+| Bulk Export: status | 180 | 0.95 | 0% | 34.9 | 74.1 | 120.0 |
+| Bulk Export: a file | 18 | 0.09 | 0% | 61.2 | 87.5 | 89.5 |
+
+Bulk Export, kick-off to the last file: 9 jobs, p50 20.2 s, p95 25.2 s.
+
+- **No errors** in about 29,000 requests.
+- **Provider Access is about 15 times slower** than Patient Access (890 against 62 ms at p50 for
+  comparable reads). Every Provider Access request reads the provider's attribution list and searches
+  every Provider Access opt-out Consent on HAPI before it answers (`provider_scope` and
+  `opted_out_members` in the gateway), and nothing is cached. It is a finding, not fixed in this phase:
+  a short cache of the list and the opt-outs, or a search restricted to the list's members, would remove
+  most of it, at the price of a revocation applying a few seconds later.
+- **The Bulk Export kick-off takes about 1.2 s** because it checks the members' consent and opt-outs and
+  records the job before it answers.
+- The evidence package (k6 summary, the requests' parameters, image digest, commit) is the run's
+  `perf-evidence` artifact.
+
+### HAPI at 10x and 30x (item 9.0)
+
+`make scale-api` on the scale workflow (`api=both`, a two-hour publish budget per server): HAPI on its
+embedded H2 database (as in the project) and on PostgreSQL 16 (`docker-compose.hapi-postgres.yml`, one
+container, a database per server), the Patient Access and Provider Access servers published from the
+same gold tables. One run each, measured only.
+
+| Factor | Database | Resources published | Publish | Rate /s | Peak memory, servers (MB) | Database on disk | Count claims ms | Page of 50 claims ms | Outcome |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1x | H2 | 85,623 of 85,623 | 3.6 min | 393 | 2,151 | — (in memory) | 14.1 | 98.9 | complete |
+| 1x | PostgreSQL | 85,623 of 85,623 | 2.4 min | 600 | 1,764 | 0.74 GB | 16.9 | 93.6 | complete |
+| 10x | H2 | 307,526 of 854,813 | 90.1 min | 57 | — | — (in memory) | — | — | failed: H2 out of memory |
+| 10x | PostgreSQL | 854,813 of 854,813 | 35.3 min | 404 | 2,271 | 7.33 GB | 14.2 | 147.6 | complete |
+| 30x | H2 | 362,526 of 2,529,247 | 93.1 min | 65 | — | — (in memory) | — | — | failed: H2 out of memory |
+| 30x | PostgreSQL | 2,529,247 of 2,529,247 | 109.1 min | 386 | 2,929 | 21.89 GB | 9.4 | 155.8 | complete |
+
+- **H2 does not hold 10x.** The image's default H2 database lives in memory (the servers' writable
+  layer stayed at 32 KB). At 10x the Patient Access server failed after about 300,000 resources
+  (204,500 of 291,597 claims, 90 minutes), at 30x after about 360,000 (53,500 claims, 93 minutes),
+  both with H2's `Out of memory` on a commit; its rate fell as it filled (Coverage at 30x: 65 a
+  second, against 800 on PostgreSQL). The same memory store is why a HAPI restart empties it
+  (item 9.4).
+- **PostgreSQL holds 30x.** Both servers took all 2,529,247 resources in 109 minutes (386 a second,
+  about flat from 10x) inside the two-hour budget, with 21.9 GB on disk (11 GB a server, about
+  8.7 KB a resource) and the servers' peak memory at 2.9 GB. Counting the 948,729 claims took 9 ms
+  (median) and a page of 50 claims 156 ms at 30x against 94 ms at 1x.
+- **What it would take.** Moving HAPI to PostgreSQL is a configuration change
+  (`docker-compose.hapi-postgres.yml`) and keeps the data across a restart; the cost is a database
+  of about 22 GB at 30x and a first publish of almost two hours, which an incremental publish (only
+  the resources changed) would avoid. The decision is left for Phase 10; this spike changed nothing
+  in the project's default.
+- **Fixed after the run:** `scale_api.py` wrote `complete: true` for a server that failed part way; it
+  now writes `complete: false` with the error. The table above reads the failure from the log.
+- The k6 benchmark (9.3) ran on the base volume only; with H2 it could not run at 10x.
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the

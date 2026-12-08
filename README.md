@@ -168,6 +168,8 @@ make fhir-provider-api-check  # check the gateway against gold: attribution, $da
 make fhir-security-check  # check the SMART authorization: tokens, a member's own data only, attribution and opt-outs
 make fhir-prior-auth-check  # prior authorization end to end: CRD, DTR, PAS $submit/$inquire, review, notifications, the member's app
 make pa-review            # the simulated reviewer: decide the requests PAS pended
+make fhir-failure-check   # the failures no other check covers: expired token, concurrent and duplicate exports, the payer's database and HAPI down (item 9.4)
+make fhir-perf            # k6 benchmark of the FHIR API (pinned image): p50/p95/p99, throughput, errors, evidence in data/perf/ (item 9.3)
 make fhir-validate-p2p    # validate the Payer-to-Payer request and response the check saved (PDex 2.1.0)
 make fhir-validate-prior-auth  # validate the prior authorization exchange the check saved (CRD, DTR, PAS 2.1.0)
 make fhir-validate-all    # fhir-validate-carin, -pdex, -provider, -p2p and -prior-auth in one validator run, as CI does
@@ -192,6 +194,7 @@ return to the base data):
 make scale SCALE="1 10 30"  # the data pipeline at 1x, 10x and 30x the base volumes: time, memory, disk, Splink pairs (data/scale/)
 make scale SCALE=1 SEED=1001  # the same on an evaluation dataset (seed 42, the default, is the calibration one); identity evaluation in identity_eval.json
 make dq-history dashboard-up  # the results in the history and the dashboard's Scale tab
+make scale-api SCALE=10 STORE=postgres  # HAPI at a scale's volume, on H2 or PostgreSQL: publish time, memory, disk, reads (item 9.0)
 make scale-check          # check the results, their evidence packages, the history and the Scale tab
 make evidence-verify      # verify the evidence packages (evidence/, data/scale/*/evidence/): checksums, facts and their provenance
 make evidence-test        # self-test of the evidence packages on temporary packages
@@ -269,6 +272,7 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 | Prior authorization | Da Vinci CRD, DTR and PAS 2.1.0 on the payer side: 102 of 102 checks passed for 9 requests from two providers' simulated EHRs, from the order (coverage requirements) through the questionnaire, the submission (approved or pended on arrival), the reviewer's decisions and the Subscription notifications (kept across a restart, retried with backoff, only to registered endpoints), to the legacy tables, gold (PDex) and the member's app; the exchange validates with 0 errors and 0 warnings |
 | Data quality history | Every CI run of `main` since the first and each new run's 339 metrics in `gold.quality_history`, with a dashboard; every finished run archived for good on the append-only branch `quality-history` (26 runs), from which the history rebuilds row for row without any artifact; 50 of 50 checks of the snapshot, the history, the archive and the dashboard against their sources passed |
 | Scale benchmark     | The data pipeline at 1×, 10× and 30× the base volumes (150,000 members and 750,000 claims at 30×) on a 16 GB runner: the incremental current state in 13 s against 45 minutes for a full rebuild, equal to Postgres at every factor; the full build was 95% the terminology check, which item 8.2's join plan made 92.8% faster at 30× (the build 2,814 to 329 s, same output); Splink's candidate pairs grow with the square of the volume (67 million at 30×) and its recall falls from 96.3% to 80.0%, so the identity quality gates fail at 10× and 30×; each run leaves an evidence package per factor whose 45 facts state their provenance, all recorded since item 8.1 (14 of 45 for the v3.5.0 run, packaged afterwards); the consolidated benchmark of v3.6.0 (item 8.8, three runs per stage): the full build at 30× from 2,814 to 201 s, the whole benchmark from 95 to 8 minutes, peak memory 9.7 GB |
+| FHIR API in operation | k6, five scenarios on the base volume: no errors in about 29,000 requests, Patient Access p50 21–62 ms, Provider Access about 890 ms (an uncached read of the attribution list and the opt-outs on every request), a Bulk Export in about 20 s; 12 of 12 failure checks (expired token, concurrency, duplicates, the payer's database and HAPI down); HAPI's in-memory H2 runs out of memory at 10× and 30×, HAPI on PostgreSQL takes the 2.5 million resources of 30× in 109 minutes (21.9 GB) |
 | Terminology         | Every ICD-10-CM, NDC and place of service code in the 29,224 exported claims valid on its service date (CMS and FDA releases); CPT, NUBC and NCPDP codes counted as unverified |
 
 ## Roadmap
@@ -295,6 +299,7 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 - [x] **Data quality history:** each run's metrics stored with its date, commit, scenario and volume (main's CI runs, back to the first, and local runs), in `gold.quality_history`, and a dashboard of load reliability, CDC latency, FHIR conformance and linkage quality over time
 - [x] **Scale benchmark:** the current base, 10× and 30× (the PBM feed and its ground truth scaled with it), measuring initial load, incremental refresh and resources in DuckLake, and candidate pairs, blocking, precision and recall in Splink
 - [x] **Phase 8 – Data quality at scale (v3.6.0):** a durable quality history, an evidence package, the terminology check's join plan, the SQL on FHIR compiler, record linkage and deduplication measured and tuned at 10× and 30× (and on an additional scenario with public name distributions), the write-up and architecture decision records
+- [x] **Phase 9 – The FHIR API in operation (v3.7.0):** a prior authorization state machine, Bulk Export jobs that survive a restart, one member's Payer-to-Payer consent revoked by either payer, a failure matrix with its checks, a k6 benchmark of the API, and HAPI measured at 10× and 30× (its in-memory H2 runs out of memory; PostgreSQL holds 30×)
 
 Next, planned in [docs/backlog.md](docs/backlog.md):
 

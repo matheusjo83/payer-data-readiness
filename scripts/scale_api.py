@@ -219,6 +219,12 @@ def main() -> None:
         if args.store == "postgres":
             report["disk"].update({f"database {db}": database_bytes(db) for db in ("hapi_patient", "hapi_provider")})
         save()
+    except BaseException as e:
+        # A server that fails part way (H2 ran out of memory at 10x) is an incomplete publish, not a
+        # complete one; the error is kept with the figures.
+        report["complete"] = False
+        report["error"] = f"{type(e).__name__}: {e}"[:2000]
+        raise
     finally:
         sampler.stop()
         save()

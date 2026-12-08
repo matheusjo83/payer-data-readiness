@@ -4,6 +4,28 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
+## [3.7.0] – 2026-12-08
+
+Phase 9: the FHIR API in operation ([backlog](docs/backlog.md), [results](docs/results.md#fhir-api-in-operation-phase-9)).
+
+- **Prior authorization state machine** (item 9.5): the transitions in one table, decided under a
+  row lock; an invalid transition answers 409 and is audited.
+- **Persistent Bulk Export jobs** (item 9.1): jobs and files in the payer's database, six states, the
+  per-client cap counted there; finished jobs survive a restart, an interrupted one runs again.
+- **One member's consent** (item 9.2): the new payer revokes one member of a match group, or the
+  member revokes through this payer (a legacy table through CDC and dbt to a published Consent);
+  revoked members are left out of running exports, and finished files holding them answer 410;
+  every step audited.
+- **HAPI at scale** (item 9.0): `make scale-api` and the scale workflow's `api` input; HAPI's
+  in-memory H2 runs out of memory at 10x, HAPI on PostgreSQL holds 30x (2.5 million resources,
+  109 minutes, 21.9 GB).
+- **Failure matrix** (item 9.4): 20 failures in [architecture.md](docs/architecture.md#failure-matrix-item-94),
+  `make fhir-failure-check` in CI; the database or HAPI down now answers 503 with `Retry-After`,
+  and an export running through a database outage completes.
+- **FHIR API benchmark** (item 9.3): `make fhir-perf` with k6 pinned by digest, a manual workflow,
+  p50/p95/p99 per request and an evidence package; Provider Access found about 15 times slower than
+  Patient Access.
+
 ## [3.6.0] – 2026-12-08
 
 Phase 8: evidence and identity resolution at scale ([backlog](docs/backlog.md)).
