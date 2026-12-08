@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-08T06:17:11Z",
+      "digest": "sha256:659a05fc1e1978f5f9e36a7969ba9a64aede225603f1c7a7110d34dce3186901",
+      "expires_at": "2027-03-08T06:03:27Z",
+      "file": "scale-evidence.zip",
+      "id": 16140128824,
+      "name": "scale-evidence",
+      "size_in_bytes": 544290
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T06:12:36Z",
+      "digest": "sha256:bf7cf5bdbe79fdfeb0e48e881677a893d202bbd61c3474d3f774653d39127af9",
+      "expires_at": "2027-03-08T06:03:27Z",
+      "file": "scale-results-10x.zip",
+      "id": 16140549451,
+      "name": "scale-results-10x",
+      "size_in_bytes": 254160
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T06:10:29Z",
+      "digest": "sha256:02be61f4c0312a0635eb1a8d652d8631a4a22ecfc7a129bd83921816f7e6929e",
+      "expires_at": "2027-03-08T06:03:27Z",
+      "file": "scale-results-1x.zip",
+      "id": 16141335950,
+      "name": "scale-results-1x",
+      "size_in_bytes": 252873
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T06:16:52Z",
+      "digest": "sha256:4b1aaaa68a00f8494fa9ec206b6e9816ac9d21970b62cd56389b0c0729bc6a38",
+      "expires_at": "2027-03-08T06:03:27Z",
+      "file": "scale-results-30x.zip",
+      "id": 16141321257,
+      "name": "scale-results-30x",
+      "size_in_bytes": 255674
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-08T06:03:26Z",
+    "event": "pull_request",
+    "head_branch": "phase-9",
+    "head_sha": "8a4949f720cc99f688d4b64441dbb5ee0075be01",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/47999073660",
+    "id": 47999073660,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 48,
+    "run_started_at": "2026-12-08T06:03:26Z",
+    "status": "completed",
+    "updated_at": "2026-12-08T06:17:15Z"
+  },
+  "snapshot": "snapshots.json"
+}
