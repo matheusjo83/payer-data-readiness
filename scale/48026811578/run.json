@@ -1,0 +1,62 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-08T12:55:37Z",
+      "digest": "sha256:a010e5ca978a43ad9a23ff739186bf85a384e18519d4c379fb9ad78ec6541425",
+      "expires_at": "2027-03-08T09:11:15Z",
+      "file": "scale-evidence.zip",
+      "id": 16170030626,
+      "name": "scale-evidence",
+      "size_in_bytes": 580872
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T11:32:11Z",
+      "digest": "sha256:4ef7a016195011e7e3c55226ae1565bb02a844b18519c09ae1f2c34d4615b2b1",
+      "expires_at": "2027-03-08T09:11:15Z",
+      "file": "scale-results-10x.zip",
+      "id": 16163520723,
+      "name": "scale-results-10x",
+      "size_in_bytes": 253917
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T09:24:36Z",
+      "digest": "sha256:420fb757edba33aba625e41b21bd00267f4e7280633c314a451062e6c6ed6e77",
+      "expires_at": "2027-03-08T09:11:15Z",
+      "file": "scale-results-1x.zip",
+      "id": 16152779439,
+      "name": "scale-results-1x",
+      "size_in_bytes": 252470
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-08T12:55:17Z",
+      "digest": "sha256:7321a5da4bcd9f04a56f686a68c2c7c88996cacc44c42c0083c0849513ef43ec",
+      "expires_at": "2027-03-08T09:11:15Z",
+      "file": "scale-results-30x.zip",
+      "id": 16168948587,
+      "name": "scale-results-30x",
+      "size_in_bytes": 258775
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-08T09:11:14Z",
+    "event": "workflow_dispatch",
+    "head_branch": "phase-9",
+    "head_sha": "c9719f23ac6b06d07f24ad069228a300493fce57",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/48026811578",
+    "id": 48026811578,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 53,
+    "run_started_at": "2026-12-08T09:11:14Z",
+    "status": "completed",
+    "updated_at": "2026-12-08T12:55:40Z"
+  },
+  "snapshot": "snapshots.json"
+}
