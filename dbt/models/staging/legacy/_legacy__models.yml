@@ -246,6 +246,35 @@ models:
       - name: updated_at
         description: Last update of the legacy row.
 
+  - name: stg_legacy__p2p_revocations
+    description: >
+      Members revoking, through this payer, their consent to Payer-to-Payer exchange with another
+      payer (item 9.2), from the day each takes effect.
+    columns:
+      - name: revocation_id
+        description: Legacy revocation record ID (`rvk_id`).
+        data_tests: [unique, not_null]
+      - name: member_id
+        description: "{{ doc('member_id') }}"
+        data_tests: [not_null]
+      - name: payer_system
+        description: Identifier system of the payer the member no longer lets this payer send data to.
+        data_tests: [not_null]
+      - name: payer_identifier
+        description: Identifier value of that payer.
+        data_tests: [not_null]
+      - name: effective_date
+        description: Day the revocation takes effect.
+        data_tests: [not_null]
+      - name: channel
+        description: How it was received (phone, web, mail).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['phone', 'web', 'mail']
+      - name: updated_at
+        description: Last update of the legacy row.
+
   - name: stg_legacy__eligibility
     description: Member coverage spans (which plan covered a member, and when).
     columns:

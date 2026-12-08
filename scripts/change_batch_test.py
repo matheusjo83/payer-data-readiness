@@ -26,7 +26,8 @@ ADMIN_DSN = os.environ.get(
     "LEGACY_PG_DSN", "host=localhost port=5433 dbname=payer_legacy user=legacy password=legacy")
 SCHEMA = ROOT / "legacy_db" / "init" / "01_schema.sql"
 SIDECAR = ROOT / "data" / "generation" / "legacy.json"
-TABLES = ["pln", "mbr_mstr", "elig_span", "prv", "clm_hdr", "clm_ln", "pa_req", "pa_doc", "mbr_cnsnt"]
+TABLES = ["pln", "mbr_mstr", "elig_span", "prv", "clm_hdr", "clm_ln", "pa_req", "pa_doc", "mbr_cnsnt",
+          "mbr_p2p_rvk"]
 # The tables the batch's events write to.
 CHANGED = ["mbr_mstr", "clm_hdr", "clm_ln", "pa_req", "mbr_cnsnt"]
 VOLUMES = ["--members", "400", "--providers", "30", "--claims", "2000", "--prior-auths", "300"]

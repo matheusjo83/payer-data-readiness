@@ -51,6 +51,18 @@ computed from the gold models, independently of the server:
                    from the job store), its status and files 404; and no copy
                    left on the FHIR server (no Binary: the gateway deletes HAPI's
                    export files once it has read them);
+  consent: one     (item 9.2) the new payer revokes one member of a new match
+  member           group (PUT, member.inactive true): stored, the same revocation
+                   again changes nothing and is recorded once, making the member
+                   active again or changing anything else refused (422), another
+                   payer refused (403); the export finished before: its files
+                   410; a new export leaves the member out and reports it; a
+                   revocation while an export runs leaves the member out of it
+                   (recorded for that job); the member revoking through this
+                   payer (a row in legacy mbr_p2p_rvk, CDC, dbt, the Consent
+                   published): the files of the export finished before 410, a new
+                   export without the member, the Consent named, and both
+                   applications recorded;
   export jobs:     (item 9.1) the gateway killed while one export has finished
   restart          and another runs: after it starts, the finished one answers
                    as before (manifest, Expires, the same files), the
@@ -104,9 +116,11 @@ GATEWAY_CONTAINER = "payer-fhir-gateway"
 LEGACY_PG_DSN = os.environ.get(
     "LEGACY_PG_DSN", "host=localhost port=5433 dbname=payer_legacy user=legacy password=legacy")
 PROVIDER_SCOPE = "system/Patient.rs system/Coverage.rs system/ExplanationOfBenefit.rs system/Group.rs system/Organization.rs"
-PAYER_SCOPE = "system/Group.crds system/Patient.rs system/Coverage.r system/ExplanationOfBenefit.r system/Organization.r"
+PAYER_SCOPE = "system/Group.cruds system/Patient.rs system/Coverage.r system/ExplanationOfBenefit.r system/Organization.r"
 ADMIN = BackendClient("admin-provider-access", "system/*.cruds")
 NEW_PAYER = BackendClient("payer-new-payer", PAYER_SCOPE)
+OTHER_PAYER = BackendClient("payer-other-payer", PAYER_SCOPE)
+_P2P: dict = {}  # the $bulk-member-match request and its expected outcome, for check_member_revocation
 _providers: dict[str, BackendClient] = {}
 
 
@@ -125,6 +139,7 @@ NEW_PAYER_ID = {"system": "https://new-payer.example/payer-id", "value": "new-pa
 OTHER_PAYER_ID = {"system": "https://other-payer.example/payer-id", "value": "other-payer"}
 SNAPSHOT, DOWNLOAD, DELTA = (f"hl7.fhir.us.davinci-pdex#provider-{t}" for t in ("snapshot", "download", "delta"))
 P2P = "hl7.fhir.us.davinci-pdex#payertopayer"
+SITE_CONSENT_CATEGORY = "https://payer-data-readiness.example/CodeSystem/consent-category"
 LAST_TRANSMISSION = PDEX + "StructureDefinition/base-ext-last-transmission"
 TYPES = ["Patient", "Coverage", "ExplanationOfBenefit", "Organization"]
 
@@ -263,7 +278,10 @@ def check_counts(base: str, gold: Gold, checks: Checks) -> None:
 
     expected = {
         "Patient": "gold.fhir_patient", "Coverage": "gold.fhir_coverage", "Organization": "gold.fhir_organization",
-        "Consent": "gold.fhir_provider_consent",
+        "Consent?_profile=" + urllib.parse.quote(PDEX + "StructureDefinition/pdex-provider-consent", safe=""):
+            "gold.fhir_provider_consent",
+        "Consent?category=" + urllib.parse.quote(SITE_CONSENT_CATEGORY + "|payer-to-payer-revocation", safe=""):
+            "gold.fhir_p2p_consent_revocation",
         "ExplanationOfBenefit?use=claim": "gold.fhir_explanation_of_benefit_basis",
         "ExplanationOfBenefit?use=preauthorization": "gold.fhir_prior_authorization",
         "Group?code=pdexprovidergroup": "gold.fhir_provider_group",
@@ -578,6 +596,7 @@ def check_consent_at_export(base: str, checks: Checks, request: dict, expected: 
 
 def check_payer_to_payer(base: str, gold: Gold, checks: Checks) -> dict:
     request, expected = build_request(gold)
+    _P2P.update(request=request, expected=expected)
     MESSAGES.mkdir(parents=True, exist_ok=True)
     (MESSAGES / "bulk-member-match-in.json").write_text(json.dumps(request, indent=1))
     status, _, response = call("POST", f"{base}/Group/$bulk-member-match", request, client=NEW_PAYER)
@@ -647,6 +666,127 @@ def check_payer_to_payer(base: str, gold: Gold, checks: Checks) -> dict:
     return {"members_requested": len(expected), "matched": len(matched), "export_seconds": seconds,
             "match_group": gid, "lookback_from": cutoff.isoformat(),
             "prior_auths_of_matched_members": all_pas, "prior_auths_in_scope": kept_pas}
+
+
+def audit_rows(group_id: str) -> list[list]:
+    """The consent revocations recorded for a match group (p2p_consent.revocation)."""
+    with psycopg.connect(LEGACY_PG_DSN) as conn:
+        return [list(r) for r in conn.execute(
+            "SELECT member, source, event, job_id FROM p2p_consent.revocation WHERE group_id = %s ORDER BY id",
+            [group_id])]
+
+
+def check_member_revocation(base: str, checks: Checks) -> dict:
+    """One member's consent revoked (item 9.2): by the new payer, which makes the member
+    inactive on its match group, after an export finished and while one runs; and by the
+    member, through this payer (legacy mbr_p2p_rvk, carried by CDC and dbt to a Consent the
+    gateway reads). Each revocation is final, recorded, leaves the member out of every export
+    from then on, and makes the finished exports' files holding the member's data answer 410."""
+    group = "consent: one member"
+    request, expected = _P2P["request"], _P2P["expected"]
+    by_n = {int(b["part"][0]["resource"]["id"]): b for b in request["parameter"]}
+    matched = [n for n, (k, _) in sorted(expected.items()) if k == "match"]
+    get_status = lambda u: call("GET", u, headers={"Accept": "application/fhir+ndjson"}, client=NEW_PAYER)[0]  # noqa: E731
+
+    def export_of(group_id):
+        status, poll = kick_off(base, group_id, NEW_PAYER, exportType=P2P, _type="Patient,Coverage")
+        status, manifest = wait(poll, NEW_PAYER) if status == 202 else (status, {})
+        members = {f"Patient/{r['id']}" for o in manifest.get("output", []) if o["type"] == "Patient"
+                   for r in ndjson(o["url"], NEW_PAYER)}
+        notes = [i["diagnostics"] for e in manifest.get("error", []) for o in ndjson(e["url"], NEW_PAYER)
+                 for i in o["issue"]]
+        return status, poll, manifest, members, notes
+
+    def revoke(group_id, index, client=NEW_PAYER, **change):
+        stored = call("GET", f"{base}/Group/{group_id}", client=NEW_PAYER)[2]
+        stored["member"][index].update(change or {"inactive": True})
+        return call("PUT", f"{base}/Group/{group_id}", stored, client=client)
+
+    # The new payer revokes a member after an export finished.
+    g = match_group_of(base, [by_n[n] for n in matched[:3]])
+    refs = [m["entity"]["reference"] for m in g["member"]]
+    status, _, before, members, _ = export_of(g["id"])
+    checks.add(group, "an export of a new match group of three members", [200, sorted(refs)], [status, sorted(members)])
+    status, _, updated = revoke(g["id"], 0)
+    MESSAGES.mkdir(parents=True, exist_ok=True)
+    (MESSAGES / "match-group-member-revoked.json").write_text(json.dumps(updated, indent=1))
+    checks.add(group, "new payer: PUT with member.inactive true -> 200, the member inactive",
+               [200, [True, False, False]], [status, [bool(m.get("inactive")) for m in updated.get("member", [])]])
+    status, _, _ = revoke(g["id"], 0)
+    checks.add(group, "new payer: the same revocation again -> 200, recorded once",
+               [200, [[refs[0], "new-payer", "revoked", None]]],
+               [status, [r for r in audit_rows(g["id"]) if r[2] == "revoked"]])
+    checks.add(group, "new payer: a revoked member made active again -> 422 (a revocation is final)", 422,
+               revoke(g["id"], 0, inactive=False)[0])
+    checks.add(group, "new payer: anything else changed (a member's period) -> 422", 422,
+               revoke(g["id"], 1, period={"start": "2000-01-01"})[0])
+    checks.add(group, "another payer revoking a member of this group -> 403", 403,
+               revoke(g["id"], 1, client=OTHER_PAYER)[0])
+    files = [o["url"] for o in before.get("output", [])]
+    checks.add(group, "new payer: the export finished before, its files holding the member -> 410",
+               [410] * len(files), [get_status(u) for u in files])
+    status, _, after, members, notes = export_of(g["id"])
+    checks.add(group, "new payer: a new export leaves the member out and reports it",
+               [200, sorted(refs[1:]), True], [status, sorted(members), any(d.startswith(refs[0] + ":")
+                                                                           and "requesting payer" in d for d in notes)])
+
+    # The new payer revokes a member while an export runs.
+    g2 = match_group_of(base, [by_n[n] for n in matched[:3]])
+    refs2 = [m["entity"]["reference"] for m in g2["member"]]
+    status, poll = kick_off(base, g2["id"], NEW_PAYER, exportType=P2P, _type="Patient,Coverage")
+    revoked_status = revoke(g2["id"], 1)[0]
+    state_at_revocation = job_row(poll.rsplit("/", 1)[1])[0] if poll else None
+    status, manifest = wait(poll, NEW_PAYER) if poll else (None, {})
+    members = {f"Patient/{r['id']}" for o in manifest.get("output", []) if o["type"] == "Patient"
+               for r in ndjson(o["url"], NEW_PAYER)}
+    job_id = (poll or "/").rsplit("/", 1)[1]
+    checks.add(group, "during an export: revoked while the job was accepted or running, the export completes "
+                      "without the member", [200, True, 200, sorted(refs2[:1] + refs2[2:])],
+               [revoked_status, state_at_revocation in ("accepted", "in-progress"), status, sorted(members)])
+    checks.add(group, "during an export: the member left out recorded for that job", True,
+               [refs2[1], "new-payer", "left-out", job_id] in audit_rows(g2["id"]))
+
+    # The member revokes through this payer: legacy mbr_p2p_rvk, CDC, dbt, the Consent published.
+    member_id = refs[2].removeprefix("Patient/")
+    with psycopg.connect(LEGACY_PG_DSN) as conn:
+        next_id = conn.execute("SELECT coalesce(max(substr(rvk_id, 3)::bigint), 0) + 1 FROM mbr_p2p_rvk").fetchone()[0]
+        rvk_id = f"RV{next_id:012d}"
+        conn.execute("INSERT INTO mbr_p2p_rvk (rvk_id, mbr_id, pyr_sys, pyr_id, rvk_dt, rcvd_ch, upd_ts) "
+                     "VALUES (%s, %s, %s, %s, %s, 'W', now()::timestamp)",
+                     [rvk_id, member_id, NEW_PAYER_ID["system"], NEW_PAYER_ID["value"],
+                      date.today().strftime("%Y%m%d")])
+    steps = []
+    for cmd, cwd in [([sys.executable, "ingestion/cdc_legacy.py", "sync"], "."),
+                     (["dbt", "build", "--profiles-dir", ".", "--select", "cdc_current__mbr_p2p_rvk+"], "dbt")]:
+        done = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+        steps.append(done.returncode)
+        if done.returncode:
+            print(done.stdout[-3000:], done.stderr[-3000:])
+    con = lakehouse.connect(read_only=True)
+    try:
+        consents = [json.loads(r) for (r,) in con.execute(
+            "SELECT resource FROM gold.fhir_p2p_consent_revocation WHERE id = ?", [f"p2p-revocation-{rvk_id}"])]
+    finally:
+        con.close()
+    published = [call("PUT", f"{base}/Consent/{c['id']}", c, client=ADMIN)[0] for c in consents]
+    if consents:
+        (MESSAGES / "p2p-revocation-consent.json").write_text(json.dumps(consents[0], indent=1))
+    actor = (consents or [{}])[0].get("provision", {}).get("actor", [{}])[0].get("reference", {}).get("identifier")
+    checks.add(group, "member: the revocation in legacy mbr_p2p_rvk, carried by CDC and dbt to a Consent "
+                      "(deny, to the new payer) and published", [[0, 0], 1, NEW_PAYER_ID, True],
+               [steps, len(consents), actor, all(s in (200, 201) for s in published) and bool(published)])
+    files = [o["url"] for o in after.get("output", [])]
+    checks.add(group, "member: the export finished before, its files holding the member -> 410",
+               [410] * len(files), [get_status(u) for u in files])
+    status, _, _, members, notes = export_of(g["id"])
+    checks.add(group, "member: a new export leaves the member out and reports the Consent",
+               [200, [refs[1]], True], [status, sorted(members), any(
+                   d.startswith(refs[2] + ":") and f"Consent/p2p-revocation-{rvk_id}" in d for d in notes)])
+    member_events = sorted({tuple(r[:3]) for r in audit_rows(g["id"]) if r[1] == "member"})
+    checks.add(group, "member: the revocation recorded where it applied (files refused, member left out)",
+               [(refs[2], "member", "file-refused"), (refs[2], "member", "left-out")], member_events)
+    return {"match_groups": [g["id"], g2["id"]], "state_at_revocation": state_at_revocation,
+            "member_revocation": rvk_id}
 
 
 def job_row(job_id: str) -> tuple[str | None, int, int]:
@@ -799,6 +939,8 @@ def main() -> None:
         expiry["restart"] = check_export_restart(base, checks, groups[0])
     finally:
         con.close()
+    if _P2P:  # it runs dbt, so after the lakehouse connection above is closed
+        p2p["member_revocation"] = check_member_revocation(base, checks)
 
     by_group = defaultdict(lambda: [0, 0])
     for r in checks.results:

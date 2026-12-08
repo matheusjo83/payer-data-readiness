@@ -401,8 +401,24 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   Revocation process"), which revokes by deleting its match group (`DELETE Group/[id]`, scope `d`
   on Group, its own groups only). A new export of the group is then refused (404), and its exports,
   finished or still running, answer 410: a running one stops before writing anything, a finished
-  one's files are no longer served. A member who tells this payer directly to stop sharing, which
-  PDex also allows, is not modelled; nor is revoking one member of a group.
+  one's files are no longer served.
+- **One member's revocation (item 9.2).** The new payer revokes one member by sending its match
+  group back (`PUT Group/[id]`, scope `u` on Group) with that member's `member.inactive` true and
+  nothing else changed (422 otherwise); a revocation is final (making the member active again is
+  refused: that takes a new match), and sending it again changes nothing. A member can also tell
+  this payer directly, which PDex allows: the payer's systems record it in a new legacy table,
+  `mbr_p2p_rvk` (member, the other payer's identifier, the day it takes effect, the channel),
+  captured by CDC like the others, and dbt turns it into a base R4 Consent
+  (`gold.fhir_p2p_consent_revocation`: deny, disclose, the other payer as information recipient,
+  found by its category; no PDex or HRex profile covers a revocation the old payer receives),
+  published to the Provider Access server. Either way, the gateway (`p2p_revocations()`) applies
+  it to the payer the group belongs to: an export leaves the member out and says so in its
+  OperationOutcome, at the start and again before it writes its files, so a revocation made while
+  it runs applies to it; and a finished export's file holding the member's data answers 410 (each
+  file records the members whose data it holds), while its other files are still served until they
+  expire. Every revocation the new payer sends, and every time a revocation leaves a member out of
+  an export or refuses a file, is a row of `p2p_consent.revocation` in the legacy database (not
+  read by CDC); the member's own revocation is the legacy row itself, with its CDC history.
 - **Validation.** `make fhir-validate-provider` validates a sample of each Basis profile, the
   attribution lists and the opt-outs (in force and ended), with their references in the Bundle and
   codes checked by tx.fhir.org, against CARIN 2.1.0 and PDex 2.1.0 together. `make

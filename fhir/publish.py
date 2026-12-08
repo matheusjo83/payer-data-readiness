@@ -70,6 +70,7 @@ PROVIDER_MODELS = [
     ("ExplanationOfBenefit (claims, without financial data)", "gold.fhir_explanation_of_benefit_basis"),
     ("ExplanationOfBenefit (prior authorizations)", "gold.fhir_prior_authorization"),
     ("Consent (Provider Access opt-outs)", "gold.fhir_provider_consent"),
+    ("Consent (Payer-to-Payer revocations received by this payer)", "gold.fhir_p2p_consent_revocation"),
     ("Group (attribution lists)", "gold.fhir_provider_group"),
 ]
 # server -> (gateway base URL, models, report, admin client)

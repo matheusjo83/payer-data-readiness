@@ -320,6 +320,36 @@ def opted_out_members(upstream: Upstream, day: date) -> set[str]:
             and in_period(c["provision"].get("period"), day)}
 
 
+P2P_REVOCATION_CATEGORY = "https://payer-data-readiness.example/CodeSystem/consent-category|payer-to-payer-revocation"
+
+
+def p2p_revocations(upstream: Upstream, group: dict, day: date) -> dict[str, tuple[str, str | None]]:
+    """The members of a match group whose consent to Payer-to-Payer exchange is revoked on
+    `day` (item 9.2), member -> (source, reference): the new payer's revocation (the member
+    inactive on its match group), or the member's, received by this payer (a Consent published
+    from legacy mbr_p2p_rvk denying disclosure to the group's payer, in force on `day`)."""
+    revoked_members = {}
+    for m in group.get("member", []):
+        ref = m.get("entity", {}).get("reference", "")
+        if m.get("inactive") and ref.startswith("Patient/"):
+            revoked_members[ref] = ("new-payer", None)
+    members = {m.get("entity", {}).get("reference") for m in group.get("member", [])}
+    payers = group.get("identifier", [])
+    for c in upstream.search(f"Consent?category={urllib.parse.quote(P2P_REVOCATION_CATEGORY)}"):
+        ref, provision = c.get("patient", {}).get("reference"), c.get("provision", {})
+        if ref not in members or ref in revoked_members or c.get("status") != "active" \
+                or provision.get("type") != "deny" or not in_period(provision.get("period"), day):
+            continue
+        if any(same_identifier(a.get("reference", {}).get("identifier"), p)
+               for a in provision.get("actor", []) for p in payers):
+            revoked_members[ref] = ("member", f"Consent/{c['id']}")
+    return revoked_members
+
+
+def revocation_text(source: str, reference: str | None) -> str:
+    return "by the requesting payer" if source == "new-payer" else f"by the member, through this payer ({reference})"
+
+
 def group_kind(group: dict) -> str:
     profiles = group.get("meta", {}).get("profile", [])
     codes = {c.get("code") for c in group.get("code", {}).get("coding", [])}
@@ -375,6 +405,7 @@ class ExportJob:
         self.owner = owner
         self.upstream, self.group_id, self.params, self.request_url = upstream, group_id, params, request_url
         self.files: dict[str, bytes] = {}
+        self.file_members: dict[str, list[str]] = {}  # the members whose data each file holds
 
     @classmethod
     def from_row(cls, upstream: Upstream, row: dict) -> "ExportJob":
@@ -421,7 +452,7 @@ class ExportJob:
             manifest, error = None, (500, outcome(f"Export failed: {e}", "exception"))
         # The expiry is fixed when the job ends, with the state that shows it ended;
         # nothing is written when it was cancelled or revoked meanwhile.
-        STORE.finish(self.id, manifest, self.files if manifest else {}, error)
+        STORE.finish(self.id, manifest, self.files if manifest else {}, error, self.file_members)
 
     def prepare(self) -> None:
         """Check the request before accepting it (raises FhirError)."""
@@ -491,6 +522,15 @@ class ExportJob:
                     issues.append(outcome(f"{ref}: the member's consent to Payer-to-Payer exchange {when}; left out",
                                           "suppressed", "information"))
                     selected.remove(ref)
+            # Item 9.2: the members whose consent was revoked, by the new payer (inactive, not
+            # among the members above) or by the member through this payer, are left out.
+            for ref, (source, reference) in sorted(p2p_revocations(self.upstream, group, started.date()).items()):
+                if ref in selected or (source == "new-payer" and (not requested or ref in requested)):
+                    issues.append(outcome(f"{ref}: the consent to Payer-to-Payer exchange was revoked "
+                                          f"{revocation_text(source, reference)}; left out", "suppressed", "information"))
+                    if ref in selected:
+                        selected.remove(ref)
+                    STORE.audit(self.group_id, ref, source, "left-out", reference, job_id=self.id)
         selected_set = set(selected)
 
         # Kick off HAPI's Group export and wait for it.
@@ -569,6 +609,20 @@ class ExportJob:
                         resource, cutoff, status_change_since):
                     continue
                 kept.setdefault(rtype, []).append(resource)
+        if kind == "payertopayer":
+            # Item 9.2: a revocation made while the export ran leaves the member out of it.
+            current = self.upstream.read("Group", self.group_id)
+            late = {r: v for r, v in p2p_revocations(self.upstream, current, datetime.now(timezone.utc).date()).items()
+                    if r in selected_set} if current is not None else {}
+            for ref, (source, reference) in sorted(late.items()):
+                issues.append(outcome(f"{ref}: the consent to Payer-to-Payer exchange was revoked "
+                                      f"{revocation_text(source, reference)} while the export ran; left out",
+                                      "suppressed", "information"))
+                STORE.audit(self.group_id, ref, source, "left-out", reference, job_id=self.id)
+            if late:
+                kept = {rtype: [r for r in rs if patient_of(r) not in late] for rtype, rs in kept.items()}
+                selected = [r for r in selected if r not in late]
+                selected_set -= set(late)
         if "Organization" in types:
             needed = set().union(*(references(r) for rs in kept.values() for r in rs)) if kept else set()
             kept["Organization"] = [organizations[r] for r in sorted(needed) if r in organizations]
@@ -589,6 +643,7 @@ class ExportJob:
                 continue
             name = f"{rtype}.ndjson"
             self.files[name] = "".join(json.dumps(r) + "\n" for r in resources).encode()
+            self.file_members[name] = sorted({patient_of(r) for r in resources} - {None})
             output.append({"type": rtype, "url": f"{public_base}/$export-file/{self.id}/{name}",
                            "count": len(resources)})
         errors = []
@@ -1174,6 +1229,8 @@ class Handler(BaseHTTPRequestHandler):
         caller = token.payer_identifier or {}
         if kind == "delete":
             return self.revoke_match_group(token, rid, caller)
+        if kind == "update":
+            return self.revoke_members(token, rid, caller)
         self.rest_scope(token, kind, rtype)
         if kind == "search":
             wanted = f"{caller.get('system')}|{caller.get('value')}"
@@ -1213,6 +1270,49 @@ class Handler(BaseHTTPRequestHandler):
         withdrawn = STORE.revoke_group(group_id, (error.status, outcome(error.message, error.code)))
         self.send(200, outcome(f"Group/{group_id} deleted: the consent is revoked, {withdrawn} export(s) withdrawn",
                                "informational", "information"))
+
+    def revoke_members(self, token: Token, group_id: str, caller: dict) -> None:
+        """The requesting payer revokes the consent of some members of its match group (item
+        9.2): it sends the group back (PUT) with those members inactive (Group.member.inactive
+        true) and nothing else changed. A revocation is final: a member made inactive cannot be
+        made active again (that takes a new match). Sending the same revocation again changes
+        nothing. Each member revoked is recorded (p2p_consent.revocation); a running export
+        leaves them out, and a finished export's files holding their data answer 410."""
+        require(token, "Group", "u")
+        if self.command != "PUT":
+            raise FhirError(405, "A match group is updated with PUT", "not-supported")
+        group = self.upstream.read("Group", group_id)
+        if group is None:
+            raise FhirError(404, f"Group/{group_id} not found", "not-found")
+        if group_kind(group) != "payertopayer" or not any(same_identifier(i, caller)
+                                                          for i in group.get("identifier", [])):
+            raise forbidden("A payer may update only its own match groups")
+        sent = self.json_body()
+        if sent.get("resourceType") != "Group" or sent.get("id") != group_id:
+            raise FhirError(400, f"The body must be Group/{group_id}", "invalid")
+        rest = lambda g: {k: v for k, v in g.items() if k not in ("meta", "text", "member")}  # noqa: E731
+        bare = lambda m: {k: v for k, v in m.items() if k != "inactive"}  # noqa: E731
+        old, new = group.get("member", []), sent.get("member", [])
+        if rest(sent) != rest(group) or len(old) != len(new) or any(bare(a) != bare(b) for a, b in zip(old, new)):
+            raise FhirError(422, "Only Group.member.inactive may change: set it to true to revoke a member's consent",
+                            "business-rule")
+        if any(a.get("inactive") and not b.get("inactive") for a, b in zip(old, new)):
+            raise FhirError(422, "A revocation is final: a member made inactive cannot be made active again (that "
+                                 "takes a new $bulk-member-match)", "business-rule")
+        newly = [b["entity"]["reference"] for a, b in zip(old, new) if b.get("inactive") and not a.get("inactive")]
+        if newly:
+            for m in group["member"]:
+                if m.get("entity", {}).get("reference") in newly:
+                    m["inactive"] = True
+            status, _, data = self.upstream.request(
+                "PUT", f"Group/{urllib.parse.quote(group_id)}", json.dumps(group).encode(),
+                {"Content-Type": "application/fhir+json", "Accept": "application/fhir+json"})
+            if status not in (200, 201):
+                raise FhirError(502, f"Upstream update failed with HTTP {status}: "
+                                     f"{data[:300].decode(errors='replace')}")
+            for ref in newly:
+                STORE.audit(group_id, ref, "new-payer", "revoked", actor=token.client_id)
+        self.send(200, self.upstream.read("Group", group_id))
 
     # --- prior authorization (Da Vinci CRD, DTR, PAS: prior_auth.py) ------------------
 
@@ -1325,10 +1425,25 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "$export-file":
             if job["revoked"]:
                 raise revoked(job["group_id"])
-            content = STORE.file(job_id, name) if method == "GET" and job["state"] == "complete" and re.fullmatch(
+            found = STORE.file(job_id, name) if method == "GET" and job["state"] == "complete" and re.fullmatch(
                 r"[A-Za-z]+\.ndjson", name) else None
-            if content is None:
+            if found is None:
                 raise FhirError(404, "Unknown export file", "not-found")
+            content, file_members = found
+            if job["kind"] == "payertopayer" and file_members:
+                # Item 9.2: a file holding a member whose consent was revoked since is gone.
+                group = self.upstream.read("Group", job["group_id"])
+                if group is None:
+                    raise revoked(job["group_id"])
+                gone = {r: v for r, v in p2p_revocations(self.upstream, group, datetime.now(timezone.utc).date())
+                        .items() if r in set(file_members)}
+                for ref, (source, reference) in sorted(gone.items()):
+                    STORE.audit(job["group_id"], ref, source, "file-refused", reference, job_id, name,
+                                self.token.client_id)
+                if gone:
+                    raise FhirError(410, f"{name} holds the data of {len(gone)} member(s) whose consent to "
+                                         "Payer-to-Payer exchange was revoked after it was written; it is no longer "
+                                         "available", "deleted")
             return self.send(200, content, "application/fhir+ndjson")
         if method == "DELETE":
             STORE.cancel(job_id)

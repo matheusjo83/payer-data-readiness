@@ -43,6 +43,22 @@ CREATE INDEX IF NOT EXISTS job_group ON bulk_export.job (group_id);
 CREATE TABLE IF NOT EXISTS bulk_export.output (
     job_id text NOT NULL REFERENCES bulk_export.job ON DELETE CASCADE, name text NOT NULL,
     content bytea NOT NULL, PRIMARY KEY (job_id, name));
+-- The members whose data a file holds (item 9.2): a file holding a member whose
+-- Payer-to-Payer consent was revoked after it was written answers 410.
+ALTER TABLE bulk_export.output ADD COLUMN IF NOT EXISTS members text[] NOT NULL DEFAULT '{}';
+-- Every Payer-to-Payer consent revocation the gateway receives or applies (item 9.2):
+-- the new payer's (one member of its match group made inactive), and each time a
+-- revocation, the new payer's or the member's (received by this payer, a Consent
+-- published from legacy mbr_p2p_rvk), leaves a member out of an export or makes a
+-- finished export's file answer 410.
+CREATE SCHEMA IF NOT EXISTS p2p_consent;
+CREATE TABLE IF NOT EXISTS p2p_consent.revocation (
+    id bigserial PRIMARY KEY, group_id text NOT NULL, member text NOT NULL,
+    source text NOT NULL CHECK (source IN ('new-payer', 'member')), reference text,
+    event text NOT NULL CHECK (event IN ('revoked', 'left-out', 'file-refused')),
+    job_id text, file text, actor text, at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS revocation_once ON p2p_consent.revocation
+    (group_id, member, source, event, coalesce(job_id, ''), coalesce(file, ''));
 """
 ACTIVE = ("accepted", "in-progress")
 FINISHED = ("complete", "error")
@@ -112,7 +128,7 @@ class JobStore:
                          [*values.values(), job_id])
 
     def finish(self, job_id: str, manifest: dict | None, files: dict[str, bytes],
-               error: tuple[int, dict] | None = None) -> bool:
+               error: tuple[int, dict] | None = None, members: dict[str, list[str]] | None = None) -> bool:
         """in-progress -> complete (the manifest and files) or error; False when the job was
         cancelled or revoked meanwhile (nothing written). The expiry is fixed here."""
         with self.connect() as conn:
@@ -120,8 +136,8 @@ class JobStore:
             if row is None or row[0] != "in-progress":
                 return False
             for name, content in files.items():
-                conn.execute("INSERT INTO bulk_export.output (job_id, name, content) VALUES (%s, %s, %s)",
-                             [job_id, name, content])
+                conn.execute("INSERT INTO bulk_export.output (job_id, name, content, members) VALUES (%s, %s, %s, %s)",
+                             [job_id, name, content, sorted((members or {}).get(name, []))])
             conn.execute("UPDATE bulk_export.job SET state = %s, manifest = %s, error_status = %s, error = %s, "
                          "progress = NULL, upstream_poll = NULL, ended_at = now(), expires_at = now() + %s "
                          "WHERE id = %s",
@@ -148,11 +164,20 @@ class JobStore:
                 conn.execute("DELETE FROM bulk_export.output WHERE job_id = ANY(%s)", [ids])
         return len(ids)
 
-    def file(self, job_id: str, name: str) -> bytes | None:
+    def file(self, job_id: str, name: str) -> tuple[bytes, list[str]] | None:
+        """A finished job's file and the members whose data it holds."""
         with self.connect() as conn:
-            row = conn.execute("SELECT content FROM bulk_export.output WHERE job_id = %s AND name = %s",
+            row = conn.execute("SELECT content, members FROM bulk_export.output WHERE job_id = %s AND name = %s",
                                [job_id, name]).fetchone()
-        return bytes(row[0]) if row else None
+        return (bytes(row[0]), list(row[1])) if row else None
+
+    def audit(self, group_id: str, member: str, source: str, event: str, reference: str | None = None,
+              job_id: str | None = None, file: str | None = None, actor: str | None = None) -> None:
+        """A Payer-to-Payer consent revocation received or applied (p2p_consent.revocation), once."""
+        with self.connect() as conn:
+            conn.execute("INSERT INTO p2p_consent.revocation (group_id, member, source, reference, event, job_id, "
+                         "file, actor) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                         [group_id, member, source, reference, event, job_id, file, actor])
 
     def sweep(self, now: datetime | None = None) -> int:
         """Finished jobs past their expiry (on this instance) to expired, their files deleted."""

@@ -117,3 +117,13 @@ CREATE TABLE mbr_cnsnt (          -- member data-sharing choices (CMS-0057-F)
     term_dt     VARCHAR(8),       -- '99991231' while in force; set when the member opts back in
     upd_ts      TIMESTAMP
 );
+
+CREATE TABLE mbr_p2p_rvk (        -- a member revoking, through this payer, the consent to Payer-to-Payer exchange
+    rvk_id      VARCHAR(15) PRIMARY KEY,
+    mbr_id      VARCHAR(12),
+    pyr_sys     VARCHAR(80),      -- the payer the member no longer lets this payer send data to: identifier system
+    pyr_id      VARCHAR(20),      -- and value
+    rvk_dt      VARCHAR(8),       -- day it takes effect (YYYYMMDD)
+    rcvd_ch     CHAR(1),          -- how it was received: P phone, W web portal, M mail
+    upd_ts      TIMESTAMP
+);

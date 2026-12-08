@@ -31,3 +31,6 @@ sources:
       - name: mbr_cnsnt
         identifier: legacy_mbr_cnsnt_changes
         description: Member data-sharing choices (Provider Access API opt-outs, type PAO).
+      - name: mbr_p2p_rvk
+        identifier: legacy_mbr_p2p_rvk_changes
+        description: Members revoking, through this payer, their consent to Payer-to-Payer exchange with another payer.
