@@ -4,6 +4,26 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
+## [3.8.0] – 2026-12-08
+
+Phase 10: security and conformance ([backlog](docs/backlog.md), [results](docs/results.md#security-and-conformance-phase-10)).
+
+- **Authorization server** (item 10.1): compared with Keycloak in [ADR 0012](docs/adr/0012-authorization-server-compared.md)
+  and kept; its keys, clients, grants and issued tokens now in the payer's database, so a restart
+  invalidates nothing; key rotation (`make fhir-auth-rotate`), token revocation (RFC 7009) and
+  introspection (RFC 7662).
+- **Negative tests and access audit** (item 10.2): forged, unsigned, algorithm-confused, expired and
+  revoked tokens refused; every request audited without its token; no token in any log; the
+  gateways learn of revocations from a list read every 5 seconds, chosen over per-request
+  introspection by measurement.
+- **Inferno test kits** (item 10.3): seven kits pinned to commits, run headless by the workflow
+  `inferno.yml`; Bulk Data and SMART comparable, the others reported apart; CORS added to the
+  discovery documents.
+- **Seeded defects** (item 10.4): twelve labelled defects, which the project's checks and Inferno
+  each detect; two blind spots of the project's checks found and closed.
+- **Traceability matrix** (item 10.5): the requirements the project implements, each with the checks
+  that cover it; `make traceability` in CI.
+
 ## [3.7.0] – 2026-12-08
 
 Phase 9: the FHIR API in operation ([backlog](docs/backlog.md), [results](docs/results.md#fhir-api-in-operation-phase-9)).
