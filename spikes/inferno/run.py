@@ -49,6 +49,10 @@ PROVIDER_SCOPES = "system/Patient.rs system/Coverage.rs system/ExplanationOfBene
                   "system/Organization.rs"
 TLS_TEST = re.compile(r"tls", re.IGNORECASE)
 JWT = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]*")
+# Any credential by its field, also inside JSON kept as a string (escaped quotes): a token Inferno
+# obtained itself (a refreshed one) is not among the values the spike knows.
+SECRET_FIELD = re.compile(r'("(?:access_token|refresh_token|id_token|client_assertion|client_secret)\\?"\s*:\s*\\?")'
+                          r'[^"\\]+')
 
 
 def sh(*args, **kw) -> subprocess.CompletedProcess:
@@ -205,7 +209,7 @@ def run_kit(kit: dict, subj: dict) -> dict:
     if not isinstance(results, list):  # Inferno answers with a message when the suite cannot start
         results = []
     # Inferno keeps its requests and inputs, tokens included: masked before the file is kept.
-    kept = JWT.sub("[token]", json.dumps(results, indent=1))
+    kept = SECRET_FIELD.sub(r"\1[token]", JWT.sub("[token]", json.dumps(results, indent=1)))
     for key, secret in subj.items():  # the opaque refresh token, and any token by its value
         if ("token" in key or "refresh" in key) and secret:
             kept = kept.replace(secret, "[token]")

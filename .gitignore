@@ -15,3 +15,6 @@ dbt/dbt_packages/
 claude.md
 # Windows download metadata (WSL)
 *:Zone.Identifier
+
+# dbt writes its log here when run from the repository root
+/logs/
