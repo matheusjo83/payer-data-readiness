@@ -148,7 +148,8 @@ def request(method: str, url: str, body: dict | None = None, timeout: int = 300,
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={
         "Content-Type": "application/fhir+json", "Accept": "application/fhir+json",
-        **(client.headers() if client else {})})
+        # HAPI reuses a search's results for 60 s: a count must be the server's now (item 11.2).
+        "Cache-Control": "no-cache", **(client.headers() if client else {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read() or b"{}")
