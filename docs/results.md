@@ -1702,8 +1702,8 @@ of 51 passed ([the matrix of CI 48149215845](traceability/README.md)).
 ## Findings (Phase 11)
 
 From the Phase 11 pull requests (#50 and its close-out #51): main's CI 48202517087 after #50 (every
-check passed), the FHIR API benchmarks 48178196448 (before), 48193697040 (first version) and 48210051130 (second version), the Inferno workflows 48193697143 and
-48210051122, and the DuckLake stress workflows 48171616206, 48178196569, 48185197911, 48193697123
+check passed), the FHIR API benchmarks 48178196448 (before), 48193697040 (first version) and 48210051130 (second version), the Inferno workflows 48193697143,
+48210051122 and 48215865332, and the DuckLake stress workflows 48171616206, 48178196569, 48185197911, 48193697123
 and 48210051221.
 
 ### HAPI on PostgreSQL and the incremental publish (item 11.2)
@@ -1793,7 +1793,13 @@ What the validator then found:
 | CARIN Coverage and Organization validation | failed, by version | the kit's 2.0.0 profiles require `meta.profile` with version 2.0; the project declares 2.1.0 |
 | DTR and PAS: the Provider Access CapabilityStatement | failed, **fixed** | it carried SMART's `oauth-uris` extension (deprecated in SMART 2) with a token endpoint only, and the extension requires `authorize`, which a Backend Services-only API does not have: the extension is now left out there (its token endpoint is in the discovery), and `make fhir-security-check` checks both APIs' extension (112 checks) |
 
-@INFERNO_AFTER@
+The close-out's last run (48215865332), after the fix, found the validator killed for memory again
+before the first kit and up through every kit after its restart, no test failing to reach it, and the
+`oauth-uris` error gone. The two CapabilityStatement tests now fail on what the kits' later versions
+require and the project's 2.1.0 does not implement: DTR 2.2.0's adaptive questionnaire operations
+(`$next-question`, `$log-questionnaire-errors`; dynamic questionnaires are a future perspective) and
+PAS 2.2.1's `update` on Subscription. Kits for the versions the project implements are unchanged
+(Bulk Data 12 passed, SMART 11, their failures the `authorization_endpoint` and the TLS).
 
 ### DuckLake commit conflict (item 11.4)
 
