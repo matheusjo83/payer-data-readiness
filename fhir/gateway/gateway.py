@@ -1122,16 +1122,26 @@ def sweep_jobs(now: datetime | None = None) -> int:
     return STORE.sweep(now)
 
 
+DISCARD_WAIT_SECONDS = 120
+
+
 def discard_interrupted_upstream(upstream: Upstream, poll: str) -> None:
-    """The HAPI job of an interrupted export: when it had finished, its Binary files are
-    deleted with it (a DELETE of the job alone leaves them on the server); otherwise the
-    job is cancelled."""
+    """The HAPI job of an interrupted export: its Binary files are deleted with it (a DELETE of
+    the job alone leaves them on the server). A job still running is waited for, up to
+    DISCARD_WAIT_SECONDS, since cancelling it leaves the files it already wrote (found when HAPI
+    moved to PostgreSQL, item 11.2, where the job is often still running at a restart); past
+    that it is cancelled."""
     try:
-        status, _, data = upstream.request("GET", poll, headers={"Accept": "application/json"})
-        if status == 200:
-            discard_upstream_export(upstream, poll, json.loads(data))
-        else:
-            upstream.request("DELETE", poll)
+        deadline = time.time() + DISCARD_WAIT_SECONDS
+        while True:
+            status, _, data = upstream.request("GET", poll, headers={"Accept": "application/json"})
+            if status == 200:
+                discard_upstream_export(upstream, poll, json.loads(data))
+                return
+            if status != 202 or time.time() > deadline:
+                upstream.request("DELETE", poll)
+                return
+            time.sleep(2)
     except Exception as e:  # noqa: BLE001 - the export runs again either way
         print(f"Could not discard the interrupted upstream export {poll}: {e}", flush=True)
 
@@ -1140,8 +1150,9 @@ def resume_jobs(upstream: Upstream) -> int:
     """At startup: run again, from scratch, the jobs a stop interrupted (accepted or running)."""
     resumed = STORE.interrupted()
     for r in resumed:
-        if r["upstream_poll"]:  # the HAPI job it was waiting on: not needed any more
-            discard_interrupted_upstream(upstream, r["upstream_poll"])
+        if r["upstream_poll"]:  # the HAPI job it was waiting on: not needed any more (in the background)
+            threading.Thread(target=discard_interrupted_upstream, args=(upstream, r["upstream_poll"]),
+                             daemon=True).start()
         row = STORE.get(r["id"])
         job = ExportJob.from_row(upstream, row)
         threading.Thread(target=job.run, args=(row["public_base"],), daemon=True).start()
