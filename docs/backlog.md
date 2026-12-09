@@ -5,7 +5,8 @@ limits the scale benchmark measured, making the FHIR APIs reliable under failure
 strengthening the security and conformance evidence. It continues the numbering of the README
 roadmap (Phases 1 to 7): Phase 8 is release v3.6.0, Phase 9 v3.7.0 and Phase 10 v3.8.0. v3.8.0
 closes the phase: items found along the way go to the list at the end, not into a release, and
-the scope does not grow past it.
+the scope does not grow past it. Phase 11 (v3.9.0, decided 2026-12-08 after v3.8.0) resolves the
+findings of Phases 9 and 10 and the open items of that list; it adds no new scope.
 
 The project stays an experimental reference architecture on synthetic data, runnable locally at
 no cost. It is not a product and does not claim regulatory certification.
@@ -271,6 +272,18 @@ Detailed at design time. 9.1, 9.2 and 9.5 are independent; 9.3 follows 9.0 and 9
 | 10.4 | Controlled security defect injection: a clean baseline, labelled defects, external suites and probes, expected against detected, masked and inconclusive cases | recommended, if 10.3 shows it feasible | L | 10.3 |
 | 10.5 | Traceability matrix: guide, version, requirement, reference, component, test, result, evidence, limitation; built up from v3.6.0 on | recommended | M | — |
 
+## Phase 11 – v3.9.0: Findings
+
+Decided with the user on 2026-12-08: alternative A for 11.1, PostgreSQL by default for 11.2,
+the issue on Inferno's SMART kit for 11.3. Done in the order 11.4, 11.3, 11.2, 11.1.
+
+| ID | Item | Class | Size | Depends on |
+|---|---|---|---|---|
+| 11.1 | Provider Access about 15 times slower than Patient Access (9.3): a per-provider cache in the gateway, read again only when the attribution list or the opt-outs change (a cheap probe, like the revocation list); an opt-out must still apply to the next request; k6 before and after, target p50 at most twice Patient Access | required | M | 11.2 |
+| 11.2 | HAPI on PostgreSQL by default (CI too) and an incremental publish (changes and deletions); CI time and 30x measured; the failure matrix's "a HAPI restart empties it" gets a check | required | M–L | — |
+| 11.3 | Inferno (10.3): `authorization_endpoint` kept out of the Provider Access discovery, the kit-against-spec difference documented and reported to the kit; the validator ready for the kits' guides before they run | required | S | — |
+| 11.4 | Found along the way: `logs/` ignored; the legacy database image pinned (base image digest and wal2json version); the DuckLake commit conflict reproduced if possible, fewer dbt threads against more retries measured, otherwise documented | required | S–M | — |
+
 ## Future perspectives (not planned)
 
 Extensions of the prior authorization exchange (more services per request, partial decisions,
@@ -282,6 +295,7 @@ of this phase and carry no commitment. The state machine of the current flow is 
 Problems outside the current items. They are not added to a release automatically.
 
 - A `logs/` directory (dbt's log) appears in the repository root and is not ignored by git.
+  **Fixed** in item 11.4 (`.gitignore`).
 - The scale benchmark's "pipeline of another ref" laid the ref's `dbt`, `ingestion`, `legacy_db`
   and `fhir` over the harness commit's, so files only the harness had stayed: the first run of 8.8's
   campaign (47930189592, pipeline `026d9cc`) failed at 10x on 8.11's unit tests run against the
@@ -293,7 +307,8 @@ Problems outside the current items. They are not added to a release automaticall
   report the extra models' time in the reused runs.
 - The legacy database image is built from `postgres:16` (a moving tag) with an unpinned
   `apt-get install postgresql-16-wal2json`; two local runs of 8.1 recorded different image ids for
-  it (found by the evidence comparison).
+  it (found by the evidence comparison). **Fixed** in item 11.4: the base image pinned by digest
+  (PostgreSQL 16.16 on Debian 13.8) and wal2json by its package version (2.7-2.pgdg13+1).
 - The change batch (`legacy_db/seed/simulate_changes.py`) is not repeatable with a seed: it picks
   rows with Postgres's `ORDER BY random()` and uses the clock, so the figures after it vary between
   runs with the same seed (found by the first `scale-evidence` comparison). It bears on 8.2's
@@ -305,7 +320,10 @@ Problems outside the current items. They are not added to a release automaticall
 - One of four local 1x benchmarks (2026-11-30) failed in `dbt_rebuild`: DuckLake could not commit
   `fct_claims` (`duplicate key value violates unique constraint "ducklake_snapshot_pkey"`, after
   the 10 retries of `ducklake_max_retry_count`); the rerun passed. dbt runs 4 models at once
-  against one catalog; whether that is the cause is not established.
+  against one catalog; whether that is the cause is not established. Item 11.4: reproduced by
+  `spikes/ducklake/stress.py` (workflow `ducklake-stress.yml`) 3 times in 100 dbt runs with
+  DuckLake's default of 10 retries, never in 40 with 100, which `dbt/profiles.yml` now sets (see
+  the results).
 - 2026-12-07: tx.fhir.org changed its answer for the NUBC revenue codes (licensed, not
   distributed): instead of "could not be found" it reports each code as unknown in a version 1.0.0
   of the code system, with an information issue that the code system could not be resolved, and
@@ -318,15 +336,17 @@ Problems outside the current items. They are not added to a release automaticall
 - Phase 9 (item 9.3): Provider Access about 15 times slower than Patient Access (p50 about 890 ms):
   every request reads the attribution list and every opt-out from HAPI, uncached. Planned for
   Phase 11 (v3.9.0): a per-provider cache in the gateway, read again only when the list or the
-  opt-outs change.
+  opt-outs change. **Done** in item 11.1.
 - Phase 9 (item 9.0): HAPI's in-memory H2 runs out of memory at 10x and empties on a restart;
   PostgreSQL holds 30x. Planned for Phase 11: HAPI on PostgreSQL by default, with an incremental
-  publish.
+  publish. **Done** in item 11.2.
 - Phase 10 (item 10.3): Inferno's SMART kit requires `authorization_endpoint` of a Backend
   Services-only server, which SMART 2.2.0 makes conditional; reported as
   [inferno-framework/smart-app-launch-test-kit#121](https://github.com/inferno-framework/smart-app-launch-test-kit/issues/121),
   the Provider Access discovery left as it is. Three CARIN tests could not reach the validator while
-  it installed a package on demand; planned for Phase 11: load the guides' packages first.
+  it installed a package on demand; planned for Phase 11: load the guides' packages first. **Done**
+  in item 11.3: the cause was the validator killed for memory after the warm-up; restarted before
+  each kit, every test reaches it.
 
 ## Status
 
@@ -355,3 +375,7 @@ Problems outside the current items. They are not added to a release automaticall
 | 10.3 | done (PR #49, 2026-12-08; spike, a report): seven Inferno kits pinned to commits run headless in `inferno.yml`; Bulk Data 2.0.0 and SMART 2.2.0 comparable (12 differ by design: the plain `$export`), CARIN, PDex, CRD, DTR and PAS at other versions (inconclusive by version); found and fixed: CORS on the discovery documents; found: `authorization_endpoint` (kit stricter than SMART 2.2 for a Backend Services-only API), the validator installing packages on demand |
 | 10.4 | done (PR #49, 2026-12-08): twelve labelled defects, each alone; first run as expected for nine, D05 masked by the answer check as expected, two blind spots of the project's checks (wrong `client_assertion_type`, no `expires_in`) seen only by Inferno and now checked, and Inferno's discovery found not to check `private_key_jwt` |
 | 10.5 | done (PR #49, 2026-12-08): `docs/traceability/requirements.csv` (51 requirements the project implements), `make traceability` in CI, failing on a missing or failed check |
+| 11.4 | done (PRs #50 and #51, 2026-12-08; [results.md](results.md#ducklake-commit-conflict-item-114)): `logs/` ignored; the legacy database image pinned (base image digest, wal2json version); the DuckLake commit conflict reproduced 3 times in 100 dbt runs with the default 10 retries, never in 40 with 100, which `dbt/profiles.yml` now sets (one thread also avoids it, at about 70% more time) |
+| 11.3 | done (PRs #50 and #51, 2026-12-08; [results.md](results.md#inferno-item-113)): `authorization_endpoint` left out of the Provider Access discovery, reported as smart-app-launch-test-kit#121; the validator mounts the kits' guide tarballs and loads them first, and is restarted before each kit (it was killed for memory after the warm-up): every test reaches it; found once it did and fixed: the Provider Access CapabilityStatement's `oauth-uris` without `authorize` (left out for Backend Services only, checked) |
+| 11.2 | done (PR #50, 2026-12-08; [results.md](results.md#hapi-on-postgresql-and-the-incremental-publish-item-112)): HAPI on PostgreSQL (`fhir-db`) by default, H2 kept for `make scale-api`; the incremental publish (191 and 198 of about 42,600 resources sent after the change batch, a second publish sends nothing, a restart keeps the data) checked in CI by `make fhir-publish-check`; `make fhir-reset`; the first publish 207 -> 122 s in CI; found and fixed: HAPI's reused counts, the state table race, an interrupted export's leftover files; the incremental publish at 30x not measured |
+| 11.1 | done, target not met (PRs #50 and #51, 2026-12-08; [results.md](results.md#provider-access-cache-item-111)): the gateway caches each attribution list and the opt-outs and asks only whether they changed (a conditional read, Consent's type history); Provider Access p50 about 890 ms -> 55-93 ms, 1.7 -> 20 requests a second, an opt-out still applies to the next request; 2.5-4.4 times Patient Access against a target of 2 |

@@ -328,44 +328,48 @@ class ProviderCache:
 
     Before, every Provider Access request read the provider's whole attribution list and searched
     every opt-out (benchmark of item 9.3: about 15 times slower than Patient Access). Each request
-    now asks the server two small questions instead: the list's version (a summary search, without
-    its members) and, for the opt-outs, how many there are and when the newest changed (one entry,
-    sorted by _lastUpdated). The full read runs only when the answer differs from the cached one, so
-    an opt-out or a list published a moment ago still applies to the next request, as before. The
-    opt-outs in force also depend on the day (their periods), which is part of the key.
+    now asks the server two small questions instead: whether the list changed (a conditional read
+    with its version, If-None-Match, answered 304 Not Modified without a body), and what the newest
+    change to any Consent is (Consent's type history, one entry: a create, an update or a delete).
+    The full read runs only when the answer differs from the cached one, so an opt-out or a list
+    published a moment ago still applies to the next request, as before. The opt-outs in force also
+    depend on the day (their periods), which is part of the key. A first version asked with counted
+    searches (_total=accurate): half the time of no cache, not enough.
     """
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.groups: dict[str, tuple[tuple, dict]] = {}
+        self.groups: dict[str, dict] = {}
         self.opt_outs: tuple[tuple, set[str]] | None = None
 
-    @staticmethod
-    def probe(upstream: Upstream, query: str) -> tuple:
-        status, bundle = upstream.json("GET", query)
-        if status != 200:
-            raise FhirError(502, f"Upstream search {query} failed with HTTP {status}")
-        first = (bundle.get("entry") or [{}])[0].get("resource", {})
-        meta = first.get("meta", {})
-        return bundle.get("total"), first.get("id"), meta.get("versionId"), meta.get("lastUpdated")
-
     def group(self, upstream: Upstream, group_id: str) -> dict | None:
-        key = self.probe(upstream, f"Group?_id={urllib.parse.quote(group_id)}&_summary=true&_total=accurate")
-        if not key[0]:
-            return None
         with self.lock:
             cached = self.groups.get(group_id)
-        if cached and cached[0] == key:
-            return cached[1]
-        group = upstream.read("Group", group_id)
-        if group is not None:
+        version = (cached or {}).get("meta", {}).get("versionId")
+        headers = {"Accept": "application/fhir+json", "Cache-Control": "no-cache",
+                   **({"If-None-Match": f'W/"{version}"'} if version else {})}
+        status, _, data = upstream.request("GET", f"Group/{urllib.parse.quote(group_id)}", headers=headers)
+        if status == 304 and cached:
+            return cached
+        if status in (404, 410):
             with self.lock:
-                self.groups[group_id] = (key, group)
+                self.groups.pop(group_id, None)
+            return None
+        if status != 200:
+            raise FhirError(502, f"Upstream read Group/{group_id} failed with HTTP {status}")
+        group = json.loads(data)
+        with self.lock:
+            self.groups[group_id] = group
         return group
 
     def opted_out(self, upstream: Upstream, day: date) -> set[str]:
-        key = (day, *self.probe(upstream, f"Consent?_profile={urllib.parse.quote(PROVIDER_CONSENT)}"
-                                          "&_sort=-_lastUpdated&_count=1&_total=accurate"))
+        status, history = upstream.json("GET", "Consent/_history?_count=1")
+        if status != 200:
+            raise FhirError(502, f"Upstream Consent history failed with HTTP {status}")
+        newest = (history.get("entry") or [{}])[0]
+        key = (day, newest.get("fullUrl"), json.dumps(newest.get("request"), sort_keys=True),
+               json.dumps(newest.get("response"), sort_keys=True),
+               json.dumps(newest.get("resource", {}).get("meta", {}), sort_keys=True))
         with self.lock:
             cached = self.opt_outs
         if cached and cached[0] == key:

@@ -4,8 +4,8 @@ One local 1x benchmark of four (2026-11-30) failed in dbt_rebuild: DuckLake coul
 model ("duplicate key value violates unique constraint ducklake_snapshot_pkey") after its 10
 retries. dbt runs 4 models at once (threads: 4) against one catalog. This runs `dbt run` again and
 again on the built 1x lakehouse and counts the runs that fail on a commit conflict, first as
-configured; only if that reproduces the conflict, then with each remedy: dbt with one thread, and
-DuckLake with more retries (ducklake_max_retry_count).
+configured (since the close-out of item 11.4, 100 retries of ducklake_max_retry_count), then with
+DuckLake's default of 10 retries, and with one thread only if the configuration still conflicts.
 
 Usage (after make dbt): python spikes/ducklake/stress.py [--runs 20]
 Writes data/ducklake_stress.json.
@@ -30,7 +30,9 @@ def profiles(threads: int, retries: int | None) -> Path:
     """A copy of dbt/profiles.yml with these threads and, if given, DuckLake's retry count."""
     text = (ROOT / "dbt" / "profiles.yml").read_text()
     text = re.sub(r"threads: \d+", f"threads: {threads}", text)
-    if retries is not None:
+    if retries is not None and "ducklake_max_retry_count:" in text:
+        text = re.sub(r"ducklake_max_retry_count: \d+", f"ducklake_max_retry_count: {retries}", text)
+    elif retries is not None:
         text = text.replace("      threads:", f"      settings:\n        ducklake_max_retry_count: {retries}\n"
                                                "      threads:", 1)
     out = Path(tempfile.mkdtemp(prefix="dbt-profiles-"))
@@ -63,10 +65,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", type=int, default=20)
     args = ap.parse_args()
-    out = [series("as configured (4 threads, 10 retries)", args.runs, 4, None)]
+    # Since item 11.4's close-out the profile sets 100 retries; DuckLake's default (10) is run too,
+    # as the comparison, and one thread only if the configuration still conflicts.
+    out = [series("as configured (4 threads, 100 retries)", args.runs, 4, None),
+           series("DuckLake's default (4 threads, 10 retries)", args.runs, 4, 10)]
     if out[0]["conflicts"]:
         out.append(series("one thread", args.runs, 1, None))
-        out.append(series("4 threads, 100 retries", args.runs, 4, 100))
     (ROOT / "data" / "ducklake_stress.json").write_text(json.dumps(out, indent=1))
     for s in out:
         print(f"{s['series']}: {s['conflicts']} conflicts, {s['failed']} failed of {s['runs']}, "

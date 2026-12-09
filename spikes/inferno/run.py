@@ -259,6 +259,9 @@ def report(summaries: list[dict]) -> str:
     for s in summaries:
         for d in s.get("by_design", []):
             out += [f"- {s['id']}, differs by design (`{d['test']}`): {d['reason']}"]
+    out += ["", "Resource validator (restarted before each kit), its state before and after each kit:", ""]
+    out += [f"- {s['id']}: before `{s.get('validator_before', '?')}`, after `{s.get('validator_after', '?')}`"
+            for s in summaries]
     out.append("")
     for s in summaries:
         if s["failed"]:
@@ -291,13 +294,7 @@ def prepare(kits: list[dict]) -> None:
             shutil.copyfile(tgz, igs / tgz.name)
     sh("docker", "run", "-d", "--name", VALIDATOR, "-p", "3500:3500", "-e", "SESSION_CACHE_DURATION=-1",
        "-v", f"{igs}:/app/igs:ro", VALIDATOR_IMAGE, capture_output=True)
-    for _ in range(90):  # the validator loads the core packages first (about a minute)
-        probe = sh("curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://localhost:3500/validator/version",
-                   check=False, capture_output=True).stdout
-        if probe.startswith("2"):
-            break
-        time.sleep(5)
-    print(f"validator: HTTP {probe}", flush=True)
+    validator_ready()
     # Each guide loaded once before the kits run: the first request for a guide installs its
     # dependencies (up to a minute).
     for ig in sorted(f"igs/{t.name}" for t in igs.glob("*.tgz")):
@@ -311,8 +308,35 @@ def prepare(kits: list[dict]) -> None:
         print(f"validator: {ig} loaded, HTTP {loaded}, {time.time() - started:.0f} s", flush=True)
 
 
+def validator_ready() -> None:
+    for _ in range(90):  # the validator loads the core packages first (about a minute)
+        probe = sh("curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://localhost:3500/validator/version",
+                   check=False, capture_output=True).stdout
+        if probe.startswith("2"):
+            break
+        time.sleep(5)
+    print(f"validator: HTTP {probe}", flush=True)
+
+
+def validator_state() -> str:
+    """The validator container's state: status, whether the kernel killed it for memory, exit code."""
+    return sh("docker", "inspect", "-f", "{{.State.Status}} oom_killed={{.State.OOMKilled}} exit={{.State.ExitCode}}",
+              VALIDATOR, check=False, capture_output=True).stdout.strip() or "absent"
+
+
+def validator_restart() -> str:
+    """Restarted before each kit (item 11.3, close-out): the validator keeps every session it opens,
+    each with its guides loaded, and grows until the kernel stops it beside the APIs (the kits then
+    found nothing listening: "Connection failed to validator"). The guides' packages, installed by
+    the warm-up, stay on the container's disk. Returns the state found before the restart."""
+    before = validator_state()
+    sh("docker", "restart", VALIDATOR, check=False, capture_output=True)
+    validator_ready()
+    return before
+
+
 def teardown() -> None:
-    logs = sh("docker", "logs", "--tail", "400", VALIDATOR, check=False, capture_output=True)
+    logs = sh("docker", "logs", VALIDATOR, check=False, capture_output=True)
     (OUT / "validator.log").write_text((logs.stdout or "") + (logs.stderr or ""))
     sh("docker", "rm", "-f", VALIDATOR, check=False, capture_output=True)
 
@@ -329,8 +353,12 @@ def main() -> None:
     try:
         for kit in kits:
             print(f"[{time.strftime('%H:%M:%S')}] {kit['id']}: {kit['suite']}", flush=True)
+            before = validator_restart()
+            print(f"validator before {kit['id']}: {before}", flush=True)
             try:
                 summaries.append(run_kit(kit, SUBJECTS))
+                summaries[-1]["validator_before"] = before
+                summaries[-1]["validator_after"] = validator_state()
             except Exception as e:  # noqa: BLE001 - one kit's failure is a result
                 summaries.append({"id": kit["id"], "kit": kit["kit"], "ref": kit["ref"], "suite": kit["suite"],
                                   "guide": kit["guide"], "kit_versions": kit["kit_versions"],

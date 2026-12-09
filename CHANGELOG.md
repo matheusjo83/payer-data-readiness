@@ -4,6 +4,24 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
+## [3.9.0] – 2026-12-09
+
+Phase 11: the findings of Phases 9 and 10 and the items found along the way ([backlog](docs/backlog.md), [results](docs/results.md#findings-phase-11)).
+
+- **HAPI on PostgreSQL** (item 11.2): both FHIR servers keep their data on PostgreSQL by default
+  (`fhir-db`), in CI too; the publish is incremental (only new and changed resources sent, those
+  gone from gold deleted), checked in CI by `make fhir-publish-check` (only the changes, nothing on
+  a second publish, the data kept across a HAPI restart); `make fhir-reset`.
+- **Provider Access cache** (item 11.1): the gateway caches each attribution list and the opt-outs
+  and asks HAPI only whether they changed; p50 from about 890 ms to 55–93 ms, an opt-out still
+  applying to the next request; 2.5–4.4 times Patient Access, short of the target of 2.
+- **Inferno** (item 11.3): the resource validator, found killed for memory, restarted before each
+  kit, so every test reaches it; the Provider Access CapabilityStatement no longer carries an
+  `oauth-uris` extension without `authorize`; the `authorization_endpoint` difference reported to
+  the SMART kit (#121).
+- **Found along the way** (item 11.4): DuckLake retries a commit up to 100 times (the default 10
+  failed 3 dbt runs of 100); the legacy database image pinned; `logs/` ignored.
+
 ## [3.8.0] – 2026-12-08
 
 Phase 10: security and conformance ([backlog](docs/backlog.md), [results](docs/results.md#security-and-conformance-phase-10)).

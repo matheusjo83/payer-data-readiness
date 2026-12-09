@@ -1590,7 +1590,7 @@ rotation, revocation (RFC 7009) and introspection (RFC 7662).
 
 ### Checks added (items 10.1, 10.2)
 
-`make fhir-security-check` went from 74 to 110 checks, every one passed:
+`make fhir-security-check` went from 74 to 110 checks, every one passed (112 since item 11.3):
 
 | Group | Checks | What it shows |
 |---|---:|---|
@@ -1698,6 +1698,132 @@ Data, CARIN BB, PDex, HRex, CRD, DTR, PAS, the CMS rule and the access audit), e
 reference, component and the checks that cover it. `make traceability` (in CI, after the FHIR
 validation) reads the reports of the run and fails if a cited check is missing or failed: 51
 of 51 passed ([the matrix of CI 48149215845](traceability/README.md)).
+
+## Findings (Phase 11)
+
+From the Phase 11 pull requests (#50 and its close-out #51): main's CI 48202517087 after #50 (every
+check passed), the FHIR API benchmarks 48178196448 (before), 48193697040 (first version) and 48210051130 (second version), the Inferno workflows 48193697143,
+48210051122 and 48215865332, and the DuckLake stress workflows 48171616206, 48178196569, 48185197911, 48193697123
+and 48210051221.
+
+### HAPI on PostgreSQL and the incremental publish (item 11.2)
+
+Both HAPI servers keep their data on PostgreSQL 16 (`fhir-db`), in CI too. The publish sends only
+what changed since the last one (its state per server in `fhir-db`). `make fhir-publish-check`, in
+CI after the change batch, rebuilds gold and publishes again (main's CI 48202517087):
+
+| Server | Resources | Sent | New among them | Deleted | Time |
+|---|---:|---:|---:|---:|---:|
+| Patient Access | 42,588 | 191 | 81 | 13 | 6.5 s |
+| Provider Access | 43,023 | 198 | 84 | 13 | 5.2 s |
+
+11 of 11 checks passed: only the changes sent or deleted, every resource counted once, the changed
+resources on each server equal to gold (15 and 19 read), the deleted ones gone (404 or 410), a second
+publish sending and deleting nothing (9.9 s for both servers), the totals equal to gold, and the same
+totals after both HAPI servers restarted (44.2 s). The first publish to empty servers took 122 s in
+CI, against 207 s on H2 in main's run before (48164504644); with the new step (100 s), the whole CI
+run took 31 min 48 s against 33 min 14 s.
+
+Found with PostgreSQL and fixed: HAPI reused a count from before the last publish (the publish then
+found the server short and sent everything again; requests now carry `Cache-Control: no-cache`);
+both servers' publishes raced on creating the state table (now under an advisory lock); and an
+export interrupted by a gateway restart left the files HAPI's running job had already written,
+since cancelling a running HAPI job keeps them (the job is now waited for, then its files deleted).
+The incremental publish at 30x was not measured: item 9.0's first publish of 30x on PostgreSQL (109
+minutes, 21.9 GB) stands.
+
+### Provider Access cache (item 11.1)
+
+The Provider Access gateway keeps each attribution list and the opt-outs in force in memory and asks
+HAPI on every request only whether they changed (architecture.md). A first version asked with
+counted searches (`_total=accurate`); the second, kept, asks the list with a conditional read
+(`If-None-Match`, 304 when unchanged) and the opt-outs with Consent's type history (one entry). The
+provider checks' "an opt-out added after the list was built" passes with both: an opt-out published
+a moment ago applies to the next request. `make fhir-perf` (k6, three minutes, the same scenarios as
+item 9.3), p50 in ms:
+
+| Request | 9.3, H2, no cache (48003458383) | PostgreSQL, no cache (48178196448) | First version (48193697040) | Second version (48210051130) |
+|---|---:|---:|---:|---:|
+| Provider Access: read the attribution list | 889.5 | about 450–490 | 78.9 | 71.9 |
+| Provider Access: read a member | 874.0 | | 69.7 | 54.9 |
+| Provider Access: search a member's claims | 932.9 | | 93.3 | 93.0 |
+| Patient Access: read the patient | 20.7 | 18–44 (the three reads) | 13.9 | 16.4 |
+| Patient Access: a page of claims | 62.1 | | 29.3 | 36.8 |
+| Provider Access requests a second | 1.7 | | 18.1 | 20.2 |
+
+- **Provider Access went from about 15 times to 2.5–4.4 times Patient Access** (comparable reads in
+  the same run: the claims search against a page of claims 2.5 times, a member's read against the
+  patient's 3.3 times). The target, at most twice, is **not met**: the gateway still makes two small
+  requests to HAPI before the one it forwards, where Patient Access forwards directly. Throughput
+  went from 1.7 to about 20 Provider Access requests a second, with no errors.
+- One runner per run, and the runners differ: the first version measured 155–237 ms in an earlier
+  run of the same code (48188423547) and 70–93 ms in this one; the ratio to Patient Access in the
+  same run is the figure to compare. The second version lowered it in every comparable read (for
+  the list's read from 5.7 to 4.4 times) on a run where Patient Access itself was 18–25% slower.
+- Removing the remaining gap needs no request to HAPI per call (a change feed from the publish, or
+  a short time-to-live with a revocation lag): left as a finding, since the user chose that an
+  opt-out apply to the next request.
+
+### Inferno (item 11.3)
+
+Two findings of item 10.3's spike.
+
+- **`authorization_endpoint`.** Inferno's SMART kit requires it of the Provider Access API's
+  discovery, which offers Backend Services only; SMART 2.2.0 requires it only of a server offering a
+  launch. Left as it is, and reported to the kit as
+  [inferno-framework/smart-app-launch-test-kit#121](https://github.com/inferno-framework/smart-app-launch-test-kit/issues/121):
+  the three SMART and one Bulk Data failures stay, labelled.
+- **The resource validator.** In item 10.3's run three CARIN tests could not reach it, which looked
+  like a package installed on demand. The kits ask the validator for their guides by a local path
+  (`igs/<file>.tgz`, shipped in each kit), so the spike now mounts every kit's tarballs at `/app/igs`
+  and loads each guide once before the kits run. That was not enough: in #50's run (48193697143)
+  eight tests in four kits still found no validator, and its log showed no request after the
+  warm-up. The close-out records the container's state before and after each kit, and restarts it
+  before each one (the installed packages stay on its disk). Its run (48210051122) found the
+  validator **killed by the kernel for memory** before the first kit (`exited oom_killed=true
+  exit=137`): it keeps every session it opens, each with its guides loaded, with a heap of up to
+  13 GB, beside the APIs on a 16 GB runner. Restarted before each kit, it stayed up through every kit,
+  no test failed to reach it, and 19 validations ran.
+
+What the validator then found:
+
+| Test | Result | Why |
+|---|---|---|
+| CARIN conformance support; PDex `$member-match` one match, no match, multiple matches (profiles) | passed | |
+| CARIN Coverage and Organization validation | failed, by version | the kit's 2.0.0 profiles require `meta.profile` with version 2.0; the project declares 2.1.0 |
+| DTR and PAS: the Provider Access CapabilityStatement | failed, **fixed** | it carried SMART's `oauth-uris` extension (deprecated in SMART 2) with a token endpoint only, and the extension requires `authorize`, which a Backend Services-only API does not have: the extension is now left out there (its token endpoint is in the discovery), and `make fhir-security-check` checks both APIs' extension (112 checks) |
+
+The close-out's last run (48215865332), after the fix, found the validator killed for memory again
+before the first kit and up through every kit after its restart, no test failing to reach it, and the
+`oauth-uris` error gone. The two CapabilityStatement tests now fail on what the kits' later versions
+require and the project's 2.1.0 does not implement: DTR 2.2.0's adaptive questionnaire operations
+(`$next-question`, `$log-questionnaire-errors`; dynamic questionnaires are a future perspective) and
+PAS 2.2.1's `update` on Subscription. Kits for the versions the project implements are unchanged
+(Bulk Data 12 passed, SMART 11, their failures the `authorization_endpoint` and the TLS).
+
+### DuckLake commit conflict (item 11.4)
+
+`spikes/ducklake/stress.py` (workflow `ducklake-stress.yml`) runs `dbt run` 20 times in a row on
+the built 1x lakehouse and counts the runs that fail on a commit conflict. dbt builds four models at
+once against one catalog.
+
+| Run | DuckLake's default, 10 retries | 100 retries | One thread |
+|---|---|---|---|
+| 48171616206, 48178196569, 48185197911 | 0 of 60 | | |
+| 48193697123 (#50's head) | 1 of 20 (median 22.0 s) | 0 of 20 (27.7 s) | 0 of 20 (37.4 s) |
+| 48210051221 (#51) | 2 of 20 (26.6 s) | 0 of 20 (23.1 s) | |
+| **Total** | **3 of 100** | **0 of 40** | 0 of 20 |
+
+The conflict is the one of 2026-11-30 (`Failed to commit DuckLake transaction`, the snapshot's
+primary key, on models such as `cdc_latency`): two of dbt's parallel commits collide on the
+catalog's snapshot id and the 10 retries run out. `dbt/profiles.yml` now sets
+`ducklake_max_retry_count: 100`, which costs nothing when no commit collides (its runs' medians are
+within the runners' spread); one thread would also avoid it, at about 70% more time. 0 of 40 does
+not prove the conflict gone: the spike keeps running the configuration and DuckLake's default side
+by side.
+
+The other two items found along the way: `logs/` is ignored by git, and the legacy database image is
+pinned (`postgres:16` by digest, PostgreSQL 16.16 on Debian 13.8, and wal2json 2.7-2.pgdg13+1).
 
 ## Documentation and test coverage
 

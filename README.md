@@ -158,11 +158,14 @@ make fhir-validate        # validate a sample against base FHIR R4 only
 FHIR APIs:
 
 ```bash
-make fhir-up              # start the FHIR servers empty, the SMART authorization server (http://localhost:8093)
+make fhir-up              # start the FHIR servers (data kept on PostgreSQL, fhir-db), the SMART authorization server (http://localhost:8093)
                           #   and the gateways: Patient Access at http://localhost:8090/fhir,
                           #   Provider Access and Payer-to-Payer at http://localhost:8092/fhir
                           #   (and at http://localhost:8095/fhir, keeping exports 20 s, for the expiry checks)
 make fhir-publish         # register the SMART clients (make fhir-clients) and load the gold FHIR resources into both
+                          #   (incremental: only what changed since the last publish; --full sends everything)
+make fhir-publish-check   # the incremental publish after a change to gold, a second publish, a HAPI restart
+make fhir-reset           # empty both FHIR servers and the publish's state
 make fhir-api-check       # check the Patient Access server against gold: counts, CARIN/PDex searches, Bulk $export
 make fhir-provider-api-check  # check the gateway against gold: attribution, $davinci-data-export, opt-outs, $bulk-member-match
 make fhir-security-check  # check the SMART authorization: tokens, a member's own data only, attribution and opt-outs
@@ -230,7 +233,7 @@ result against a full rebuild and against Postgres.
 **Continuous integration.** On every pull request and push to `main`, GitHub Actions
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `make up fhir-up seed pbm synthea ingest
 slot-drill dbt conformance fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check
-fhir-prior-auth-check fhir-validate-all cdc-check dq-archive-test dq-snapshot dq-history dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
+fhir-prior-auth-check fhir-validate-all cdc-check dbt fhir-publish-check dq-archive-test dq-snapshot dq-history dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
 `fhir-validate-*` samples with IGs in one HL7 validator run). The run fails
 if the slot drill fails, if a model or data test fails, if any shareable SQL on FHIR test fails, if
 the HL7 validator reports an error against the CARIN Blue Button or PDex profiles in the samples or
@@ -268,11 +271,11 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 | FHIR validation     | 0 errors and 0 warnings on a 1,600-resource sample against the CARIN Blue Button 2.1.0 profiles and on 547 prior authorizations against Da Vinci PDex 2.1.0, references resolved, codes checked by tx.fhir.org (warnings the data cannot remove counted apart, with their reason); 1,000 of 1,000 failed CARIN before remediation |
 | FHIR API            | 42,550 resources (32,224 ExplanationOfBenefit, 3,000 of them prior authorizations) served by HAPI FHIR; 143 of 143 checks of counts, CARIN and PDex searches and a Bulk $export passed, every exported resource equal to gold |
 | Provider Access and Payer-to-Payer | 300 attribution lists from claims, 89 opted-out members left out and checked again at export; claims without financial data valid against the CARIN Basis profiles, attribution lists and opt-outs against PDex 2.1.0 (0 errors); 154 of 154 checks through the PDex gateway passed, including an opt-out added after the list was built, a 22-member `$bulk-member-match`, a consent that ends or is revoked before the export, and export files that expire |
-| API security        | SMART App Launch (PKCE) for Patient Access and SMART Backend Services (signed JWTs) for Provider Access and Payer-to-Payer; 110 of 110 checks passed: a member's app sees only that member, a provider only members on its list who have not opted out (an opt-out applies to the next search), another payer only its own match groups, which only it may delete |
+| API security        | SMART App Launch (PKCE) for Patient Access and SMART Backend Services (signed JWTs) for Provider Access and Payer-to-Payer; 112 of 112 checks passed: a member's app sees only that member, a provider only members on its list who have not opted out (an opt-out applies to the next search), another payer only its own match groups, which only it may delete |
 | Prior authorization | Da Vinci CRD, DTR and PAS 2.1.0 on the payer side: 102 of 102 checks passed for 9 requests from two providers' simulated EHRs, from the order (coverage requirements) through the questionnaire, the submission (approved or pended on arrival), the reviewer's decisions and the Subscription notifications (kept across a restart, retried with backoff, only to registered endpoints), to the legacy tables, gold (PDex) and the member's app; the exchange validates with 0 errors and 0 warnings |
 | Data quality history | Every CI run of `main` since the first and each new run's 339 metrics in `gold.quality_history`, with a dashboard; every finished run archived for good on the append-only branch `quality-history` (26 runs), from which the history rebuilds row for row without any artifact; 50 of 50 checks of the snapshot, the history, the archive and the dashboard against their sources passed |
 | Scale benchmark     | The data pipeline at 1×, 10× and 30× the base volumes (150,000 members and 750,000 claims at 30×) on a 16 GB runner: the incremental current state in 13 s against 45 minutes for a full rebuild, equal to Postgres at every factor; the full build was 95% the terminology check, which item 8.2's join plan made 92.8% faster at 30× (the build 2,814 to 329 s, same output); Splink's candidate pairs grow with the square of the volume (67 million at 30×) and its recall falls from 96.3% to 80.0%, so the identity quality gates fail at 10× and 30×; each run leaves an evidence package per factor whose 45 facts state their provenance, all recorded since item 8.1 (14 of 45 for the v3.5.0 run, packaged afterwards); the consolidated benchmark of v3.6.0 (item 8.8, three runs per stage): the full build at 30× from 2,814 to 201 s, the whole benchmark from 95 to 8 minutes, peak memory 9.7 GB |
-| FHIR API in operation | k6, five scenarios on the base volume: no errors in about 29,000 requests, Patient Access p50 21–62 ms, Provider Access about 890 ms (an uncached read of the attribution list and the opt-outs on every request), a Bulk Export in about 20 s; 12 of 12 failure checks (expired token, concurrency, duplicates, the payer's database and HAPI down); HAPI's in-memory H2 runs out of memory at 10× and 30×, HAPI on PostgreSQL takes the 2.5 million resources of 30× in 109 minutes (21.9 GB) |
+| FHIR API in operation | k6, five scenarios on the base volume: no errors in about 29,000 requests, Patient Access p50 21–62 ms, Provider Access about 890 ms, 55–93 ms since item 11.1 (the attribution lists and opt-outs cached, re-read when they change; 2.5–4.4 times Patient Access), a Bulk Export in about 20 s; 12 of 12 failure checks (expired token, concurrency, duplicates, the payer's database and HAPI down); HAPI's in-memory H2 runs out of memory at 10× and 30×, HAPI on PostgreSQL takes the 2.5 million resources of 30× in 109 minutes (21.9 GB), and is the default since item 11.2, with an incremental publish (after the change batch about 190 of 42,600 resources sent, in 6 s; data kept across a restart) |
 | Terminology         | Every ICD-10-CM, NDC and place of service code in the 29,224 exported claims valid on its service date (CMS and FDA releases); CPT, NUBC and NCPDP codes counted as unverified |
 
 ## Roadmap
@@ -302,9 +305,7 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 - [x] **Phase 9 – The FHIR API in operation (v3.7.0):** a prior authorization state machine, Bulk Export jobs that survive a restart, one member's Payer-to-Payer consent revoked by either payer, a failure matrix with its checks, a k6 benchmark of the API, and HAPI measured at 10× and 30× (its in-memory H2 runs out of memory; PostgreSQL holds 30×)
 - [x] **Phase 10 – Security and conformance (v3.8.0):** the authorization server compared with Keycloak and hardened (persistent keys and grants, rotation, revocation, introspection), negative tests and an access audit without tokens, seven Inferno test kits, twelve seeded defects (expected against detected), a traceability matrix checked in CI
 
-Next, planned in [docs/backlog.md](docs/backlog.md):
-
-- [ ] **Phase 11 – Findings (v3.9.0):** the findings of Phases 9 and 10 and the open items found along the way
+- [x] **Phase 11 – Findings (v3.9.0):** HAPI on PostgreSQL with an incremental publish, the Provider Access gateway's cache of attribution lists and opt-outs, Inferno's resource validator reachable for every kit (it was killed for memory), DuckLake commit retries, and the legacy database image pinned
 
 ## Project structure
 

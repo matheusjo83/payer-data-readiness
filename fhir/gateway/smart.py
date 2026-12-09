@@ -196,12 +196,17 @@ def smart_configuration(auth_public: str, backend: bool) -> dict:
 
 
 def security(auth_public: str, backend: bool) -> dict:
-    """CapabilityStatement.rest.security: the SMART service and the OAuth endpoints."""
+    """CapabilityStatement.rest.security: the SMART service and, for App Launch, the OAuth endpoints.
+
+    The oauth-uris extension (deprecated by SMART 2 in favour of .well-known/smart-configuration)
+    requires an authorize endpoint, which a Backend Services-only API does not have: it is left out
+    there (item 11.3, close-out: with the validator reachable, Inferno's DTR and PAS kits found the
+    Provider Access CapabilityStatement invalid for it). Its token endpoint is in the discovery."""
     auth_public = auth_public.rstrip("/")
-    uris = [{"url": "token", "valueUri": f"{auth_public}/token"}]
-    if not backend:
-        uris.append({"url": "authorize", "valueUri": f"{auth_public}/authorize"})
-    return {"extension": [{"url": OAUTH_URIS, "extension": uris}],
+    oauth = [] if backend else [{"url": OAUTH_URIS, "extension": [
+        {"url": "token", "valueUri": f"{auth_public}/token"},
+        {"url": "authorize", "valueUri": f"{auth_public}/authorize"}]}]
+    return {**({"extension": oauth} if oauth else {}),
             "service": [{"coding": [{"system": SMART_SECURITY_SYSTEM, "code": "SMART-on-FHIR"}]}],
             "description": "SMART on FHIR: " + ("Backend Services (client credentials, private_key_jwt)" if backend
                                                 else "App Launch (authorization code with PKCE), patient scopes")}
