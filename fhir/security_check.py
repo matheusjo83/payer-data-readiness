@@ -166,6 +166,12 @@ def check_discovery(checks: Checks) -> None:
         codes = [c.get("code") for r in cs.get("rest", []) for s in r.get("security", {}).get("service", [])
                  for c in s.get("coding", [])]
         checks.add("discovery", f"{name}: CapabilityStatement security SMART-on-FHIR", True, "SMART-on-FHIR" in codes)
+        # The oauth-uris extension, where present, must carry both token and authorize (item 11.3).
+        uris = [sorted(e.get("url") for e in x.get("extension", [])) for r in cs.get("rest", [])
+                for x in r.get("security", {}).get("extension", []) if x.get("url", "").endswith("/oauth-uris")]
+        checks.add("discovery", f"{name}: CapabilityStatement oauth-uris "
+                   + ("absent (Backend Services only)" if backend else "with token and authorize"),
+                   [] if backend else [["authorize", "token"]], uris)
 
 
 def check_authentication(checks: Checks, member: str, patient_token: str, provider_token: str) -> None:
