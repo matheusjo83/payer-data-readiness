@@ -1,0 +1,87 @@
+# DuckLake commit conflicts under dbt's parallel models (item 11.4, a spike): dbt run again and
+# again on the CI's 1x lakehouse, counting the runs that fail on a commit conflict; the remedies
+# are measured only if the conflict reproduces. A report, not a gate. On pull requests that
+# change the spike.
+name: DuckLake stress
+
+on:
+  pull_request:
+    paths:
+      - spikes/ducklake/**
+      - .github/workflows/ducklake-stress.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ducklake-stress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Synthea only: CI's key (tools-ci-) holds the HL7 validator too.
+      - name: Cache tool jars
+        uses: actions/cache@v6
+        with:
+          path: tools/*.jar
+          key: tools-synthea-${{ hashFiles('scripts/generate_synthea.sh') }}
+
+      - name: Week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache code system releases
+        uses: actions/cache@v6
+        with:
+          path: |
+            data/terminology/*.zip
+            data/terminology/*.modified
+          key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Runner
+        run: |
+          nproc
+          free -m
+
+      - name: The pipeline, as in the CI
+        run: |
+          make up
+          make seed pbm synthea ingest dbt
+
+      - name: Stress
+        run: python spikes/ducklake/stress.py --runs 20
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ducklake-stress
+          if-no-files-found: ignore
+          path: data/ducklake_stress.json
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v

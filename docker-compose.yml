@@ -53,19 +53,50 @@ services:
       timeout: 5s
       retries: 10
 
+  # The HAPI servers' database (item 11.2): PostgreSQL 16, one database per server
+  # (hapi_patient, hapi_provider), in the volume fhir_db_data, so the data outlives
+  # the servers' containers (make fhir-up recreates them) and a restart; and the
+  # publish's state (fhir/publish.py), so it sends only what changed. Item 9.0 found
+  # HAPI's default in-memory H2 runs out of memory at 10x. make fhir-reset empties it.
+  fhir-db:
+    profiles: [api]
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    container_name: payer-fhir-db
+    environment:
+      POSTGRES_USER: hapi
+      POSTGRES_PASSWORD: hapi
+      POSTGRES_DB: hapi_patient
+    ports:
+      - "5435:5432"
+    volumes:
+      - fhir_db_data:/var/lib/postgresql/data
+      - ./fhir/server/postgres-init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hapi -d hapi_patient"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   # FHIR API (make fhir-up): a HAPI FHIR R4 server that fhir/publish.py loads from
-  # the gold FHIR models. Its database (H2) lives in the container, so recreating
-  # the container (make fhir-up does) starts from an empty server. No request
-  # validation: the resources are validated before they are published. No port
-  # on the host: clients reach it through fhir-gateway-patient, which checks
-  # their SMART access tokens.
+  # the gold FHIR models, on PostgreSQL (fhir-db). No request validation: the
+  # resources are validated before they are published. No port on the host:
+  # clients reach it through fhir-gateway-patient, which checks their SMART access
+  # tokens.
   fhir-server:
     profiles: [api]
     image: hapiproject/hapi:v8.12.0-2
     container_name: payer-fhir-server
+    depends_on:
+      fhir-db:
+        condition: service_healthy
     environment:
       hapi.fhir.fhir_version: R4
       hapi.fhir.bulk_export_enabled: "true"
+      spring.datasource.url: jdbc:postgresql://fhir-db:5432/hapi_patient
+      spring.datasource.username: hapi
+      spring.datasource.password: hapi
+      spring.datasource.driverClassName: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
 
   # Provider Access and Payer-to-Payer APIs (CMS-0057-F): a second HAPI server with
   # the data those APIs share, without financial data (the CARIN Basis claims,
@@ -75,9 +106,17 @@ services:
     profiles: [api]
     image: hapiproject/hapi:v8.12.0-2
     container_name: payer-fhir-server-provider
+    depends_on:
+      fhir-db:
+        condition: service_healthy
     environment:
       hapi.fhir.fhir_version: R4
       hapi.fhir.bulk_export_enabled: "true"
+      spring.datasource.url: jdbc:postgresql://fhir-db:5432/hapi_provider
+      spring.datasource.username: hapi
+      spring.datasource.password: hapi
+      spring.datasource.driverClassName: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
 
   # SMART authorization server (fhir/auth/server.py): the member login and
   # authorization code flow of the Patient Access API, and the client
@@ -270,5 +309,6 @@ services:
 
 volumes:
   legacy_data:
+  fhir_db_data:
   lakehouse_catalog:
   airflow_data:

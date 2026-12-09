@@ -231,7 +231,7 @@ jobs:
 
       - name: Stop containers
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.hapi-postgres.yml --profile dashboard --profile api down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.hapi-h2.yml --profile dashboard --profile api down -v
 
   # The run's evidence: each factor's package, unchanged, with the jobs' logs
   # (secrets removed), the comparison and SHA256SUMS over all of it.

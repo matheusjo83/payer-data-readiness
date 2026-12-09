@@ -899,7 +899,14 @@ def check_export_restart(base: str, checks: Checks, group_id: str) -> dict:
                counts(done_manifest), counts(manifest))
     files = [o["url"] for o in manifest.get("output", [])]
     checks.add(group, "the interrupted job: its files served", [200] * len(files), [get(u)[0] for u in files])
-    status, _, count = call("GET", f"{base}/Binary?_summary=count", client=ADMIN)
+    # The interrupted run's HAPI job is discarded in the background (waited for if it was still
+    # running): its files go within a minute.
+    deadline = time.time() + 60
+    while True:
+        status, _, count = call("GET", f"{base}/Binary?_summary=count", client=ADMIN)
+        if count.get("total") == 0 or time.time() > deadline:
+            break
+        time.sleep(3)
     checks.add(group, "no copy left on the FHIR server, the interrupted run's included (Binary count)", [200, 0],
                [status, count.get("total")])
     return {"state_at_kill": state_at_kill, "attempts": attempts, "files": n_files}

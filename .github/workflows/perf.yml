@@ -6,7 +6,7 @@
 # says which volumes the servers hold; this benchmark runs at the base volume.
 #
 # Run by hand (Actions > FHIR API benchmark > Run workflow), and on pull requests
-# that change the benchmark (a workflow can be run by hand only once it is on main).
+# that change the benchmark, the gateways, the publish or the compose file (a workflow can be run by hand only once it is on main).
 name: FHIR API benchmark
 
 on:
@@ -22,6 +22,10 @@ on:
     paths:
       - perf/**
       - .github/workflows/perf.yml
+      # What the benchmark measures (item 11.1: before and after the gateway's cache)
+      - fhir/gateway/**
+      - fhir/publish.py
+      - docker-compose.yml
 
 permissions:
   contents: read

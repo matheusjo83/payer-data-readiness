@@ -2,7 +2,7 @@ PY ?= python
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: up down reset seed pbm synthea ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -98,7 +98,7 @@ fhir-validate-prior-auth: ## Validate the prior authorization exchange saved by 
 fhir-validate-all: ## The five validations above in one HL7 validator run (loading the packages takes most of a run), one summary per mode; after fhir-provider-api-check and fhir-prior-auth-check (Java)
 	$(PY) fhir/validate.py --ig carin-bb pdex provider-access payer-to-payer prior-auth --top 60 --tx https://tx.fhir.org
 
-fhir-up:   ## Start the HAPI FHIR servers empty (recreated each time), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
+fhir-up:   ## Start the HAPI FHIR servers (on PostgreSQL, fhir-db: their data kept across restarts), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
 	mkdir -p data/fhir_auth/endpoints data/fhir_auth/gateway
 	docker compose --profile api up -d --build --force-recreate fhir-server fhir-server-provider fhir-auth fhir-gateway-patient fhir-gateway \
 		fhir-gateway-expiry
@@ -109,8 +109,15 @@ fhir-auth-rotate: ## Rotate the authorization server's signing key: a new key si
 fhir-clients: ## Register the SMART clients (the member app, one backend client per provider, two payers, the admin clients) and their keys in data/fhir_auth/ (after dbt)
 	$(PY) fhir/auth/clients.py
 
+fhir-reset: ## Empty both HAPI FHIR servers and the publish's state (removes fhir-db and its volume); then make fhir-up and make fhir-publish
+	docker compose --profile api rm --stop --force fhir-server fhir-server-provider fhir-db
+	docker volume rm -f $$(docker compose config --format json | $(PY) -c "import json,sys; print(json.load(sys.stdin)['name'])")_fhir_db_data
+
 fhir-publish: fhir-clients ## Load the gold FHIR resources (and the CARIN/PDex search parameters) into both FHIR servers, through the gateways with the admin clients
 	$(PY) fhir/publish.py
+
+fhir-publish-check: ## Check the incremental publish and the servers' persistence, after a change to gold (writes data/fhir_publish_check.json)
+	$(PY) fhir/publish_check.py
 
 fhir-api-check: ## Check the FHIR server against gold: counts, CARIN/PDex searches, Bulk $$export (writes data/fhir_api.json)
 	$(PY) fhir/api_check.py
