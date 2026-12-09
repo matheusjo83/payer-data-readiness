@@ -17,4 +17,8 @@ payer_data_readiness:
             override_data_path: true
       database: lakehouse
       schema: main
+      # DuckLake retries a commit that collides with another model's (dbt builds 4 at once): the
+      # default 10 retries failed 1 run of about 80 in the stress spike (item 11.4), 100 none of 20.
+      settings:
+        ducklake_max_retry_count: 100
       threads: 4
