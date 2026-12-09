@@ -351,10 +351,12 @@ class ProviderCache:
         status, _, data = upstream.request("GET", f"Group/{urllib.parse.quote(group_id)}", headers=headers)
         if status == 304 and cached:
             return cached
-        if status != 200:
+        if status in (404, 410):
             with self.lock:
                 self.groups.pop(group_id, None)
             return None
+        if status != 200:
+            raise FhirError(502, f"Upstream read Group/{group_id} failed with HTTP {status}")
         group = json.loads(data)
         with self.lock:
             self.groups[group_id] = group
