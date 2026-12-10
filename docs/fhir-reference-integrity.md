@@ -91,3 +91,39 @@ the REST searches are not a cross-type transactional snapshot. Reference resolut
 establish that a different valid target is the one intended by the mapping. An independent audit
 run also does not establish incremental correctness under concurrent writes. Item 12.3 covers the
 incremental campaign and controlled server-side defects.
+
+## Incremental regression and controlled defects
+
+Run item 12.3 in a fresh, disposable Compose project named `pdr-phase12-123`. Use a worktree or
+temporary copy with an isolated `data/`, the loopback override described above, and new
+project-scoped volumes. Start the legacy database, catalog, both HAPI servers, SMART authorization
+and both gateways. Populate it with `make seed pbm synthea ingest dbt fhir-publish` and keep it
+quiescent. The runner verifies the project, working directory, published ports and database
+volume names before it issues requests. The existing temporary Compose override in the 12.1
+evidence can be reused with the new project name.
+
+From that copy, run the following commands with the repository dependencies installed.
+
+```sh
+make fhir-reference-regression-test
+python fhir/reference_regression.py --output-dir data/fhir_reference_regression
+```
+
+The campaign audits the initial publication, applies 200 legacy changes with seed 42 and an
+as-of date of 2026-09-28, syncs CDC, rebuilds dbt and uses the normal incremental publisher.
+A second audit verifies all expected identities and observed references after additions,
+updates and deletions. The runner also reconciles the net identity delta with the publisher's
+report and checks that a replay produces no writes.
+
+The campaign then applies one controlled defect at a time through the existing SMART gateway.
+
+| Case | Synthetic defect | Expected evidence | Restoration |
+|---|---|---|---|
+| Malformed update | Remove a required Coverage reference from one Patient Access EOB updated by the batch | The audit reports `missing_required_path` for that EOB while identities still match. A protective HAPI rejection is recorded as masked. | Restore the original body with its current version as the write precondition. |
+| Skipped delete | Temporarily recreate the version-one body of one Provider Access EOB whose deletion was reported by the incremental publisher and confirmed by HAPI | The audit reports that exact unexpected identity. | Remove only the temporarily recreated test resource and confirm its pre-test absence. |
+
+After both trials, a full audit must match the clean post-incremental result for both
+destinations. Each run writes its audit and publisher reports, logs and `summary.json` into a
+new evidence directory. Reproduce the campaign from a fresh synthetic baseline. The defect
+trials change HAPI resource history in the disposable volume, even when current resources are
+restored. Phase 12.5 will decide how to run and archive these checks in CI.

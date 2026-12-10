@@ -4,7 +4,7 @@
 
 - The Phase 11 release is v3.9.0 (`7920c4d`). Its archived baseline is CI run 48221228417.
 - Work is on local branch `phase-12`, based on that tag. Use `git log main..HEAD` and the [work log](WORK_LOG.md) to identify the current changes and the test evidence.
-- The [backlog](../backlog.md#phase-12--target-v3100-fhir-referential-integrity-and-conformance-regression) owns scope, dependencies and acceptance. Items 12.1 and 12.2 were authorized. See [AGENTS.md](../../AGENTS.md) for operational boundaries.
+- The [backlog](../backlog.md#phase-12--target-v3100-fhir-referential-integrity-and-conformance-regression) owns scope, dependencies and acceptance. Items 12.1 through 12.3 were authorized. See [AGENTS.md](../../AGENTS.md) for operational boundaries.
 
 ## Implementation map
 
@@ -15,6 +15,12 @@
 - `fhir/reference_audit.py` audits the payloads returned by both SMART gateways using the shared SQL contract and a read-only gold identity inventory. Run it with `make fhir-reference-audit` after publication and with `make fhir-reference-audit-test` for offline verification.
 
 ## Verification status
+
+Item 12.3 passed a fresh synthetic 1× campaign in the separate `pdr-phase12-123` project.
+Both controlled defects were detected, restoration was verified, and the replay made
+no writes. Evidence is in `data/phase12-12.3-evidence/`. The project uses the temporary
+copy `/tmp/pdr-phase12-12.3` and keeps its own volumes. Use a new disposable baseline for
+a repeat campaign.
 
 Item 12.2 passed on both HAPI destinations using the retained synthetic 1× publication.
 Reports and checksums are in `data/phase12-12.2-evidence/`. The Compose project was stopped
@@ -34,7 +40,8 @@ is gone. The existing `pdr-eval84` resources are separate.
 
 ## Next action
 
-Prepare the design for item 12.3. Use the standalone HAPI audit around a seeded incremental
-change batch and compare the observed identities and findings. Propose bounded, reversible defect
-fixtures for updates and deletes in an isolated synthetic stack. Keep item 12.3 evidence apart
-from the first live audit of the retained 1× snapshot. Seek design approval before implementation.
+Prepare the design for item 12.4. Use the existing scale workflow and the Phase 12 reports to
+define comparable 1×, 10× and 30× campaigns. Specify the budgets, runner and storage assumptions,
+and measure initial publication, incremental publication and audit separately. Keep the
+experimental negative trials isolated from timed runs. Seek approval before the scale campaign
+or use of hosted compute.

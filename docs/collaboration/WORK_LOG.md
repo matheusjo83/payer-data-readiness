@@ -85,3 +85,49 @@
   It cannot establish that a changed reference still points to the intended target if the new
   target is also valid. CI remote execution and the incremental and scale campaigns remain
   pending.
+
+## 2026-12-10 — Phase 12, item 12.3
+
+- Authorized to continue on local branch `phase-12`, with a single PR still planned. Commit
+  `6f0d0e3` adds the incremental and controlled-defect runner, offline tests and CI wiring.
+- Created the dedicated Compose project `pdr-phase12-123` in `/tmp/pdr-phase12-12.3`. It used
+  new project-owned database volumes, loopback-only host bindings, the cached Synthea and
+  terminology inputs from item 12.1, and newly generated legacy and PBM data. The existing
+  Compose project and its evidence were kept intact.
+- Built and published a fresh 1× baseline, then ran the standalone auditor before and after a
+  200-event legacy batch using seed 42 and as-of date 2026-09-28. The simulator committed
+  ten void-claim purges and CDC applied 449 changes. Both dbt builds passed with 396 passes,
+  six configured warnings and no errors.
+- Ran `make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test
+  fhir-reference-profiles fhir-validate-test`. The three offline suites passed 4, 4 and 5 test
+  methods, 21 destination/model/profile combinations were verified, and validator accounting
+  passed 8/8. The new fresh-publication guard was also checked against both real baseline reports
+  after it was added. The live campaign began with the preceding file revision; the guard
+  only rejects ineligible starting states.
+- The first controlled trial removed the required Coverage reference from claims EOB
+  `C000000000414` on Patient Access. The HAPI audit found exactly one
+  `missing_required_path` at `$.insurance[*].coverage.reference`, while identities still
+  matched.
+- The second trial temporarily recreated `ExplanationOfBenefit/C000000003621` on Provider
+  Access after the standard publisher deleted it. The audit found exactly one unexpected
+  identity and still passed the reference rules for the intended publication. Neither live
+  trial was masked by HAPI.
+
+  | Destination | Baseline resources | New | Updated | Deleted | Post-incremental resources | Post-incremental references |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Patient Access | 42,525 | 86 | 91 | 10 | 42,601 | 139,080 |
+  | Provider Access | 42,957 | 90 | 192 | 10 | 43,037 | 188,986 |
+
+- The audited identity deltas agreed with the publisher reports. The replay sent and
+  deleted zero resources on both destinations.
+- Both resources returned to their pre-trial current state. The stale EOB returned HTTP 410
+  before injection and after removal. The final independent audit reproduced the clean
+  post-incremental identity and integrity reports on both destinations. HAPI version history
+  retains the synthetic trial mutations in the disposable stack.
+- Evidence is in `data/phase12-12.3-evidence/`. All 45 input hashes matched the 12.1 manifest,
+  and all 30 evidence files passed SHA-256 verification. The manifest records the runner
+  revision and the separate check of the added fresh-publication guard.
+- The next decision is the item 12.4 scale design. Hosted CI and the 10× and 30× runs have
+  not been executed.
+- Stopped only the disposable project services after the final audit. The project volumes
+  and data were retained for evidence and troubleshooting.

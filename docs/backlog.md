@@ -287,8 +287,8 @@ the issue on Inferno's SMART kit for 11.3. Done in the order 11.4, 11.3, 11.2, 1
 ## Phase 12 – Target v3.10.0: FHIR Referential Integrity and Conformance Regression
 
 Baseline: v3.9.0 at `7920c4d`. The first delivery (12.1) was approved on 2026-12-10.
-Item 12.2 was authorized on 2026-12-10. Subsequent designs and the release require their own
-approval. Continue to use the existing architecture, synthetic data and evidence conventions.
+Items 12.2 and 12.3 were authorized on 2026-12-10. Subsequent designs and the release require
+their own approval. Continue to use the existing architecture, synthetic data and evidence conventions.
 
 | ID | Item | Depends on | Acceptance |
 |---|---|---|---|
@@ -300,7 +300,9 @@ approval. Continue to use the existing architecture, synthetic data and evidence
 
 Item 12.1 is implemented and locally verified at 1×, including the existing incremental
 publication checks. Item 12.2 is implemented and passed the independent audit on both HAPI
-destinations at 1×. The first remote CI run and comparison with main remain pending.
+destinations at 1×. Item 12.3 passed the seeded incremental campaign, detected both controlled
+HAPI defects and reproduced the clean audit after restoration. The first remote CI run and
+comparison with main remain pending.
 See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
 
 ## Future perspectives (not planned)
