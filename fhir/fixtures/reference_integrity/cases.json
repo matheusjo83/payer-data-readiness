@@ -1,0 +1,55 @@
+{
+  "external_origins": ["https://external.example"],
+  "resources": {
+    "fhir_organization": [
+      {"resourceType": "Organization", "id": "shared", "meta": {"profile": ["http://hl7.org/fhir/us/carin-bb/StructureDefinition/C4BB-Organization|2.1.0"]}}
+    ],
+    "fhir_patient": [
+      {"resourceType": "Patient", "id": "member", "meta": {"profile": ["http://hl7.org/fhir/us/carin-bb/StructureDefinition/C4BB-Patient|2.1.0"]}}
+    ],
+    "fhir_coverage": [
+      {"resourceType": "Coverage", "id": "policy", "meta": {"profile": ["http://hl7.org/fhir/us/carin-bb/StructureDefinition/C4BB-Coverage|2.1.0"]}, "beneficiary": {"reference": "Patient/member"}, "payor": [{"reference": "Organization/shared"}, {"reference": "Organization/shared"}]}
+    ],
+    "fhir_explanation_of_benefit": [
+      {"resourceType": "ExplanationOfBenefit", "id": "patient-only", "meta": {"profile": ["http://hl7.org/fhir/us/carin-bb/StructureDefinition/C4BB-ExplanationOfBenefit-Pharmacy|2.1.0"]}, "patient": {"reference": "Patient/member"}, "insurer": {"reference": "Organization/shared"}, "provider": {"reference": "https://external.example/Organization/clinic"}, "insurance": [{"coverage": {"reference": "Coverage/policy"}}]}
+    ],
+    "fhir_explanation_of_benefit_basis": [
+      {"resourceType": "ExplanationOfBenefit", "id": "provider-only", "meta": {"profile": ["http://hl7.org/fhir/us/carin-bb/StructureDefinition/C4BB-ExplanationOfBenefit-Pharmacy-Basis|2.1.0"]}, "patient": {"reference": "Patient/member"}, "insurer": {"reference": "Organization/shared"}, "provider": {"reference": "#clinic"}, "contained": [{"resourceType": "Organization", "id": "clinic"}], "insurance": [{"coverage": {"reference": "Coverage/policy"}}]}
+    ],
+    "fhir_prior_authorization": [],
+    "fhir_provider_consent": [],
+    "fhir_p2p_consent_revocation": [
+      {"resourceType": "Consent", "id": "revoke", "patient": {"reference": "Patient/member"}, "provision": {"actor": [{"reference": {"identifier": {"system": "https://identifier.example", "value": "payer"}}}]}}
+    ],
+    "fhir_provider_group": [
+      {"resourceType": "Group", "id": "group", "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-provider-group"]}, "managingEntity": {"reference": "Organization/shared"}, "characteristic": [{"valueReference": {"reference": "Organization/shared"}}], "member": [
+        {"entity": {"reference": "Patient/member"}, "extension": [
+          {"url": "http://hl7.org/fhir/us/davinci-atr/StructureDefinition/ext-coverageReference", "valueReference": {"reference": "Coverage/policy"}},
+          {"url": "http://hl7.org/fhir/us/davinci-atr/StructureDefinition/ext-attributedProvider", "valueReference": {"reference": "Organization/shared"}}
+        ]}
+      ]}
+    ]
+  },
+  "destination_only": {
+    "model": "fhir_provider_group",
+    "path": "$.member[*].entity.reference",
+    "test_target_type": "ExplanationOfBenefit",
+    "server": "provider-access",
+    "cases": [
+      {"reference": "ExplanationOfBenefit/provider-only", "status": "resolved"},
+      {"reference": "ExplanationOfBenefit/patient-only", "status": "missing_target"}
+    ]
+  },
+  "cases": [
+    {"name": "second-payor-orphan", "server": "patient-access", "model": "fhir_coverage", "edit": ["payor", 1, "reference"], "value": "Organization/absent", "status": "missing_target", "path": "$.payor[1].reference"},
+    {"name": "second-payor-missing-reference", "server": "patient-access", "model": "fhir_coverage", "edit": ["payor", 1, "reference"], "delete": true, "status": "missing_required_path"},
+    {"name": "wrong-resource-type-existing-id", "server": "patient-access", "model": "fhir_coverage", "edit": ["beneficiary", "reference"], "value": "Organization/shared", "status": "incompatible_type"},
+    {"name": "expected-resource-missing", "server": "patient-access", "remove_model_rows": "fhir_patient", "status": "missing_target"},
+    {"name": "missing-required-path", "server": "patient-access", "model": "fhir_coverage", "edit": ["beneficiary"], "delete": true, "status": "missing_required_path"},
+    {"name": "wrong-nested-target-type", "server": "provider-access", "model": "fhir_provider_group", "edit": ["member", 0, "extension", 1, "valueReference", "reference"], "value": "Coverage/policy", "status": "incompatible_type", "path": "$.member[0].extension[1].valueReference.reference"},
+    {"name": "contained-target-missing", "server": "provider-access", "model": "fhir_explanation_of_benefit_basis", "edit": ["provider", "reference"], "value": "#missing", "status": "invalid_contained_target"},
+    {"name": "unapproved-external-origin", "server": "patient-access", "model": "fhir_explanation_of_benefit", "edit": ["provider", "reference"], "value": "https://unknown.example/Organization/clinic", "status": "invalid_reference"},
+    {"name": "unexpected-nested-literal", "server": "provider-access", "model": "fhir_provider_group", "edit": ["member", 0, "extension", 1, "valueReference", "extra"], "value": {"reference": "Organization/shared"}, "status": "unmapped_path", "path": "$.member[0].extension[1].valueReference.extra.reference"},
+    {"name": "profile-version-drift", "server": "patient-access", "model": "fhir_patient", "edit": ["meta", "profile", 0], "value": "http://hl7.org/fhir/us/carin-bb/StructureDefinition/C4BB-Patient|2.0.0", "status": "unexpected_profile"}
+  ]
+}

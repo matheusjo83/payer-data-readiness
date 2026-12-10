@@ -25,6 +25,8 @@ on:
       # What the benchmark measures (item 11.1: before and after the gateway's cache)
       - fhir/gateway/**
       - fhir/publish.py
+      - fhir/reference_integrity.py
+      - dbt/macros/fhir_reference_contract.sql
       - docker-compose.yml
 
 permissions:
