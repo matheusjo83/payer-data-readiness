@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import duckdb
 
@@ -126,6 +126,44 @@ class ReferenceIntegrityTests(unittest.TestCase):
                 wait.assert_not_called()
                 put.assert_not_called()
                 state.assert_not_called()
+
+
+    def test_streamed_incremental_publish_batches_only_changed_rows(self):
+        current = [{"resourceType": "Patient", "id": rid, "active": True} for rid in "abcdef"]
+        previous = {
+            r["id"]: publish.digest(r | {"active": r["id"] != "b"})
+            for r in current if r["id"] in "abdf"
+        }
+        previous["z"] = "former"
+        calls = []
+        state = Mock()
+        state.of_type.side_effect = lambda rtype: previous.copy() if rtype == "Patient" else {}
+        state.con.execute.return_value.fetchall.return_value = []
+        con = duckdb.connect()
+        try:
+            con.execute("create table export (id varchar, resource json)")
+            con.executemany("insert into export values (?, ?)", [(r["id"], json.dumps(r)) for r in current])
+
+            def send(base, resources, batch, client, ledger):
+                if resources:
+                    calls.append([r["id"] for r in resources])
+
+            with tempfile.TemporaryDirectory() as folder, patch.object(publish, "wait_for_server"), \
+                 patch.object(publish, "State", return_value=state), patch.object(publish, "server_count", return_value=6), \
+                 patch.object(publish, "put_all", side_effect=send), patch.object(publish, "delete_all") as delete:
+                report = publish._publish(
+                    "patient-access", "http://localhost/fhir", [("Patient", "export")],
+                    Path(folder) / "publish.json", "admin-patient-access", 2, False, con, [],
+                )
+                delete.assert_called_once()
+                self.assertEqual(delete.call_args.args[1:3], ("Patient", ["z"]))
+            self.assertEqual(calls, [["b", "c"], ["e"]])
+            load = report["loads"][0]
+            self.assertEqual((load["count"], load["sent"], load["new"], load["changed"], load["unchanged"]),
+                             (6, 3, 2, 1, 3))
+            self.assertEqual(load["changed_ids"], ["b"])
+        finally:
+            con.close()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,42 @@
+services:
+  legacy-db:
+    container_name: !reset null
+    image: pdr-fhir-scale-legacy:local
+    ports: !override
+      - "127.0.0.1:5433:5432"
+  lakehouse-catalog:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:5434:5432"
+  fhir-db:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:5435:5432"
+  fhir-server:
+    container_name: !reset null
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx2g -XX:ActiveProcessorCount=4"
+  fhir-server-provider:
+    container_name: !reset null
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx2g -XX:ActiveProcessorCount=4"
+  fhir-auth:
+    container_name: !reset null
+    image: pdr-fhir-scale-gateway:local
+    ports: !override
+      - "127.0.0.1:8093:8080"
+  fhir-gateway-patient:
+    container_name: !reset null
+    image: pdr-fhir-scale-gateway:local
+    ports: !override
+      - "127.0.0.1:8090:8080"
+  fhir-gateway:
+    container_name: !reset null
+    image: pdr-fhir-scale-gateway:local
+    ports: !override
+      - "127.0.0.1:8092:8080"
+  fhir-gateway-expiry:
+    container_name: !reset null
+    image: pdr-fhir-scale-gateway:local
+    ports: !override
+      - "127.0.0.1:8095:8080"

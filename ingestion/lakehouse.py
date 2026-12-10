@@ -15,6 +15,8 @@ Airflow container see the repository at different places).
     LAKEHOUSE_CATALOG     libpq connection string of the catalog
                           (default: the lakehouse-catalog service on localhost:5434)
     LAKEHOUSE_DATA_PATH   directory of the Parquet files (default: data/lakehouse/)
+    PDR_DUCKDB_MEMORY_LIMIT, PDR_DUCKDB_THREADS, PDR_DUCKDB_TEMP_DIRECTORY
+                         optional connection limits for isolated scale processes
 """
 
 import os
@@ -44,6 +46,9 @@ def attach(con: duckdb.DuckDBPyConnection, read_only: bool = False) -> None:
 def connect(read_only: bool = False) -> duckdb.DuckDBPyConnection:
     if not read_only:
         DATA_PATH.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect()
+    config = {setting: os.environ[f"PDR_DUCKDB_{setting.upper()}"]
+              for setting in ("memory_limit", "threads", "temp_directory")
+              if f"PDR_DUCKDB_{setting.upper()}" in os.environ}
+    con = duckdb.connect(config=config)
     attach(con, read_only)
     return con
