@@ -1,0 +1,63 @@
+# FHIR pre-publication reference integrity
+
+The Phase 12 contract covers resources sent by the gold publisher to Patient Access and Provider
+Access, including its static SearchParameters. It binds each model to a resource type, allowed
+`meta.profile` declarations, and expected reference paths. The full and Basis claim profiles are
+tracked separately. Base R4 Consent covers payer-to-payer revocations, and base R4 SearchParameter
+covers the JSON files the publisher reads. The profile check records the package, profile version,
+snapshot hash, applicable Reference elements and their allowed target profiles. The existing HL7
+validator still checks broader FHIR conformance.
+
+The SQL discovers literal references recursively and checks the mapped identifier-only Consent
+actor. Array positions are normalized for matching and preserved in diagnostic examples.
+Required repeated fields are checked across the emitted entries, and the two ATR Group extensions
+are distinguished by canonical URL. Each local target resolves on the selected destination by
+`(resourceType, id)`. Missing targets, incompatible types, unmodeled literal paths and duplicate
+identities fail the gate. A contained reference resolves only in its owning resource. External HTTPS
+or HTTP origins require an explicit allowlist supplied to the evaluator. The production contract
+currently publishes relative literals and grants no external-origin exemption. The fixtures use a
+synthetic allowed origin and verify that an unapproved origin fails. Logical identifiers have
+separate reporting and are checked for a system and value.
+
+## Reading the evidence
+
+Each destination report includes the inventory and these distinct dimensions.
+
+| Dimension | How to read the report |
+|---|---|
+| Resource types | Compare the expected resource type of each model to the observed `resource` rows. Models with zero rows remain listed in the inventory. |
+| Reference paths | Compare each model's declared paths to the observed `reference` paths. `missing_path` records required paths or repeated positions without a reference. An unexercised optional path is not evidence of its behavior. |
+| Resource instances | Sum the `instances` of the resource rows per model and status to see what was checked. Every scanned resource participates in identity, type and profile checks. |
+| Reference instances | Read the per-model, per-path counts by disposition. Every observed applicable literal or mapped logical identifier contributes. External and logical identifiers are classified without checking availability in a remote system. |
+
+Reports describe the two intended publication datasets, including changes to their membership after
+a dbt refresh. Independent evidence of what was actually persisted in HAPI is item 12.2.
+The preflight uses set-based DuckDB traversal and joins and makes no HAPI requests. Scale memory
+and elapsed time at 10× and 30× remain to be measured.
+
+## Reproduction
+
+- Run `make fhir-reference-test` with the pinned Python dependencies. It exercises the shared SQL
+  against versioned synthetic fixtures and mocks only the publication side effects in gate tests.
+- After the HL7 validator has populated the pinned package cache, run
+  `make fhir-reference-profiles`. The report is `data/fhir_reference_profiles.json`.
+- On an isolated synthetic stack, run `make seed pbm synthea ingest dbt`, then
+  `make fhir-publish`. The reports are `data/fhir_reference_integrity_<destination>.json`.
+  For incremental evidence, apply a seeded synthetic change batch, sync CDC, rebuild dbt and run
+  `make fhir-publish-check`; its preflight reports are grouped by incremental and no-op run.
+- CI uploads the reports with its other evidence. Match a report to its SQL using `contract_sha256`.
+  Keep the dataset seed, reference date, dependency pins and code-system input fingerprints with
+  any comparative run.
+
+## Local Compose isolation
+
+`docker context ls`, `wsl.exe --list --verbose` and `docker ps -a` distinguish an unavailable
+Desktop Linux engine from sandbox access restrictions on `/var/run/docker.sock`. If previous
+projects already own the fixed container names, use a separate working copy and Compose project.
+In a local override for each needed service, use `container_name: !reset null` so Compose generates
+names from the project. Retain the service DNS names. Let the project scope the named volumes and
+network. Bind test ports to loopback using `ports: !override`; if a port is occupied, use another
+port and align the publisher DSNs, public gateway URLs and SMART issuer and audience. Keep the
+generated lakehouse and SMART files under the isolated copy's `data/`. The persistence check
+restarts the two HAPI containers, so its container-name mapping must point to the isolated HAPI
+services when running it with generated names.

@@ -284,6 +284,24 @@ the issue on Inferno's SMART kit for 11.3. Done in the order 11.4, 11.3, 11.2, 1
 | 11.3 | Inferno (10.3): `authorization_endpoint` kept out of the Provider Access discovery, the kit-against-spec difference documented and reported to the kit; the validator ready for the kits' guides before they run | required | S | — |
 | 11.4 | Found along the way: `logs/` ignored; the legacy database image pinned (base image digest and wal2json version); the DuckLake commit conflict reproduced if possible, fewer dbt threads against more retries measured, otherwise documented | required | S–M | — |
 
+## Phase 12 – Target v3.10.0: FHIR Referential Integrity and Conformance Regression
+
+Baseline: v3.9.0 at `7920c4d`. The first delivery (12.1) was approved on 2026-12-10.
+The remaining designs and release require their own approval. Continue to use the existing
+architecture, synthetic data and evidence conventions.
+
+| ID | Item | Depends on | Acceptance |
+|---|---|---|---|
+| 12.1 | Versioned publication contract, profile-to-dbt traceability, permanent positive and negative fixtures, and mandatory pre-publication integrity | v3.9.0 | Reconcile each destination's models and profiles against its publication inventory and pinned profiles. Exercise all applicable array positions and nested paths, reject wrong-server targets, incompatible types and missing resources, distinguish contained and approved external references, and record four dimensions of coverage. Prove that the gate stops writes on every current publication entry point. Run the synthetic 1× workflow when Docker is available. |
+| 12.2 | Independent HAPI post-publication audit | 12.1 | Verify references in each server's actual published data with no dependency on publisher state. Record retrieval completeness, target resolution and coverage per destination. |
+| 12.3 | Incremental integrity and controlled server-side negatives | 12.2 | Audit after updates and deletes. Reuse the seeded-defect method to show detection against a clean baseline and report any masked or inconclusive cases. |
+| 12.4 | Scale validation at 1×, 10× and 30× | 12.3 | Run an approved synthetic campaign using the existing scale harness. Capture time, memory, data volume and results for full and incremental publication, with comparable inputs. |
+| 12.5 | CI gates, quality history, observability and release evidence | 12.1–12.4 | Extend the existing CI gates and append-only quality archive with audit metrics. Publish reproducible evidence and update technical documentation. Compare CI step times against main. Release v3.10.0 only after user approval. |
+
+Item 12.1 is implemented and locally verified at 1×, including the existing incremental
+publication checks. The first remote CI run and comparison with main remain pending.
+See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
+
 ## Future perspectives (not planned)
 
 Extensions of the prior authorization exchange (more services per request, partial decisions,
