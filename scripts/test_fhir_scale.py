@@ -7,7 +7,7 @@ from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from fhir_scale import Campaign, TARGETS, reconcile
+from fhir_scale import Campaign, TARGETS, reconcile, scale
 
 
 def publication(total, sent, new, updated, deleted, resets=()):
@@ -30,6 +30,18 @@ class ScaleCampaignTests(unittest.TestCase):
                     reconcile(before, audited_before, defect, audited_after)
         with self.assertRaisesRegex(RuntimeError, "clean initial"):
             reconcile(before, audited_after)
+
+    def test_retry_profile_limits_dbt_workers_without_changing_duckdb_threads(self):
+        import yaml
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(scale, "PROFILES", Path(directory)):
+            scale.write_profile(0.50, 4, 1)
+            profile = yaml.safe_load((Path(directory) / "profiles.yml").read_text())
+        target = profile["payer_data_readiness"]["outputs"]["local"]
+        self.assertEqual(target["threads"], 1)
+        self.assertEqual(target["config_options"]["threads"], 4)
+        self.assertEqual(target["config_options"]["memory_limit"],
+                         f"{int(scale.TOTAL_MEMORY * 0.50 / 1024 ** 2)}MB")
 
     def test_stale_evidence_is_preserved_when_launch_is_refused(self):
         with tempfile.TemporaryDirectory() as directory, patch("fhir_scale.scale.OUT", Path(directory)):

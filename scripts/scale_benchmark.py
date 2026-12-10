@@ -122,11 +122,13 @@ TOTAL_MEMORY = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 MIN_AVAILABLE = max(TOTAL_MEMORY * 0.08, 1024 ** 3)
 
 
-def write_profile(memory_fraction: float, duckdb_threads: int) -> None:
+def write_profile(memory_fraction: float, duckdb_threads: int, dbt_workers: int | None = None) -> None:
     """The project's dbt profile with a DuckDB memory limit, thread count and spill directory."""
     import yaml
     profile = yaml.safe_load((ROOT / "dbt" / "profiles.yml").read_text())
     for output in profile["payer_data_readiness"]["outputs"].values():
+        if dbt_workers is not None:
+            output["threads"] = dbt_workers
         # As connection config, set once: dbt-duckdb applies `settings` on every
         # cursor, and DuckDB refuses a new temp_directory once it has spilled.
         output.setdefault("config_options", {}).update({

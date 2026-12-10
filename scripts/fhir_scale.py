@@ -83,6 +83,8 @@ class Campaign:
     def __init__(self, args):
         self.args = args
         self.project = f"pdr-phase12-fhir-{args.factor}x"
+        if getattr(args, "attempt", 1) > 1:
+            self.project += f"-r{args.attempt}"
         self.containers = {s: f"{self.project}-{s}-1" for s in (*scale.CONTAINERS, *API)}
         self.owned = False
         self.prepared = False
@@ -96,10 +98,18 @@ class Campaign:
             "machine": {"cpus": os.cpu_count(), "memory_bytes": scale.TOTAL_MEMORY},
             "duckdb": {"memory_mb": int(scale.TOTAL_MEMORY * args.memory_limit / 1024 ** 2),
                        "threads": args.threads},
+            "dbt": {"memory_fraction": getattr(args, "dbt_memory_limit", None) or args.memory_limit,
+                    "workers": getattr(args, "dbt_workers", None)},
         }
 
     @property
     def reproduction(self):
+        overrides = [f"--{key.replace('_', '-')} {getattr(self.args, key)}"
+                     for key in ("dbt_memory_limit", "dbt_workers")
+                     if getattr(self.args, key) is not None]
+        if self.args.attempt > 1:
+            overrides.append(f"--attempt {self.args.attempt}")
+        extra = " " + " ".join(overrides) if overrides else ""
         return (
             "# Reproduce the FHIR scale campaign\n\n"
             "Use a disposable copy and the same synthetic Synthea and terminology inputs. "
@@ -107,7 +117,7 @@ class Campaign:
             f"`python scripts/fhir_scale.py {self.args.factor} --seed {self.args.seed} "
             f"--memory-limit {self.args.memory_limit} --threads {self.args.threads} "
             f"--host-storage <docker-backing-filesystem> --min-free-gib {self.args.min_free_gib} "
-            f"--step-minutes {self.args.step_minutes}`\n"
+            f"--step-minutes {self.args.step_minutes}{extra}`\n"
         )
 
     def save(self):
@@ -227,6 +237,9 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--memory-limit", type=float, default=0.35)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--dbt-memory-limit", type=float, help="override the DuckDB buffer fraction for dbt only")
+    parser.add_argument("--dbt-workers", type=int, help="number of dbt models allowed to run concurrently")
+    parser.add_argument("--attempt", type=int, default=1, help="use a separate Compose project for a retry")
     parser.add_argument("--wait-hapi", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.wait_hapi:
@@ -234,14 +247,17 @@ def main():
         return
     if not args.factor or not args.host_storage or not args.host_storage.is_dir():
         parser.error("a scale factor and existing --host-storage directory are required")
-    if not 0 < args.memory_limit <= 0.7 or min(args.min_free_gib, args.step_minutes, args.threads) <= 0:
-        parser.error("budgets and threads must be positive, and memory-limit cannot exceed 0.7")
+    dbt_memory = args.memory_limit if args.dbt_memory_limit is None else args.dbt_memory_limit
+    if (not 0 < args.memory_limit <= 0.7 or not 0 < dbt_memory <= 0.7
+            or min(args.min_free_gib, args.step_minutes, args.threads, args.attempt) <= 0
+            or (args.dbt_workers is not None and args.dbt_workers < 1)):
+        parser.error("budgets, threads, workers and attempt must be positive, and memory limits cannot exceed 0.7")
     if not (scale.DATA / "synthea" / "fhir").is_dir() or not (scale.DATA / "terminology").is_dir():
         parser.error("stage the pinned synthetic Synthea and cached terminology inputs first")
     campaign = Campaign(args)
     try:
         require(not scale.OUT.exists(), "A fresh copy must have no data/scale directory")
-        scale.write_profile(args.memory_limit, args.threads)
+        scale.write_profile(dbt_memory, args.threads, args.dbt_workers)
         benchmark = scale.benchmark(args.factor, 0.01, args.seed, "phase-12.4", campaign=campaign)
         campaign.report["pipeline_seconds"] = benchmark["total_seconds"]
         campaign.report["status"] = "passed"
