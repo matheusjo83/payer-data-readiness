@@ -61,3 +61,33 @@ port and align the publisher DSNs, public gateway URLs and SMART issuer and audi
 generated lakehouse and SMART files under the isolated copy's `data/`. The persistence check
 restarts the two HAPI containers, so its container-name mapping must point to the isolated HAPI
 services when running it with generated names.
+
+## Independent HAPI audit
+
+Run `make fhir-reference-audit` after a successful publication, while the gold dataset and both
+HAPI servers are quiescent. Use `python fhir/reference_audit.py --server provider-access` to audit
+one destination or `--output-dir` to retain a run separately.
+
+The audit reads full type-level search results from each existing authenticated gateway with SMART
+scope `system/*.rs`. Patient Access Bulk Export is useful for API checks, but Provider Access
+intentionally restricts generic `$export`, and the audit also needs the published SearchParameters.
+The paginated search preserves those boundaries. It follows same-gateway search links, disables
+redirects and verifies the number of distinct identities against accurate initial and final HAPI
+counts. Incomplete retrieval, invalid results and duplicate identities fail the audit.
+
+The reference contract and a read-only gold identity inventory define the scope by destination.
+Gold supplies the expected model and `(resourceType, id)`. The search results supply every
+resource payload used for reference checks. The audit reads no publisher ledger and no HAPI
+database tables directly. It stages search pages in a temporary DuckDB database and reuses the
+same SQL contract to evaluate actual payloads, including the retrieved SearchParameters.
+A missing gold identity or unexplained extra identity fails. Provider Access member-match groups
+with the gateway's known ID form and matching profile are counted separately. Resources of types
+outside the publication inventory are outside this audit's scope.
+
+Each `data/fhir_reference_audit_<destination>.json` report records per-type page totals, identity
+reconciliation and reference coverage. The exit status is nonzero if either selected audit is
+incomplete or fails integrity. The counts and identity comparison can expose retrieval drift, but
+the REST searches are not a cross-type transactional snapshot. Reference resolution does not
+establish that a different valid target is the one intended by the mapping. An independent audit
+run also does not establish incremental correctness under concurrent writes. Item 12.3 covers the
+incremental campaign and controlled server-side defects.

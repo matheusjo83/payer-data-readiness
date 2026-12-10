@@ -53,3 +53,35 @@
   referential validation is queued for item 12.2.
 - Stopped only the isolated `pdr-phase12` services after verification. Its volumes, images and
   data were retained. Verified all 26 evidence files against their SHA-256 manifest.
+
+## 2026-12-10 — Phase 12, item 12.2
+
+- Authorized to proceed on the same local `phase-12` branch, with one PR still planned for the
+  phase. Commit `f16f202` adds the standalone HAPI audit, its tests and offline CI wiring.
+- Chose paginated administrative REST searches over Bulk Export because the existing Provider
+  Access gateway intentionally restricts generic Bulk Export. Used the existing SMART clients
+  with read/search scope and left gateway policy unchanged. Captured the gold identity inventory
+  read-only and staged actual HAPI payloads on disk for the shared reference rules.
+- `make fhir-reference-audit-test` passed 4 test methods. Cases covered incomplete and looping
+  pagination, changing totals, wrong resource type, disallowed links and redirects, API-created
+  groups, missing and duplicate identities, and a dangling reference in a server payload even
+  though expected identities and counts matched. The Phase 12.1 fixture suite, verification of
+  21 profile combinations and the existing validator accounting self-test (8/8) passed.
+- Started the retained synthetic stack using the isolated `pdr-phase12` Compose project and
+  audited the already published 1× snapshot from item 12.1. No new change batch or server-side
+  defects were applied. Both destinations passed with zero missing, unexpected or duplicate
+  identities and no reference failures.
+
+  | Destination | Types | Pages | Matched resources | Model/path pairs | References | Time |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Patient Access | 5 | 87 | 42,601 | 10 | 139,080 | 40.44 s |
+  | Provider Access | 7 | 89 | 43,037 | 19 | 188,986 | 35.02 s |
+
+- The process took 75.65 seconds wall time and peaked at 2,503,676 KiB RSS for both sequential
+  audits. The reports, timing log and input provenance are in `data/phase12-12.2-evidence/`.
+  All four evidence files passed `sha256sum -c SHA256SUMS`. The isolated services were stopped
+  after verification, with volumes, images and data retained.
+- The live audit requires quiescent data and verifies referential validity and identity coverage.
+  It cannot establish that a changed reference still points to the intended target if the new
+  target is also valid. CI remote execution and the incremental and scale campaigns remain
+  pending.

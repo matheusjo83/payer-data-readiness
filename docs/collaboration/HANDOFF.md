@@ -4,7 +4,7 @@
 
 - The Phase 11 release is v3.9.0 (`7920c4d`). Its archived baseline is CI run 48221228417.
 - Work is on local branch `phase-12`, based on that tag. Use `git log main..HEAD` and the [work log](WORK_LOG.md) to identify the current changes and the test evidence.
-- The [backlog](../backlog.md#phase-12--target-v3100-fhir-referential-integrity-and-conformance-regression) owns scope, dependencies and acceptance. Only item 12.1 has design approval. See [AGENTS.md](../../AGENTS.md) for operational boundaries.
+- The [backlog](../backlog.md#phase-12--target-v3100-fhir-referential-integrity-and-conformance-regression) owns scope, dependencies and acceptance. Items 12.1 and 12.2 were authorized. See [AGENTS.md](../../AGENTS.md) for operational boundaries.
 
 ## Implementation map
 
@@ -12,7 +12,14 @@
 - `fhir/reference_integrity.py` renders the same SQL and writes destination reports. `fhir/publish.py` verifies all selected destinations before writes, then uses the checked connections and parameters for publication. The incremental check and current scale publisher use the same preflight. A workflow pinned to a historical pipeline without the preflight keeps that pipeline's behavior.
 - `fhir/check_reference_profiles.py` checks the mapping's profile declarations and Reference elements against local snapshots from pinned packages. `make fhir-reference-test` runs the offline fixtures. See [the technical guide](../fhir-reference-integrity.md) for reproduction and coverage semantics.
 
+- `fhir/reference_audit.py` audits the payloads returned by both SMART gateways using the shared SQL contract and a read-only gold identity inventory. Run it with `make fhir-reference-audit` after publication and with `make fhir-reference-audit-test` for offline verification.
+
 ## Verification status
+
+Item 12.2 passed on both HAPI destinations using the retained synthetic 1× publication.
+Reports and checksums are in `data/phase12-12.2-evidence/`. The Compose project was stopped
+after verification, and its state was retained. Restart only that isolated project when
+reusing the stack. No new change batch was applied during item 12.2.
 
 Item 12.1 is complete locally. The initial and incremental synthetic 1× builds passed,
 the Patient Access API passed 143/143 checks, and the existing incremental publication
@@ -27,4 +34,7 @@ is gone. The existing `pdr-eval84` resources are separate.
 
 ## Next action
 
-Prepare the design for item 12.2. Compare a paginated administrative read with bulk extraction from each HAPI, including how to detect incomplete traversal, distinguish published data from resources created by APIs, and retain the repository's gateway and authorization boundaries. Use item 12.1 reports as expected-side evidence. Seek design approval before implementation.
+Prepare the design for item 12.3. Use the standalone HAPI audit around a seeded incremental
+change batch and compare the observed identities and findings. Propose bounded, reversible defect
+fixtures for updates and deletes in an isolated synthetic stack. Keep item 12.3 evidence apart
+from the first live audit of the retained 1× snapshot. Seek design approval before implementation.
