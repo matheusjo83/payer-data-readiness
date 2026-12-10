@@ -93,7 +93,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: FHIR reference integrity fixtures
-        run: make fhir-reference-test fhir-reference-audit-test
+        run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test
 
       - name: Start legacy database and lakehouse catalog
         run: make up

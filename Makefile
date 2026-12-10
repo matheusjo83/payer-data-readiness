@@ -113,7 +113,7 @@ fhir-reset: ## Empty both HAPI FHIR servers and the publish's state (removes fhi
 	docker compose --profile api rm --stop --force fhir-server fhir-server-provider fhir-db
 	docker volume rm -f $$(docker compose config --format json | $(PY) -c "import json,sys; print(json.load(sys.stdin)['name'])")_fhir_db_data
 
-.PHONY: fhir-reference-test fhir-reference-profiles fhir-reference-audit fhir-reference-audit-test
+.PHONY: fhir-reference-test fhir-reference-profiles fhir-reference-audit fhir-reference-audit-test fhir-reference-regression-test
 fhir-reference-test: ## Run offline reference integrity fixtures and publication gate checks
 	$(PY) fhir/test_reference_integrity.py
 
@@ -125,6 +125,9 @@ fhir-reference-audit: ## Audit both HAPI servers after publication through the S
 
 fhir-reference-audit-test: ## Test independent HAPI audit pagination and integrity offline
 	$(PY) fhir/test_reference_audit.py
+
+fhir-reference-regression-test: ## Test detection and restoration for the controlled HAPI defects offline
+	$(PY) fhir/test_reference_regression.py
 
 fhir-publish: fhir-clients ## Load the gold FHIR resources (and the CARIN/PDex search parameters) into both FHIR servers, through the gateways with the admin clients
 	$(PY) fhir/publish.py
