@@ -28,16 +28,20 @@ def mappings(server):
 
 
 def evaluate(con, server, relations, parameters, external_origins=(), *, models=None):
-    if models is None:
-        models = CONTRACT["servers"][server]
     con.execute("create or replace temp table reference_search_parameters (id varchar, resource json)")
     if parameters:
         con.executemany(
             "insert into reference_search_parameters values (?, ?)",
             [(resource["id"], json.dumps(resource)) for resource in parameters],
         )
+    return evaluate_relations(con, server, relations, "reference_search_parameters", external_origins, models=models)
+
+
+def evaluate_relations(con, server, relations, search_parameter_relation, external_origins=(), *, models=None):
+    if models is None:
+        models = CONTRACT["servers"][server]
     sql = contract_macros.fhir_reference_integrity(
-        server, models, relations, "reference_search_parameters", external_origins
+        server, models, relations, search_parameter_relation, external_origins
     )
     rows = con.execute(str(sql) + """
         select 'resource' as kind, model, resource_type as item, coalesce(status, 'valid') as status,
@@ -74,7 +78,9 @@ def evaluate(con, server, relations, parameters, external_origins=(), *, models=
             for model, kind, profiles, paths in models
         ] + [{"model": "search_parameters", "resource_type": "SearchParameter", "profiles": [], "paths": []}],
         "external_origins": list(external_origins),
-        "search_parameters": sorted(resource["id"] for resource in parameters),
+        "search_parameters": [row[0] for row in con.execute(
+            f"select id from {search_parameter_relation} order by id"
+        ).fetchall()],
         "coverage": evidence,
     }
 
