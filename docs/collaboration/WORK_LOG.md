@@ -234,3 +234,12 @@
   packages under `data/phase12-*-evidence/` were kept. The retained HAPI states of
   items 12.1 to 12.4 no longer exist: re-auditing them requires a new campaign. The
   `payer-data-readiness` dev volumes and other repositories' volumes were not touched.
+- PR #52 (draft) CI run 48686589091 passed in 35m07s (main v3.9.0 run 48221228417: 31m59s).
+  The FHIR API benchmark (48686588880) and Scale benchmark (48686588858) also passed. Audits,
+  all `passed`: initial Patient Access 35.8 s (42,525 resources, 138,776 references), Provider
+  Access 29.9 s (42,957, 188,405); after the increment 37.0 s (42,603, 139,088) and 32.8 s
+  (43,040, 188,737, 5 `api_created` match groups). The snapshot has 40 reference metrics. dq-check
+  verified all 8 new checks, and no dq-check failed.
+- Step times against main: new steps "FHIR reference audit, initial publish" 66 s, "after the
+  incremental publish and HAPI restart" 70 s and the fixtures 2 s. FHIR validation took +24 s,
+  and every other step was within ±9 s. The whole job took +183 s (+3m03s), mostly the two audits.

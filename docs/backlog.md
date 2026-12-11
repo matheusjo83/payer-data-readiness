@@ -306,8 +306,8 @@ incremental reference audits and no-op replay at 1×, 10× and 30×. The success
 used a different dbt profile after a DuckDB buffer failure, with the FHIR settings held
 constant. Item 12.5 adds two blocking HAPI audits to CI, after the initial publish and after
 the incremental publish and HAPI restart, and records the audit metrics in the quality snapshot,
-history and dashboard. Its first remote CI run and the comparison of step times with main are
-pending in the Phase 12 draft PR. The v3.10.0 release requires user approval.
+history and dashboard. Its first hosted CI run (48686589091) passed all four audits. CI took 35m07s,
+3m03s more than main's 31m59s, mostly in the two audit steps (66 s and 70 s). The v3.10.0 release requires user approval.
 See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
 
 ## Future perspectives (not planned)

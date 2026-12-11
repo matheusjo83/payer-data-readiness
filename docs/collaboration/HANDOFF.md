@@ -71,7 +71,7 @@ campaign starts from a new isolated project.
 
 ## Next action
 
-Watch the draft PR's CI run. Compare each step's time with main run 48221228417:
-31m59s in total, 119 s for the initial publish, 100 s for incremental publish and restart,
-425 s for the quality history and dashboard. Report the comparison before any merge. Then ask
-for approval to merge and release v3.10.0.
+Draft PR #52's CI (48686589091) passed in 35m07s, against 31m59s for main 48221228417. The
+two audits added 66 s and 70 s, and the other steps were within noise. See the work log.
+Waiting for user approval to mark the PR ready, merge it and release v3.10.0. The
+release notes and `docs/results.md` entry for Phase 12 are not written yet.
