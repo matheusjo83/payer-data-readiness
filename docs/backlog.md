@@ -307,7 +307,8 @@ used a different dbt profile after a DuckDB buffer failure, with the FHIR settin
 constant. Item 12.5 adds two blocking HAPI audits to CI, after the initial publish and after
 the incremental publish and HAPI restart, and records the audit metrics in the quality snapshot,
 history and dashboard. Its first hosted CI run (48686589091) passed all four audits. CI took 35m07s,
-3m03s more than main's 31m59s, mostly in the two audit steps (66 s and 70 s). The v3.10.0 release requires user approval.
+3m03s more than main's 31m59s, mostly in the two audit steps (66 s and 70 s). Phase 12 is complete and released
+as v3.10.0 ([results](results.md#fhir-referential-integrity-phase-12)). The v3.10.0 release requires user approval.
 See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
 
 ## Future perspectives (not planned)

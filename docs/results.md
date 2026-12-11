@@ -1825,6 +1825,74 @@ by side.
 The other two items found along the way: `logs/` is ignored by git, and the legacy database image is
 pinned (`postgres:16` by digest, PostgreSQL 16.16 on Debian 13.8, and wal2json 2.7-2.pgdg13+1).
 
+## FHIR referential integrity (Phase 12)
+
+From the Phase 12 pull request (#52): its CI run 48686589091, the FHIR API benchmark 48686588880 and
+the scale benchmark 48686588858, plus local synthetic campaigns on one WSL machine. The local
+evidence packages stay outside the repository. The [technical guide](fhir-reference-integrity.md)
+covers the contract, the auditor and how to reproduce each campaign.
+
+### Pre-publication contract (item 12.1)
+
+- One versioned contract (`dbt/macros/fhir_reference_contract.sql`) binds every published model
+  to its resource type, allowed profiles and reference paths. dbt, the publisher's preflight and
+  the HAPI auditor use the same contract.
+- Publication stops before any write if a destination fails. The full, incremental, CLI and scale
+  publishers all go through the gate.
+- 21 destination, model and profile combinations were checked against the pinned HL7 packages.
+- Locally at 1×, the incremental preflight observed:
+
+| Destination | Resource types | Model/path pairs | Resources | References |
+|---|---:|---:|---:|---:|
+| Patient Access | 5 | 10 | 42,601 | 139,080 |
+| Provider Access | 7 | 19 | 43,037 | 188,986 |
+
+### Independent HAPI audit and controlled defects (items 12.2, 12.3)
+
+- The auditor reads every audited resource back through each SMART gateway and compares the
+  identities with gold. It does not read the publisher's ledger or HAPI's database. It then
+  checks every reference with the same contract.
+- At 1× both destinations passed after the initial publication and after a 200-event legacy batch
+  (seed 42). The audited identity deltas matched the publisher's reports, and a replay wrote nothing.
+- Two server-side defects were injected one at a time and both were detected:
+  - a required Coverage reference removed from one EOB gave exactly one `missing_required_path`;
+  - a deleted EOB recreated on HAPI gave exactly one unexpected identity.
+- HAPI masked neither defect. After restoration, the audit reproduced the clean result.
+
+### Scale (item 12.4)
+
+One local run per factor, with the same synthetic inputs:
+
+| Factor | Initial publication | Initial audit | Incremental publication | Final audit | Replay | Resources | References |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1× | 237.0 s | 93.7 s | 16.3 s | 87.9 s | 9.4 s | 85,633 | 328,202 |
+| 10× | 1,951.0 s | 753.8 s | 113.9 s | 775.0 s | 61.0 s | 854,823 | 3,289,405 |
+| 30× | 6,695.6 s | 2,575.8 s | 293.6 s | 2,624.0 s | 166.5 s | 2,529,257 | 9,723,321 |
+
+- All twelve destination audits passed, and all three replays wrote nothing. The final audit's
+  peak process memory was 1.6, 5.6 and 7.2 GiB.
+- The first 30× attempt ran out of DuckDB memory in dbt. The retry used one dbt thread and a 50%
+  buffer limit, with the publication and audit settings unchanged.
+- The existing identity quality gates failed under the scale methodology at 10× (linkage) and 30×
+  (linkage and deduplication). They stay observational.
+
+### CI gates and history (item 12.5)
+
+CI now runs the audit twice, and any non-passing audit fails the run:
+
+| Stage | Destination | Seconds | Resources matched | References |
+|---|---|---:|---:|---:|
+| Initial | Patient Access | 35.8 | 42,525 | 138,776 |
+| Initial | Provider Access | 29.9 | 42,957 | 188,405 |
+| After increment and HAPI restart | Patient Access | 37.0 | 42,603 | 139,088 |
+| After increment and HAPI restart | Provider Access | 32.8 | 43,040 | 188,737 |
+
+- After the increment, five Provider Access match groups created by the API checks were classified
+  as `api_created`.
+- The quality snapshot gained 40 reference metrics, which `dq-check` recomputes from the reports.
+- The CI job took 35m07s, against 31m59s for main's run 48221228417 (v3.9.0). The two audit steps
+  added 66 s and 70 s, and every other step changed by 24 s or less.
+
 ## Documentation and test coverage
 
 From `make coverage`, which reads the dbt manifest (descriptions and tests) and catalog (the

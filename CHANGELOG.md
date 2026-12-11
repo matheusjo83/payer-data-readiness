@@ -4,9 +4,9 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
-## [Unreleased]
+## [3.10.0] – 2026-12-10
 
-Phase 12: FHIR referential integrity and conformance regression ([backlog](docs/backlog.md), [guide](docs/fhir-reference-integrity.md)).
+Phase 12: FHIR referential integrity and conformance regression ([backlog](docs/backlog.md), [results](docs/results.md#fhir-referential-integrity-phase-12), [guide](docs/fhir-reference-integrity.md)).
 
 - **Reference contract and pre-publication gate** (item 12.1): one versioned contract shared by
   dbt and the publisher; publication stops before any write if a destination fails it.

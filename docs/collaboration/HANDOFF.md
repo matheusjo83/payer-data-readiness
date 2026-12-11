@@ -71,7 +71,5 @@ campaign starts from a new isolated project.
 
 ## Next action
 
-Draft PR #52's CI (48686589091) passed in 35m07s, against 31m59s for main 48221228417. The
-two audits added 66 s and 70 s, and the other steps were within noise. See the work log.
-Waiting for user approval to mark the PR ready, merge it and release v3.10.0. The
-release notes and `docs/results.md` entry for Phase 12 are not written yet.
+Phase 12 is closed. The user approved the merge of PR #52 and the v3.10.0 release on
+2026-12-10. The next phase needs a new backlog decision from the user.
