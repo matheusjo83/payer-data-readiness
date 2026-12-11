@@ -92,6 +92,9 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
+      - name: FHIR reference integrity fixtures
+        run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test fhir-reference-history-test
+
       - name: Start legacy database and lakehouse catalog
         run: make up
 
@@ -129,6 +132,12 @@ jobs:
       - name: Publish to the FHIR servers
         run: make fhir-publish
 
+      # Item 12.5: what each HAPI actually serves, read back through its SMART
+      # gateway and checked against gold and the reference contract. Blocking.
+      - name: FHIR reference audit, initial publish
+        timeout-minutes: 5
+        run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/initial
+
       - name: FHIR API checks (searches, Bulk $export)
         run: make fhir-api-check
 
@@ -154,7 +163,7 @@ jobs:
       # them seconds. After the API checks, which write the messages; one summary
       # per sample.
       - name: FHIR validation (CARIN Blue Button 2.1.0, Da Vinci PDex, CRD, DTR and PAS 2.1.0, tx.fhir.org)
-        run: make fhir-validate-all
+        run: make fhir-validate-all fhir-reference-profiles
 
       # Each requirement the project implements, tied to the checks above and their result in
       # this run; fails when a cited check failed or no longer exists (item 10.5).
@@ -176,6 +185,10 @@ jobs:
         run: |
           make dbt
           make fhir-publish-check
+
+      - name: FHIR reference audit, after the incremental publish and HAPI restart
+        timeout-minutes: 5
+        run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/incremental
 
       - name: Data quality history and dashboard
         env:
@@ -215,6 +228,10 @@ jobs:
             data/fhir_publish.json
             data/fhir_publish_provider.json
             data/fhir_publish_check*.json
+            data/fhir_reference_integrity_*.json
+            data/fhir_reference_integrity/
+            data/fhir_reference_profiles.json
+            data/fhir_reference_audit/
             data/fhir_api.json
             data/fhir_provider_api.json
             data/fhir_provider_api/messages/

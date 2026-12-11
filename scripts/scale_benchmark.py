@@ -122,11 +122,13 @@ TOTAL_MEMORY = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 MIN_AVAILABLE = max(TOTAL_MEMORY * 0.08, 1024 ** 3)
 
 
-def write_profile(memory_fraction: float, duckdb_threads: int) -> None:
+def write_profile(memory_fraction: float, duckdb_threads: int, dbt_workers: int | None = None) -> None:
     """The project's dbt profile with a DuckDB memory limit, thread count and spill directory."""
     import yaml
     profile = yaml.safe_load((ROOT / "dbt" / "profiles.yml").read_text())
     for output in profile["payer_data_readiness"]["outputs"].values():
+        if dbt_workers is not None:
+            output["threads"] = dbt_workers
         # As connection config, set once: dbt-duckdb applies `settings` on every
         # cursor, and DuckDB refuses a new temp_directory once it has spilled.
         output.setdefault("config_options", {}).update({
@@ -158,7 +160,8 @@ def scenario_name(factor: int) -> str:
 class DockerSampler:
     """Samples memory and CPU of the containers with docker stats, by step."""
 
-    def __init__(self):
+    def __init__(self, containers=None):
+        self.containers = CONTAINERS if containers is None else containers
         self.step = None
         self.samples = {}   # step -> container -> [(mem_mb, cpu_pct)]
         self._stop = threading.Event()
@@ -174,11 +177,11 @@ class DockerSampler:
         return float(value)
 
     def _run(self):
-        names = {v: k for k, v in CONTAINERS.items()}
+        names = {v: k for k, v in self.containers.items()}
         while not self._stop.is_set():
             step = self.step
             try:
-                out = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{json .}}", *names],
+                out = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{json .}}"],
                                      capture_output=True, text=True, timeout=30).stdout
             except (OSError, subprocess.TimeoutExpired):
                 out = ""
@@ -220,7 +223,7 @@ def only_identity_gates(failures: list[str]) -> bool:
 
 
 def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd: Path = ROOT,
-             dbt: bool = False) -> dict:
+             dbt: bool = False, guard_limits=None) -> dict:
     """Runs one step; its time, exit status and peak memory. The peak comes from
     wait4: the kernel's maximum resident set of the process and of every
     descendant it waited for (dbt's Python models run inside dbt itself)."""
@@ -229,7 +232,7 @@ def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd:
     sampler.step = name
     print(f"  {name}: {' '.join(cmd)}", flush=True)
     start = time.monotonic()
-    killed = threading.Event()
+    stopped = []
     lowest = [available_memory()]
     with log.open("w") as f:
         proc = subprocess.Popen(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
@@ -238,8 +241,10 @@ def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd:
         def watchdog():
             while not done.wait(0.5):
                 lowest[0] = min(lowest[0], free := available_memory())
-                if free < MIN_AVAILABLE:
-                    killed.set()
+                reason = (f"available memory fell below {MIN_AVAILABLE / 1024 ** 3:.1f} GiB"
+                          if free < MIN_AVAILABLE else guard_limits(start) if guard_limits else None)
+                if reason:
+                    stopped.append(reason)
                     try:
                         os.killpg(proc.pid, 9)
                     except ProcessLookupError:
@@ -254,10 +259,9 @@ def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd:
         proc.returncode = os.waitstatus_to_exitcode(status)
     seconds = time.monotonic() - start
     sampler.step = None
-    if killed.is_set():
-        raise SystemExit(f"Step {name} stopped after {seconds:,.0f} s: available memory fell under "
-                         f"{MIN_AVAILABLE / 1024 ** 3:.1f} GB (peak RSS {usage.ru_maxrss / 1024:,.0f} MB). "
-                         f"Lower --memory-limit or the scale factor; its log: {log.relative_to(ROOT)}")
+    if stopped:
+        raise SystemExit(f"Step {name} stopped after {seconds:,.0f} s: {stopped[0]} "
+                         f"(peak RSS {usage.ru_maxrss / 1024:,.0f} MB). Log: {log.relative_to(ROOT)}")
     result = {"step": name, "seconds": round(seconds, 2), "exit_code": proc.returncode,
               "peak_rss_mb": round(usage.ru_maxrss / 1024, 1),   # ru_maxrss is in KiB on Linux
               "min_available_mb": round(lowest[0] / 1024 ** 2, 1)}
@@ -459,25 +463,32 @@ def identity_evaluation(completeness: dict) -> dict:
 # --- One scale factor ---------------------------------------------------------------
 
 def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | None = None,
-              names: str = "original") -> dict:
+              names: str = "original", campaign=None) -> dict:
     scenario = scenario_name(factor)
     out = OUT / scenario
-    shutil.rmtree(out, ignore_errors=True)
+    if campaign is None:
+        shutil.rmtree(out, ignore_errors=True)
     logs = out / "logs"
     volumes = {k: v * factor for k, v in BASE_VOLUMES.items()}
     events = round(events_per_row * (volumes["members"] + volumes["claims"] + volumes["prior-auths"]))
     print(f"\n== {scenario}: {volumes}, change batch of {events} events", flush=True)
 
-    fresh_environment()
-    shutil.rmtree(SPILL, ignore_errors=True)
-    # The generators' own record of their parameters: this run's only.
-    shutil.rmtree(DATA / "generation", ignore_errors=True)
+    if campaign is None:
+        fresh_environment()
+        shutil.rmtree(SPILL, ignore_errors=True)
+        # The generators' own record of their parameters: this run's only.
+        shutil.rmtree(DATA / "generation", ignore_errors=True)
+    else:
+        campaign.prepare(out, events)
     seeds = {"legacy": seed, "pbm": seed, "change_batch": seed}
     as_of = generator_as_of()
     legacy_fingerprint, legacy_fingerprint_seconds = {}, None
-    sampler = DockerSampler()
+    sampler = DockerSampler(campaign.containers if campaign else None)
     sampler.start()
     steps = []
+
+    def run(name, cmd, logs, sampler, **kwargs):
+        return run_step(name, cmd, logs, sampler, guard_limits=campaign.limits if campaign else None, **kwargs)
     # The public-names scenario (item 8.5): the generators draw names and ZIP codes
     # from public tables and identity_people uses their nickname seed. Passed only
     # then, so a pipeline from before 8.5 (pipeline_ref) runs as it did.
@@ -486,10 +497,10 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     dbt = [DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars]
     started = time.time()
     try:
-        steps.append(run_step("seed", [PY, "legacy_db/seed/generate_legacy_data.py", "--seed", str(seed),
+        steps.append(run("seed", [PY, "legacy_db/seed/generate_legacy_data.py", "--seed", str(seed),
                                        *[a for k, v in volumes.items() for a in (f"--{k}", str(v))], *names_args],
                               logs, sampler))
-        steps.append(run_step("pbm", [PY, "scripts/generate_pbm_feed.py", "--seed", str(seed), *names_args],
+        steps.append(run("pbm", [PY, "scripts/generate_pbm_feed.py", "--seed", str(seed), *names_args],
                               logs, sampler))
         # Untimed: the legacy tables as generated, before CDC and the change batch.
         t0 = time.monotonic()
@@ -497,14 +508,14 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
                               for t in evidence.LEGACY_TABLES}
         legacy_fingerprint_seconds = round(time.monotonic() - t0, 2)
         print(f"  legacy tables fingerprinted (untimed): {legacy_fingerprint_seconds:,.1f} s", flush=True)
-        steps.append(run_step("cdc_initial_load", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
-        steps.append(run_step("pbm_load", [PY, "ingestion/load_pbm.py"], logs, sampler))
-        steps.append(run_step("fhir_terminology_load", ["sh", "-c", f"{PY} ingestion/load_fhir.py && "
+        steps.append(run("cdc_initial_load", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
+        steps.append(run("pbm_load", [PY, "ingestion/load_pbm.py"], logs, sampler))
+        steps.append(run("fhir_terminology_load", ["sh", "-c", f"{PY} ingestion/load_fhir.py && "
                                                         f"{PY} ingestion/load_terminology.py"], logs, sampler))
-        steps.append(run_step("dbt_build", dbt, logs, sampler, cwd=ROOT / "dbt", dbt=True))
+        steps.append(run("dbt_build", dbt, logs, sampler, cwd=ROOT / "dbt", dbt=True))
         shutil.copy(ROOT / "dbt" / "target" / "run_results.json", out / "dbt_run_results.json")
         pairs_file = out / "candidate_pairs.json"
-        steps.append(run_step("blocking_analysis", [
+        steps.append(run("blocking_analysis", [
             PY, "-c", "import json, sys; sys.path.insert(0, 'scripts'); import scale_benchmark as s; "
                       f"open({str(pairs_file)!r}, 'w').write(json.dumps(s.blocking_analysis(), indent=2))"],
             logs, sampler))
@@ -512,24 +523,29 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
         t0 = time.monotonic()
         completeness = blocking_completeness(json.loads(pairs_file.read_text()))
         completeness_seconds = round(time.monotonic() - t0, 1)
-        steps.append(run_step("change_batch", [PY, "legacy_db/seed/simulate_changes.py", "--events", str(events),
+        if campaign:
+            campaign.initial(sampler)
+        steps.append(run("change_batch", [PY, "legacy_db/seed/simulate_changes.py", "--events", str(events),
                                                "--duration", "0", "--seed", str(seed), "--as-of", as_of,
                                                *names_args],
                               logs, sampler))
-        steps.append(run_step("cdc_incremental_sync", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
-        steps.append(run_step("dbt_incremental", [
+        steps.append(run("cdc_incremental_sync", [PY, "ingestion/cdc_legacy.py", "sync"], logs, sampler))
+        steps.append(run("dbt_incremental", [
             DBT, "build", "--profiles-dir", str(PROFILES), "-s", "path:models/staging/legacy/current",
             "assert_cdc_current_state_matches_full"], logs, sampler, cwd=ROOT / "dbt", dbt=True))
-        steps.append(run_step("dbt_rebuild", dbt, logs, sampler, cwd=ROOT / "dbt", dbt=True))
-        steps.append(run_step("cdc_reconcile", [PY, "scripts/cdc_reconcile.py"], logs, sampler))
+        steps.append(run("dbt_rebuild", dbt, logs, sampler, cwd=ROOT / "dbt", dbt=True))
+        steps.append(run("cdc_reconcile", [PY, "scripts/cdc_reconcile.py"], logs, sampler))
         shutil.move(DATA / "cdc_reconcile.json", out / "cdc_reconcile.json")
+        if campaign:
+            campaign.incremental(sampler)
         # The quality marts the snapshot reads (as make dq-snapshot).
         subprocess.run([DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars, "-s",
                         "load_reliability", "cdc_latency", "cdc_slot_lag"],
                        cwd=ROOT / "dbt", check=True, capture_output=True)
     finally:
         sampler.stop()
-        shutil.rmtree(SPILL, ignore_errors=True)
+        if campaign is None:
+            shutil.rmtree(SPILL, ignore_errors=True)
     for s in steps:
         s["containers"] = sampler.summary(s["step"])
 
@@ -564,7 +580,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     report["untimed"]["identity_evaluation_seconds"] = round(completeness_seconds + time.monotonic() - t0, 1)
     (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
     snapshot(report, out, seeds)
-    package(report, out, seeds, legacy_fingerprint, events_per_row, stage)
+    package(report, out, seeds, legacy_fingerprint, events_per_row, stage, campaign)
     return report
 
 
@@ -580,7 +596,7 @@ def generator_as_of() -> str:
 
 
 def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, events_per_row: float,
-            stage: str | None) -> Path:
+            stage: str | None, campaign=None) -> Path:
     """The run's evidence package, out/evidence/ (scripts/evidence.py)."""
     t0 = time.monotonic()
     f = evidence.environment_facts(CONTAINERS)
@@ -627,12 +643,17 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
                "identity_eval.json": out / "identity_eval.json",
                "snapshot.json": OUT / f"quality_snapshot_{report['scenario']}.json"}
     logs = {p.name: p for p in sorted((out / "logs").glob("*.log"))}
+    if campaign:
+        results.update({p.relative_to(out).as_posix(): p for p in (out / "fhir").rglob("*.json")})
     manifest = {"kind": "scale-benchmark", "scenario": report["scenario"], "stage": stage,
                 "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "facts": f,
                 "built_from": "recorded by scripts/scale_benchmark.py during the run"}
     pkg = out / "evidence"
+    reproduce = evidence.reproduce_text(f, report["scenario"])
+    if campaign:
+        reproduce = campaign.reproduction
     evidence.write_package(pkg, manifest, {k: v for k, v in results.items() if v.is_file()}, logs,
-                           evidence.reproduce_text(f, report["scenario"]), evidence.COMMON_LIMITATIONS)
+                           reproduce, evidence.COMMON_LIMITATIONS)
     problems = evidence.verify(pkg)
     if problems:
         raise SystemExit("The evidence package does not verify:\n" + "\n".join(problems))

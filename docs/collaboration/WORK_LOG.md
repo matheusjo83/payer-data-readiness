@@ -1,0 +1,245 @@
+# Work log
+
+## 2026-12-10 — Phase 12, first delivery
+
+- Recovered the prior Claude session and release records. PRs #50 and #51 closed Phase 11.
+  `main`, `origin/main` and `v3.9.0` agreed at `7920c4d`, and the worktree and stash were
+  clean. The remote listed `main` and `quality-history`. The baseline archived CI run is
+  48221228417. No Phase 12 changes or active GitHub Actions run were found.
+- After approval, created local branch `phase-12`. Commit `92d497f` implements the shared
+  contract, dbt and publication checks, profile verification, offline fixtures and CI wiring.
+- Docker Desktop initially selected `desktop-linux`, but its named pipe was missing. WSL listed
+  Ubuntu and docker-desktop running; its Unix socket then appeared. The sandbox could list
+  contexts and could reach the daemon only with elevated execution. The two old fixed-name
+  catalog and legacy containers were stopped. Used project `pdr-phase12`, generated container
+  names, new project-scoped volumes, loopback ports and a separate working copy
+  (`/tmp/pdr-phase12-0jqufutu`). The old containers and data were preserved.
+- Ran the synthetic base dataset with legacy and PBM seed 42, reference date 2026-09-28 and
+  cached Synthea and terminology inputs. Ran a synthetic incremental batch of 200 events with
+  seed 42 and the same reference date. Exact commands and inputs are documented in
+  [the technical guide](../fhir-reference-integrity.md) and the local evidence manifest.
+- The offline fixture suite passed four test methods, including the controlled negative
+  subcases and full, incremental, CLI and scale publisher preflight checks. The local HL7
+  cache verified 21 destination/model/profile combinations. The existing validator accounting
+  self-test passed 8/8.
+- The initial and incremental dbt builds each returned 396 passes, six configured warnings and
+  no errors. The final isolated reference test passed. Its own dbt timing was 2.68 seconds,
+  with approximately 3.75 GiB peak resident memory for the measured dbt process. This is a
+  local observation without a same-run baseline comparison.
+- The initial HAPI load sent 42,525 Patient Access and 42,957 Provider Access resources including
+  five SearchParameters per server. The Patient Access API check passed 143/143, including
+  Bulk Export equality against gold. The initial publication report has the earlier contract
+  query hash, before the bounded path projection. The final contract was exercised by the
+  subsequent dbt checks and incremental publication.
+- The existing incremental integration check passed 11/11. Patient Access sent 177 resources,
+  Provider Access sent 282, and each deleted 10. The replay sent and deleted zero on both.
+  The checks read 15 and 25 changed resources, read five deleted IDs per server, and confirmed
+  stable resource counts after the two isolated HAPI services restarted.
+- With the final contract, the incremental preflight observed these four coverage dimensions.
+  Payer-to-payer revocation Consent had zero rows in this dataset. Its logical reference was
+  exercised by the offline fixture.
+
+  | Destination | Resource types | Observed model/path pairs | Resource instances | Reference instances |
+  |---|---:|---:|---:|---:|
+  | Patient Access | 5 | 10 | 42,601 | 139,080 |
+  | Provider Access | 7 | 19 | 43,037 | 188,986 |
+
+- Full local evidence is under `data/phase12-1x-evidence/`. Verify it from that directory with
+  `sha256sum -c SHA256SUMS`. Its manifest records cached input hashes; the directory also
+  contains the isolated override, rerun commands, profile snapshot report and publication reports.
+  It contains no SMART keys or token material.
+- GitHub Actions execution, the CI step-time comparison with main and validation at 10× and 30×
+  remain pending. Local memory and time establish the 1× observation only. Independent HAPI
+  referential validation is queued for item 12.2.
+- Stopped only the isolated `pdr-phase12` services after verification. Its volumes, images and
+  data were retained. Verified all 26 evidence files against their SHA-256 manifest.
+
+## 2026-12-10 — Phase 12, item 12.2
+
+- Authorized to proceed on the same local `phase-12` branch, with one PR still planned for the
+  phase. Commit `f16f202` adds the standalone HAPI audit, its tests and offline CI wiring.
+- Chose paginated administrative REST searches over Bulk Export because the existing Provider
+  Access gateway intentionally restricts generic Bulk Export. Used the existing SMART clients
+  with read/search scope and left gateway policy unchanged. Captured the gold identity inventory
+  read-only and staged actual HAPI payloads on disk for the shared reference rules.
+- `make fhir-reference-audit-test` passed 4 test methods. Cases covered incomplete and looping
+  pagination, changing totals, wrong resource type, disallowed links and redirects, API-created
+  groups, missing and duplicate identities, and a dangling reference in a server payload even
+  though expected identities and counts matched. The Phase 12.1 fixture suite, verification of
+  21 profile combinations and the existing validator accounting self-test (8/8) passed.
+- Started the retained synthetic stack using the isolated `pdr-phase12` Compose project and
+  audited the already published 1× snapshot from item 12.1. No new change batch or server-side
+  defects were applied. Both destinations passed with zero missing, unexpected or duplicate
+  identities and no reference failures.
+
+  | Destination | Types | Pages | Matched resources | Model/path pairs | References | Time |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Patient Access | 5 | 87 | 42,601 | 10 | 139,080 | 40.44 s |
+  | Provider Access | 7 | 89 | 43,037 | 19 | 188,986 | 35.02 s |
+
+- The process took 75.65 seconds wall time and peaked at 2,503,676 KiB RSS for both sequential
+  audits. The reports, timing log and input provenance are in `data/phase12-12.2-evidence/`.
+  All four evidence files passed `sha256sum -c SHA256SUMS`. The isolated services were stopped
+  after verification, with volumes, images and data retained.
+- The live audit requires quiescent data and verifies referential validity and identity coverage.
+  It cannot establish that a changed reference still points to the intended target if the new
+  target is also valid. CI remote execution and the incremental and scale campaigns remain
+  pending.
+
+## 2026-12-10 — Phase 12, item 12.3
+
+- Authorized to continue on local branch `phase-12`, with a single PR still planned. Commit
+  `6f0d0e3` adds the incremental and controlled-defect runner, offline tests and CI wiring.
+- Created the dedicated Compose project `pdr-phase12-123` in `/tmp/pdr-phase12-12.3`. It used
+  new project-owned database volumes, loopback-only host bindings, the cached Synthea and
+  terminology inputs from item 12.1, and newly generated legacy and PBM data. The existing
+  Compose project and its evidence were kept intact.
+- Built and published a fresh 1× baseline, then ran the standalone auditor before and after a
+  200-event legacy batch using seed 42 and as-of date 2026-09-28. The simulator committed
+  ten void-claim purges and CDC applied 449 changes. Both dbt builds passed with 396 passes,
+  six configured warnings and no errors.
+- Ran `make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test
+  fhir-reference-profiles fhir-validate-test`. The three offline suites passed 4, 4 and 5 test
+  methods, 21 destination/model/profile combinations were verified, and validator accounting
+  passed 8/8. The new fresh-publication guard was also checked against both real baseline reports
+  after it was added. The live campaign began with the preceding file revision; the guard
+  only rejects ineligible starting states.
+- The first controlled trial removed the required Coverage reference from claims EOB
+  `C000000000414` on Patient Access. The HAPI audit found exactly one
+  `missing_required_path` at `$.insurance[*].coverage.reference`, while identities still
+  matched.
+- The second trial temporarily recreated `ExplanationOfBenefit/C000000003621` on Provider
+  Access after the standard publisher deleted it. The audit found exactly one unexpected
+  identity and still passed the reference rules for the intended publication. Neither live
+  trial was masked by HAPI.
+
+  | Destination | Baseline resources | New | Updated | Deleted | Post-incremental resources | Post-incremental references |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Patient Access | 42,525 | 86 | 91 | 10 | 42,601 | 139,080 |
+  | Provider Access | 42,957 | 90 | 192 | 10 | 43,037 | 188,986 |
+
+- The audited identity deltas agreed with the publisher reports. The replay sent and
+  deleted zero resources on both destinations.
+- Both resources returned to their pre-trial current state. The stale EOB returned HTTP 410
+  before injection and after removal. The final independent audit reproduced the clean
+  post-incremental identity and integrity reports on both destinations. HAPI version history
+  retains the synthetic trial mutations in the disposable stack.
+- Evidence is in `data/phase12-12.3-evidence/`. All 45 input hashes matched the 12.1 manifest,
+  and all 30 evidence files passed SHA-256 verification. The manifest records the runner
+  revision and the separate check of the added fresh-publication guard.
+- The next decision is the item 12.4 scale design. Hosted CI and the 10× and 30× runs have
+  not been executed.
+- Stopped only the disposable project services after the final audit. The project volumes
+  and data were retained for evidence and troubleshooting.
+
+## 2026-12-10 — Phase 12, item 12.4
+
+- Authorized to run the local scale campaign. Commit `6f09368` reuses the legacy scale harness
+  and adds PostgreSQL HAPI publication and independent auditing before and after its seeded
+  change batch. The ordinary publication command now streams model rows and retains only
+  pending batches and ledger entries. The offline tests cover sparse updates, deletion,
+  audit reconciliation at scale, refusal to overwrite earlier evidence, pagination and
+  controlled defects. The existing evidence self-test passed.
+- Used default seed 42, the original name scenario, the scale benchmark's review settings,
+  and the same cached synthetic Synthea and terminology input files. Fixed the event rate at
+  one percent of configured members, claims and prior authorizations (330, 3,300 and 9,900
+  events at 1×, 10× and 30×). Each factor gets its own disposable copy and Compose project.
+- The runner has approximately 15.6 GiB RAM. Docker's data VHDX is on Windows C, which
+  initially reported about 50 GiB available. Kept a 12 GiB free-space reserve on both the
+  backing filesystem and working filesystem, and checked estimated payload space in
+  addition before each run. The historical PostgreSQL 30× load used 21.89 GB in HAPI
+  databases alone. Docker and DuckLake data from other experiments were preserved.
+- Used four DuckDB threads, a 35% DuckDB buffer limit, 2 GiB maximum heap per HAPI, serial
+  destination publication and a 180-minute ceiling per measured step. No hosted compute
+  or remote repository writes were used.
+- The 1× campaign passed both HAPI audits and the no-op replay. Initial publication reached
+  85,402 resources. After the batch the audit matched 42,597 Patient Access and 43,036
+  Provider Access resources, with 139,064 and 189,138 references respectively. The incremental
+  publisher sent 282 and 441 resources and deleted 17 on each destination.
+- At 1× the initial publication took 236.99 s (1,501.7 MiB process RSS), its audit 93.68 s
+  (2,145.8 MiB), incremental publication 16.29 s (1,632.7 MiB), its audit 87.89 s
+  (1,609.4 MiB), and the replay 9.43 s. This is one run on the local WSL machine. The
+  PostgreSQL FHIR databases and ledger occupied 782,062,661 bytes after incremental load.
+- The 1× evidence package verified under `data/phase12-12.4-evidence/1x/`. Its running
+  launcher had SHA-256 `35a08829887ceb182dbad6e583000d980dc1e5f485427fb003b640a50bdc4f49`.
+  The committed launcher added protection against overwriting earlier reports, source hashes
+  and partial-run packaging after this run started. The measured phase sequence and limits
+  were the same.
+- The 10× campaign passed both audits, reconciled the incremental identity deltas and
+  completed with a no-op replay. The initial audit matched 423,120 Patient Access and 427,621
+  Provider Access resources. After the proportional batch it matched 425,121 and 429,702
+  resources and checked 1,388,360 and 1,901,045 references respectively. The publisher sent
+  4,393 and 5,908 new or changed resources and deleted 274 per destination.
+- At 10× the initial publication took 1,951.03 s (3,392.5 MiB process RSS), its audit 753.76 s
+  (4,688.8 MiB), incremental publication 113.92 s (3,583.8 MiB), its audit 774.97 s
+  (5,553.2 MiB), and the replay 60.96 s. The FHIR databases and ledger occupied
+  7,691,678,789 bytes after the incremental publication.
+- The scale harness recorded the existing linkage gate `assert_identity_match_quality` at
+  10× in both full dbt builds. The condition is measured by the previous scale methodology.
+  The rule and threshold remain in place, and both referential audits passed. The 10×
+  package verified under `data/phase12-12.4-evidence/10x/`.
+- Started the dedicated 30× project only after the 10× process had stopped its services.
+  The physical disk had sufficient space at the preflight. No retained volumes were removed.
+- The first 30× attempt reached the full dbt build, then failed before HAPI startup. Four
+  model/test failures reported the 5.2 GiB DuckDB buffer limit, with 9,049 MiB peak RSS.
+  The incomplete package verified under `data/phase12-12.4-evidence/30x-attempt1/`.
+- Started a fresh retry in `pdr-phase12-fhir-30x-r2` with the same inputs and gate policy,
+  using `--attempt 2 --dbt-memory-limit 0.50 --dbt-workers 1`. Commit `47639c5` makes the
+  dbt-only override independent of the HAPI publisher and auditor limits. The latter
+  stay at the same 35% buffer limit and four DuckDB threads used at 1× and 10×. The
+  different dbt settings must be reported wherever pipeline timings are compared.
+- The 30× retry completed the initial dbt build at 7,489 MiB peak RSS. Only the two
+  configured identity quality tests were reported by the scale harness. Both destination
+  preflight reports passed, covering 2,523,866 gold resource instances and 9,691,398
+  reference instances before the initial HAPI write. The preflight counts are separate
+  from the subsequent HAPI audit.
+- On the 30× retry, the initial HAPI publication took 6,695.61 s (4,637.5 MiB peak process
+  RSS) and the initial independent audit took 2,575.79 s (6,749.2 MiB). Patient Access
+  matched 1,255,179 resources and checked 4,084,592 references. Provider Access matched
+  1,268,687 resources and checked 5,606,806 references. Both stages passed with at least
+  3,693 MiB of available host RAM observed during the measurements. The HAPI databases
+  and ledger occupied 22,562,763,845 bytes after the initial publication.
+- The 30× retry rebuilt gold and reconciled CDC after the 9,900-event batch. Incremental
+  publication passed in 293.63 s (5,342.2 MiB peak process RSS). It sent 8,560 resources
+  and deleted 1,197 on Patient Access, and sent 12,895 resources and deleted 1,197 on
+  Provider Access. No publisher state resets occurred. The two HAPI databases and ledger
+  occupied 22,958,576,709 bytes afterward.
+- The 30× final audit passed in 2,623.97 s at 7,221.3 MiB peak process RSS. It matched
+  1,257,760 Patient Access and 1,271,497 Provider Access resources and checked 4,094,916
+  and 5,628,405 references, respectively. The 30× replay took 166.48 s and sent or
+  deleted zero on both destinations. All four packages verified, including the first
+  incomplete 30× attempt. The runner stopped its own services and retained volumes.
+- Compared the final manifests across all successful factors. Synthea and terminology
+  inputs, all seeds, the reference date, original name scenario and event rate matched.
+  Outputs and evidence remain local. The next design is item 12.5. No GitHub Actions
+  campaign or remote branch publication was launched.
+
+## 2026-12-10 — Phase 12, item 12.5 (restarted)
+
+- At the user's request, stopped the first 12.5 attempt's running local CI job (`resume-125.sh`)
+  and its isolated Compose project `pdr-phase12-125`, keeping its volumes. Kept that attempt
+  on local branch `phase-12-codex-12.5-backup`, in the stash, and in
+  `data/phase12-12.5-evidence-codex-backup/`. Reset `phase-12` to `0e24b9d` (end of 12.4).
+- User decisions: two blocking CI audits (initial, and after the incremental publish and HAPI
+  restart). Push and a single draft PR are approved. Merge and release need approval.
+- `make fhir-reference-history-test`: 7 tests passed. The history metrics, run on the 12.4 1×
+  audit reports, gave 42,597 and 43,036 matched resources and 139,064 and 189,138 references
+  after the increment. These are the work log's figures. Workflow YAML and Python syntax checked.
+- No local end-to-end CI run this time. The draft PR's hosted CI run is the integration test.
+- With user approval, removed the containers, volumes and networks of the Compose projects
+  `pdr-phase12`, `pdr-phase12-123`, `pdr-phase12-125`, `pdr-phase12-fhir-1x`, `-10x`, `-30x`
+  and `-30x-r2`. Also removed those of the older experiments `pdr-eval84`, `pdr-identity-eval`,
+  `pdr-dedupe`, `pdr-linkage` and `pdr-change-batch`, the 34 unused anonymous volumes and
+  `data/phase12-scale-work/`. Docker volumes went from about 74 GB to 22 GB. The evidence
+  packages under `data/phase12-*-evidence/` were kept. The retained HAPI states of
+  items 12.1 to 12.4 no longer exist: re-auditing them requires a new campaign. The
+  `payer-data-readiness` dev volumes and other repositories' volumes were not touched.
+- PR #52 (draft) CI run 48686589091 passed in 35m07s (main v3.9.0 run 48221228417: 31m59s).
+  The FHIR API benchmark (48686588880) and Scale benchmark (48686588858) also passed. Audits,
+  all `passed`: initial Patient Access 35.8 s (42,525 resources, 138,776 references), Provider
+  Access 29.9 s (42,957, 188,405); after the increment 37.0 s (42,603, 139,088) and 32.8 s
+  (43,040, 188,737, 5 `api_created` match groups). The snapshot has 40 reference metrics. dq-check
+  verified all 8 new checks, and no dq-check failed.
+- Step times against main: new steps "FHIR reference audit, initial publish" 66 s, "after the
+  incremental publish and HAPI restart" 70 s and the fixtures 2 s. FHIR validation took +24 s,
+  and every other step was within ±9 s. The whole job took +183 s (+3m03s), mostly the two audits.

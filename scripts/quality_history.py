@@ -104,6 +104,13 @@ PUBLISHED = {
     "data/fhir_publish.json": "patient-access",
     "data/fhir_publish_provider.json": "provider-access",
 }
+# Phase 12: the independent HAPI reference audit, run in CI after the initial
+# publish and again after the incremental publish, replay and HAPI restart.
+AUDIT_DIR = "data/fhir_reference_audit"
+AUDIT_STAGES = ("initial", "incremental")
+AUDIT_SERVERS = ("patient-access", "provider-access")
+# Statuses of a reference the contract accepts (fhir/reference_integrity.py).
+REFERENCE_ACCEPTED = {"resolved", "contained", "external", "logical_identifier"}
 # Row counts that describe the run's volume.
 VOLUME = {
     "legacy_members": "silver.stg_legacy__members",
@@ -124,6 +131,46 @@ def metric(area, name, value, dimension=""):
 
 
 # --- Metrics from the reports -------------------------------------------------
+
+def reference_audit_metrics(read) -> list[dict]:
+    """The pre-publication check and the HAPI audits, per destination and stage
+    (dimension `server:stage`). A missing report adds nothing; an audit that could
+    not retrieve everything records passed 0 and complete 0, and no identity or
+    reference counts, since none was established."""
+    out = []
+    for server in AUDIT_SERVERS:
+        preflight = read(f"data/fhir_reference_integrity_{server}.json")
+        if preflight and "valid" in preflight:
+            out.append(metric("fhir", "reference_preflight_passed", preflight["valid"], server))
+            out.append(metric("fhir", "reference_preflight_references", sum(
+                r["instances"] for r in preflight.get("coverage", []) if r["kind"] == "reference"), server))
+        for stage in AUDIT_STAGES:
+            report = read(f"{AUDIT_DIR}/{stage}/fhir_reference_audit_{server}.json")
+            if not report or "status" not in report:
+                continue
+            dim = f"{server}:{stage}"
+            retrieval = report.get("retrieval") or {}
+            complete = bool(retrieval) and all(r.get("complete") for r in retrieval.values())
+            out.append(metric("fhir", "reference_audit_passed", report["status"] == "passed", dim))
+            out.append(metric("fhir", "reference_audit_complete", complete, dim))
+            if report.get("seconds") is not None:
+                out.append(metric("performance", "reference_audit_seconds", report["seconds"], dim))
+            if not complete:
+                continue
+            identities = report.get("identities") or []
+            for key, name in (("matched", "resources_matched"), ("missing", "resources_missing"),
+                              ("unexpected", "resources_unexpected"), ("duplicate_identities", "duplicate_identities")):
+                out.append(metric("fhir", f"reference_audit_{name}", sum(r[key] for r in identities), dim))
+            coverage = (report.get("integrity") or {}).get("coverage")
+            if coverage is not None:
+                references = [r for r in coverage if r["kind"] == "reference"]
+                out.append(metric("fhir", "reference_audit_references", sum(r["instances"] for r in references), dim))
+                out.append(metric("fhir", "reference_audit_violations", sum(
+                    r["instances"] for r in coverage
+                    if (r["status"] not in REFERENCE_ACCEPTED if r["kind"] == "reference" else r["status"] != "valid")),
+                    dim))
+    return out
+
 
 def from_reports(read) -> list[dict]:
     """The metrics the CI reports hold. `read(path)` returns the parsed JSON of a
@@ -169,6 +216,8 @@ def from_reports(read) -> list[dict]:
             counts[load["resources"]] = counts.get(load["resources"], 0) + load["count"]
         for resource, count in sorted(counts.items()):
             out.append(metric("volume", "fhir_resources_published", count, f"{api_name}:{resource}"))
+
+    out += reference_audit_metrics(read)
 
     reconcile = read("data/cdc_reconcile.json")
     if reconcile:

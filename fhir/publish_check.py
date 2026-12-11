@@ -47,11 +47,11 @@ def strip_meta(resource: dict) -> dict:
 
 def run_publish(label: str) -> dict:
     """Both servers, one after the other; the reports apart from make fhir-publish's."""
-    reports = {}
-    for name, (base, models, _, client_id) in publish.SERVERS.items():
-        reports[name] = publish.publish(name, base, models, Path(f"data/fhir_publish_check_{name}_{label}.json"),
-                                        client_id, 500)
-    return reports
+    chosen = [
+        (name, base, models, Path(f"data/fhir_publish_check_{name}_{label}.json"), client_id)
+        for name, (base, models, _, client_id) in publish.SERVERS.items()
+    ]
+    return publish.publish_selected(chosen, 500, False, REPORT.parent / "fhir_reference_integrity" / label)
 
 
 def totals(base: str, client: BackendClient) -> dict:

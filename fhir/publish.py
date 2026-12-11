@@ -58,6 +58,7 @@ import argparse
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
 import os
 import sys
 import time
@@ -66,6 +67,7 @@ import urllib.request
 from pathlib import Path
 
 from smart_client import BackendClient
+from reference_integrity import preflight
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
 import lakehouse  # noqa: E402
@@ -211,15 +213,50 @@ def server_count(base: str, rtype: str, client: BackendClient) -> int:
     return request("GET", f"{base}/{rtype}?_summary=count", client=client)[1].get("total", 0)
 
 
+@contextmanager
+def checked_publications(chosen, report_dir):
+    """Validate every selected destination before starting writes, on pinned snapshots."""
+    params = [json.loads(p.read_text()) for p in sorted(SEARCH_PARAMETERS.glob("*.json"))]
+    if not params:
+        raise RuntimeError(f"No FHIR search parameters found in {SEARCH_PARAMETERS}")
+    with ExitStack() as stack:
+        connections = {}
+        for name, _, models, *_ in chosen:
+            con = stack.enter_context(lakehouse.connect(read_only=True))
+            con.execute("BEGIN TRANSACTION")
+            connections[name] = con
+            preflight(con, name, models, params, report_dir)
+        yield connections, params
+
+
 def publish(name: str, base: str, models: list, report_path: Path, client_id: str, batch: int,
             full: bool = False) -> dict:
+    chosen = [(name, base, models, report_path, client_id)]
+    return publish_selected(chosen, batch, full, report_path.parent)[name]
+
+
+def publish_selected(chosen, batch, full, report_dir, *, parallel=False):
+    """Publish only after the entire selected set passes preflight."""
+    with checked_publications(chosen, report_dir) as (connections, params):
+        if not parallel:
+            return {spec[0]: _publish(*spec, batch, full, connections[spec[0]], params) for spec in chosen}
+        # Each worker uses the same connection and snapshot it validated.
+        with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
+            futures = {
+                spec[0]: pool.submit(_publish, *spec, batch, full, connections[spec[0]], params)
+                for spec in chosen
+            }
+        return {name: future.result() for name, future in futures.items()}
+
+
+def _publish(name: str, base: str, models: list, report_path: Path, client_id: str, batch: int,
+             full: bool, con, params) -> dict:
     base = base.rstrip("/")
     wait_for_server(base)
     client = BackendClient(client_id, ADMIN_SCOPE)
     state = State(name)
     report = {"server": base, "apis": name, "full": full, "loads": [], "deletions": [], "state_dropped": []}
     started_all = time.time()
-    con = lakehouse.connect(read_only=True)
     try:
         types = ["SearchParameter"] + list(dict.fromkeys(
             con.execute(f"SELECT resource->>'$.resourceType' FROM {model} LIMIT 1").fetchone()[0]
@@ -236,32 +273,46 @@ def publish(name: str, base: str, models: list, report_path: Path, client_id: st
                 state.drop_type(rtype)  # the server lost resources the state says it has
                 known[rtype] = {}
                 report["state_dropped"].append(rtype)
-        seen: dict[str, set[str]] = {t: set() for t in types}
 
-        def load(label: str, model: str, resources: list[dict]) -> dict:
+        def load(label, model, resources):
             started = time.time()
-            pending = [r for r in resources if known.get(r["resourceType"], {}).get(r["id"]) != digest(r)]
-            new = sum(1 for r in pending if r["id"] not in known.get(r["resourceType"], {}))
-            for r in resources:
-                seen.setdefault(r["resourceType"], set()).add(r["id"])
+            count = new = changed = 0
+            pending, changed_ids = [], []
+            for resource in resources:
+                rtype, rid = resource["resourceType"], resource["id"]
+                previous = known.setdefault(rtype, {}).pop(rid, None)
+                count += 1
+                if previous == digest(resource):
+                    continue
+                if previous is None:
+                    new += 1
+                else:
+                    changed += 1
+                    if len(changed_ids) < 50:
+                        changed_ids.append(rid)
+                pending.append(resource)
+                if len(pending) == batch:
+                    put_all(base, pending, batch, client, state)
+                    pending.clear()
             put_all(base, pending, batch, client, state)
             seconds = round(time.time() - started, 1)
-            print(f"[{name}] {label}: {len(resources)}, sent {len(pending)} ({new} new) ({seconds} s)")
-            return {"resources": label, "model": model, "count": len(resources), "sent": len(pending),
-                    "new": new, "changed": len(pending) - new, "unchanged": len(resources) - len(pending),
-                    "seconds": seconds,
-                    "changed_ids": [r["id"] for r in pending if r["id"] in known.get(r["resourceType"], {})][:50]}
+            print(f"[{name}] {label}: {count}, sent {new + changed} ({new} new) ({seconds} s)")
+            return {"resources": label, "model": model, "count": count, "sent": new + changed,
+                    "new": new, "changed": changed, "unchanged": count - new - changed,
+                    "seconds": seconds, "changed_ids": changed_ids}
+
+        def read_model(model):
+            cursor = con.execute(f"SELECT resource FROM {model} ORDER BY id")
+            while rows := cursor.fetchmany(batch):
+                yield from (json.loads(resource) for (resource,) in rows)
 
         # Kept apart from the loads, as before item 11.2 (the quality history counts the loads).
-        params = [json.loads(p.read_text()) for p in sorted(SEARCH_PARAMETERS.glob("*.json"))]
         report["search_parameters"] = [p["url"] for p in params]
         report["search_parameters_load"] = load("Search parameters", "fhir/server/search_parameters", params)
         for label, model in models:
-            report["loads"].append(load(label, model, [json.loads(r) for (r,) in
-                                                       con.execute(f"SELECT resource FROM {model} ORDER BY id")
-                                                       .fetchall()]))
+            report["loads"].append(load(label, model, read_model(model)))
         for rtype in reversed(types):  # what references comes before what it references
-            gone = sorted(set(known[rtype]) - seen.get(rtype, set()))
+            gone = sorted(known[rtype])
             if gone:
                 started = time.time()
                 delete_all(base, rtype, gone, batch, client, state)
@@ -269,7 +320,6 @@ def publish(name: str, base: str, models: list, report_path: Path, client_id: st
                                             "seconds": round(time.time() - started, 1)})
                 print(f"[{name}] {rtype}: deleted {len(gone)}")
     finally:
-        con.close()
         state.close()
     report["seconds"] = round(time.time() - started_all, 1)
     report_path.write_text(json.dumps(report, indent=2))
@@ -282,16 +332,14 @@ def main() -> None:
     ap.add_argument("--server", choices=["all", *SERVERS], default="all", help="which server to load")
     ap.add_argument("--batch", type=int, default=500, help="resources per transaction")
     ap.add_argument("--full", action="store_true", help="send every resource, whatever the state says")
+    ap.add_argument("--serial", action="store_true", help="load the two destinations one at a time")
+    ap.add_argument("--output-dir", type=Path, default=Path("data"), help="directory for publication and preflight reports")
     args = ap.parse_args()
-    chosen = [(name, *spec) for name, spec in SERVERS.items() if args.server in ("all", name)]
-    # The servers are loaded at the same time: each waits mostly on its own HAPI,
-    # and each thread opens its own lakehouse connection. A failure on either one
-    # is raised here, after both have finished.
-    with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
-        futures = [pool.submit(publish, name, base, models, report_path, client_id, args.batch, args.full)
-                   for name, base, models, report_path, client_id in chosen]
-    for future in futures:
-        future.result()
+    if args.batch < 1:
+        ap.error("--batch must be positive")
+    chosen = [(name, base, models, args.output_dir / report.name, client)
+              for name, (base, models, report, client) in SERVERS.items() if args.server in ("all", name)]
+    publish_selected(chosen, args.batch, args.full, args.output_dir, parallel=not args.serial)
 
 
 if __name__ == "__main__":

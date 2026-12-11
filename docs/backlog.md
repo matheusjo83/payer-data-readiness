@@ -284,6 +284,33 @@ the issue on Inferno's SMART kit for 11.3. Done in the order 11.4, 11.3, 11.2, 1
 | 11.3 | Inferno (10.3): `authorization_endpoint` kept out of the Provider Access discovery, the kit-against-spec difference documented and reported to the kit; the validator ready for the kits' guides before they run | required | S | — |
 | 11.4 | Found along the way: `logs/` ignored; the legacy database image pinned (base image digest and wal2json version); the DuckLake commit conflict reproduced if possible, fewer dbt threads against more retries measured, otherwise documented | required | S–M | — |
 
+## Phase 12 – Target v3.10.0: FHIR Referential Integrity and Conformance Regression
+
+Baseline: v3.9.0 at `7920c4d`. The first delivery (12.1) was approved on 2026-12-10.
+Items 12.2 through 12.4 were authorized on 2026-12-10. Subsequent designs and the release require
+their own approval. Continue to use the existing architecture, synthetic data and evidence conventions.
+
+| ID | Item | Depends on | Acceptance |
+|---|---|---|---|
+| 12.1 | Versioned publication contract, profile-to-dbt traceability, permanent positive and negative fixtures, and mandatory pre-publication integrity | v3.9.0 | Reconcile each destination's models and profiles against its publication inventory and pinned profiles. Exercise all applicable array positions and nested paths, reject wrong-server targets, incompatible types and missing resources, distinguish contained and approved external references, and record four dimensions of coverage. Prove that the gate stops writes on every current publication entry point. Run the synthetic 1× workflow when Docker is available. |
+| 12.2 | Independent HAPI post-publication audit | 12.1 | Verify references in each server's actual published data with no dependency on publisher state. Record retrieval completeness, target resolution and coverage per destination. |
+| 12.3 | Incremental integrity and controlled server-side negatives | 12.2 | Audit after updates and deletes. Reuse the seeded-defect method to show detection against a clean baseline and report any masked or inconclusive cases. |
+| 12.4 | Scale validation at 1×, 10× and 30× | 12.3 | Run an approved synthetic campaign using the existing scale harness. Capture time, memory, data volume and results for full and incremental publication, with comparable inputs. |
+| 12.5 | CI gates, quality history, observability and release evidence | 12.1–12.4 | Extend the existing CI gates and append-only quality archive with audit metrics. Publish reproducible evidence and update technical documentation. Compare CI step times against main. Release v3.10.0 only after user approval. |
+
+Item 12.1 is implemented and locally verified at 1×, including the existing incremental
+publication checks. Item 12.2 is implemented and passed the independent audit on both HAPI
+destinations at 1×. Item 12.3 passed the seeded incremental campaign, detected both controlled
+HAPI defects and reproduced the clean audit after restoration. Item 12.4 passed initial and
+incremental reference audits and no-op replay at 1×, 10× and 30×. The successful 30× retry
+used a different dbt profile after a DuckDB buffer failure, with the FHIR settings held
+constant. Item 12.5 adds two blocking HAPI audits to CI, after the initial publish and after
+the incremental publish and HAPI restart, and records the audit metrics in the quality snapshot,
+history and dashboard. Its first hosted CI run (48686589091) passed all four audits. CI took 35m07s,
+3m03s more than main's 31m59s, mostly in the two audit steps (66 s and 70 s). Phase 12 is complete and released
+as v3.10.0 ([results](results.md#fhir-referential-integrity-phase-12)). The v3.10.0 release requires user approval.
+See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
+
 ## Future perspectives (not planned)
 
 Extensions of the prior authorization exchange (more services per request, partial decisions,

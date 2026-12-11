@@ -109,6 +109,19 @@ def check_snapshot(checks, con, snap):
     if summary:
         errors = sum(r["errors"] for r in summary["by_resource"].values())
         checks.check("validation errors, CARIN Blue Button", float(errors), v.get(("fhir", "validation_errors", "carin-bb")))
+    for server in ("patient-access", "provider-access"):
+        for stage in ("initial", "incremental"):
+            report = load(f"fhir_reference_audit/{stage}/fhir_reference_audit_{server}.json")
+            if not report:
+                continue
+            dim = f"{server}:{stage}"
+            checks.check(f"reference audit passed, {dim}", float(report["status"] == "passed"),
+                         v.get(("fhir", "reference_audit_passed", dim)))
+            coverage = (report.get("integrity") or {}).get("coverage") or []
+            if coverage:
+                references = sum(r["instances"] for r in coverage if r["kind"] == "reference")
+                checks.check(f"reference audit references, {dim}", float(references),
+                             v.get(("fhir", "reference_audit_references", dim)))
     results = load("dbt_run_results.json")
     if not checks.check("dbt results kept (data/dbt_run_results.json)", True, results is not None):
         results = {"results": []}

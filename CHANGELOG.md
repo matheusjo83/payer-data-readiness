@@ -4,6 +4,19 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
+## [3.10.0] – 2026-12-10
+
+Phase 12: FHIR referential integrity and conformance regression ([backlog](docs/backlog.md), [results](docs/results.md#fhir-referential-integrity-phase-12), [guide](docs/fhir-reference-integrity.md)).
+
+- **Reference contract and pre-publication gate** (item 12.1): one versioned contract shared by
+  dbt and the publisher; publication stops before any write if a destination fails it.
+- **Independent HAPI audit** (items 12.2 and 12.3): what each HAPI serves, read back through its SMART
+  gateway and compared with gold, after full and incremental publication; seeded server-side
+  defects are detected and then restored.
+- **Scale** (item 12.4): audits passed at 1×, 10× and 30× in local evidence packages.
+- **CI and history** (item 12.5): two blocking audits in CI (initial, and after the incremental
+  publish and HAPI restart); audit metrics in the quality snapshot, history and dashboard.
+
 ## [3.9.0] – 2026-12-09
 
 Phase 11: the findings of Phases 9 and 10 and the items found along the way ([backlog](docs/backlog.md), [results](docs/results.md#findings-phase-11)).

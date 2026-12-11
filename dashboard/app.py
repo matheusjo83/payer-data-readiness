@@ -170,6 +170,17 @@ with fhir_tab:
     with c2:
         series_chart("view_parity_mismatched_rows", "fhir", "ViewDefinition rows differing from their table",
                      "rows", total=True, fmt=",.0f")
+    audits = [f"{server}:{stage}" for server in ("patient-access", "provider-access")
+              for stage in ("initial", "incremental")]
+    c1, c2 = st.columns(2)
+    with c1:
+        series_chart("reference_audit_violations", "fhir",
+                     "HAPI reference audit: invalid references and resources, per destination and stage",
+                     "instances", dimensions=audits, fmt=",.0f")
+    with c2:
+        series_chart("reference_audit_references", "fhir",
+                     "HAPI reference audit: references checked, per destination and stage",
+                     "references", dimensions=audits, fmt=",.0f")
 
 with linkage_tab:
     methods = ["deterministic", "splink", "splink_reviewed"]
@@ -206,6 +217,8 @@ with perf_tab:
     with c2:
         series_chart("bulk_export_seconds", "performance", "Bulk export", "seconds",
                      dimensions=["patient-access", "payer-to-payer"], fmt=".1f")
+    series_chart("reference_audit_seconds", "performance", "HAPI reference audit, per destination and stage",
+                 "seconds", fmt=".0f")
 
 # --- Scale benchmark: the latest run of each scale factor, side by side -----------
 

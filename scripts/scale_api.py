@@ -35,7 +35,9 @@ Usage (from the repository root, after make scale SCALE=<factor>):
 """
 
 import argparse
+from contextlib import contextmanager
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -140,6 +142,19 @@ def timed_get(url: str, client: BackendClient) -> tuple[float, dict]:
     return time.perf_counter() - started, body if status == 200 else {}
 
 
+
+@contextmanager
+def publication_inputs(out):
+    if os.environ.get("EVIDENCE_PIPELINE_COMMIT") and not hasattr(publish, "checked_publications"):
+        # A pinned pre-Phase-12 pipeline retains its original publication behavior.
+        with lakehouse.connect(read_only=True) as con:
+            params = [json.loads(p.read_text()) for p in sorted((ROOT / publish.SEARCH_PARAMETERS).glob("*.json"))]
+            yield dict.fromkeys(publish.SERVERS, con), params
+        return
+    chosen = [(name, *spec) for name, spec in publish.SERVERS.items()]
+    with publish.checked_publications(chosen, out.parent / f"reference_integrity_{out.stem}") as inputs:
+        yield inputs
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--factor", type=int, required=True)
@@ -170,11 +185,10 @@ def main() -> None:
 
         deadline = time.time() + args.budget_minutes * 60
         sampler.step, started = "publish", time.time()
-        con = lakehouse.connect(read_only=True)
-        try:
+        with publication_inputs(out) as (connections, params):
             for name, (base, models, _, client_id) in publish.SERVERS.items():
                 base, client = base.rstrip("/"), BackendClient(client_id, publish.ADMIN_SCOPE)
-                params = [json.loads(p.read_text()) for p in sorted((ROOT / publish.SEARCH_PARAMETERS).glob("*.json"))]
+                con = connections[name]
                 publish.put_all(base, params, BATCH, client)
                 for label, model in models:
                     total = con.execute(f"SELECT count(*) FROM {model}").fetchone()[0]
@@ -199,8 +213,6 @@ def main() -> None:
                         break
                 if not report["complete"]:
                     break
-        finally:
-            con.close()
         report["steps"]["publish"] = {"seconds": round(time.time() - started, 1), **sampler.summary("publish")}
         save()
 
