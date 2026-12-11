@@ -226,3 +226,11 @@
   audit reports, gave 42,597 and 43,036 matched resources and 139,064 and 189,138 references
   after the increment. These are the work log's figures. Workflow YAML and Python syntax checked.
 - No local end-to-end CI run this time. The draft PR's hosted CI run is the integration test.
+- With user approval, removed the containers, volumes and networks of the Compose projects
+  `pdr-phase12`, `pdr-phase12-123`, `pdr-phase12-125`, `pdr-phase12-fhir-1x`, `-10x`, `-30x`
+  and `-30x-r2`. Also removed those of the older experiments `pdr-eval84`, `pdr-identity-eval`,
+  `pdr-dedupe`, `pdr-linkage` and `pdr-change-batch`, the 34 unused anonymous volumes and
+  `data/phase12-scale-work/`. Docker volumes went from about 74 GB to 22 GB. The evidence
+  packages under `data/phase12-*-evidence/` were kept. The retained HAPI states of
+  items 12.1 to 12.4 no longer exist: re-auditing them requires a new campaign. The
+  `payer-data-readiness` dev volumes and other repositories' volumes were not touched.

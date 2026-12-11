@@ -63,6 +63,12 @@ Implementation: `.github/workflows/ci.yml` (two audit steps and the uploaded rep
 `dashboard/app.py`, `scripts/test_reference_history.py`. The guide's "CI gates and quality
 history" section describes the behavior.
 
+## Local environment
+
+On 2026-12-10 the Compose projects and volumes of items 12.1 to 12.5 and of older experiments
+were removed with user approval (see the work log). The evidence packages remain. A repeat
+campaign starts from a new isolated project.
+
 ## Next action
 
 Watch the draft PR's CI run. Compare each step's time with main run 48221228417:
