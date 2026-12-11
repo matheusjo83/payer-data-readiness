@@ -213,3 +213,16 @@
   inputs, all seeds, the reference date, original name scenario and event rate matched.
   Outputs and evidence remain local. The next design is item 12.5. No GitHub Actions
   campaign or remote branch publication was launched.
+
+## 2026-12-10 — Phase 12, item 12.5 (restarted)
+
+- At the user's request, stopped the first 12.5 attempt's running local CI job (`resume-125.sh`)
+  and its isolated Compose project `pdr-phase12-125`, keeping its volumes. Kept that attempt
+  on local branch `phase-12-codex-12.5-backup`, in the stash, and in
+  `data/phase12-12.5-evidence-codex-backup/`. Reset `phase-12` to `0e24b9d` (end of 12.4).
+- User decisions: two blocking CI audits (initial, and after the incremental publish and HAPI
+  restart). Push and a single draft PR are approved. Merge and release need approval.
+- `make fhir-reference-history-test`: 7 tests passed. The history metrics, run on the 12.4 1×
+  audit reports, gave 42,597 and 43,036 matched resources and 139,064 and 189,138 references
+  after the increment. These are the work log's figures. Workflow YAML and Python syntax checked.
+- No local end-to-end CI run this time. The draft PR's hosted CI run is the integration test.

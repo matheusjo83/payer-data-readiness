@@ -304,7 +304,10 @@ destinations at 1×. Item 12.3 passed the seeded incremental campaign, detected 
 HAPI defects and reproduced the clean audit after restoration. Item 12.4 passed initial and
 incremental reference audits and no-op replay at 1×, 10× and 30×. The successful 30× retry
 used a different dbt profile after a DuckDB buffer failure, with the FHIR settings held
-constant. The first remote CI run and comparison with main remain pending for item 12.5.
+constant. Item 12.5 adds two blocking HAPI audits to CI, after the initial publish and after
+the incremental publish and HAPI restart, and records the audit metrics in the quality snapshot,
+history and dashboard. Its first remote CI run and the comparison of step times with main are
+pending in the Phase 12 draft PR. The v3.10.0 release requires user approval.
 See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
 
 ## Future perspectives (not planned)

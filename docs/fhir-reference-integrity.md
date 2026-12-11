@@ -197,3 +197,37 @@ and deduplication gates failed under the existing scale methodology.
 Verified local packages are under `data/phase12-12.4-evidence/` in folders `1x`, `10x`,
 `30x` and `30x-attempt1`. Use `python scripts/evidence.py verify <factor-package>`
 to check each package's manifest and checksums.
+
+## CI gates and quality history (item 12.5)
+
+CI runs the independent HAPI audit twice, and each run blocks the build:
+
+| Step | When | Reports |
+|---|---|---|
+| `FHIR reference audit, initial publish` | right after `make fhir-publish`, before any API check writes to HAPI | `data/fhir_reference_audit/initial/` |
+| `FHIR reference audit, after the incremental publish and HAPI restart` | after `make fhir-publish-check` (change batch, incremental publish, no-op replay, HAPI restart) | `data/fhir_reference_audit/incremental/` |
+
+Each step has a five-minute timeout. Locally at 1× each destination took 40 to 51 seconds.
+Use `make fhir-reference-audit FHIR_AUDIT_DIR=<dir>` to reproduce a step. Any status other than
+`passed` fails the step, including `incomplete_retrieval` and `audit_error`. The reports
+artifact keeps both directories even when a step fails. The API checks between the two audits
+create only Provider Access match groups, which the auditor reports as `api_created`, and
+Consent resources that they delete themselves.
+
+`make dq-snapshot` records these metrics, with the dimension `<destination>:<stage>`:
+
+| Area | Metric | Meaning |
+|---|---|---|
+| fhir | `reference_audit_passed`, `reference_audit_complete` | 1 or 0 |
+| fhir | `reference_audit_resources_matched`, `_missing`, `_unexpected`, `duplicate_identities` | identity comparison with gold |
+| fhir | `reference_audit_references`, `reference_audit_violations` | reference instances checked, and rejected references or invalid resources |
+| performance | `reference_audit_seconds` | duration per destination |
+| fhir | `reference_preflight_passed`, `reference_preflight_references` | the pre-publication check, per destination |
+
+An absent report adds no metric. An incomplete retrieval records `passed` and `complete` as
+0 and no counts, so it never shows as zero violations. Runs from before item 12.5 have no values
+for these series. `make dq-check` recomputes the pass result and the reference count from each
+report. The dashboard's FHIR conformance tab charts violations and references checked,
+and the Performance tab charts the audit durations. `make fhir-reference-history-test`
+tests the metrics offline. The 10× and 30× campaigns remain local evidence packages (item 12.4)
+and are not part of CI.

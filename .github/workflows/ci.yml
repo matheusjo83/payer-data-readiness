@@ -93,7 +93,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: FHIR reference integrity fixtures
-        run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test
+        run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test fhir-reference-history-test
 
       - name: Start legacy database and lakehouse catalog
         run: make up
@@ -131,6 +131,12 @@ jobs:
 
       - name: Publish to the FHIR servers
         run: make fhir-publish
+
+      # Item 12.5: what each HAPI actually serves, read back through its SMART
+      # gateway and checked against gold and the reference contract. Blocking.
+      - name: FHIR reference audit, initial publish
+        timeout-minutes: 5
+        run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/initial
 
       - name: FHIR API checks (searches, Bulk $export)
         run: make fhir-api-check
@@ -180,6 +186,10 @@ jobs:
           make dbt
           make fhir-publish-check
 
+      - name: FHIR reference audit, after the incremental publish and HAPI restart
+        timeout-minutes: 5
+        run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/incremental
+
       - name: Data quality history and dashboard
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -221,6 +231,7 @@ jobs:
             data/fhir_reference_integrity_*.json
             data/fhir_reference_integrity/
             data/fhir_reference_profiles.json
+            data/fhir_reference_audit/
             data/fhir_api.json
             data/fhir_provider_api.json
             data/fhir_provider_api/messages/

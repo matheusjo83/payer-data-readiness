@@ -44,10 +44,28 @@ volume names begin with `pdr-phase12-` or `pdr-phase12_`. Use the copied overrid
 evidence directory to reconstruct the isolated project if the temporary working copy
 is gone. The existing `pdr-eval84` resources are separate.
 
+## Item 12.5
+
+On 2026-12-10 the user had the first 12.5 attempt stopped and restarted from scratch. That
+attempt is kept on local branch `phase-12-codex-12.5-backup` (commit `6943968`). Its
+uncommitted documentation is in the stash "Codex 12.5 uncommitted docs". Its local evidence
+is in `data/phase12-12.5-evidence-codex-backup/`. Its isolated stack `pdr-phase12-125`
+(`/tmp/pdr-phase12-125`) was stopped with its volumes kept.
+
+User decisions: CI audits both HAPIs after the initial publish and again after the
+incremental publish and HAPI restart. Any non-passing audit blocks CI. Identity gates stay
+observational. Pushing `phase-12` and opening one draft PR for Phase 12 is approved. Merge
+and the v3.10.0 release are not.
+
+Implementation: `.github/workflows/ci.yml` (two audit steps and the uploaded reports),
+`Makefile` (`FHIR_AUDIT_DIR`, `fhir-reference-history-test`),
+`scripts/quality_history.py` (`reference_audit_metrics`), `scripts/quality_check.py`,
+`dashboard/app.py`, `scripts/test_reference_history.py`. The guide's "CI gates and quality
+history" section describes the behavior.
+
 ## Next action
 
-Prepare the design for item 12.5. Map the Phase 12 audit and publication fields to the
-existing CI reports and append-only quality history. Separate reference integrity outcomes
-from the observational identity gates, and nominate a 1× CI budget using the local
-campaign as a reference. Keep the 10× and 30× experiments opt-in, compare corresponding CI
-timings against main after approval for remote execution, and keep the single Phase 12 PR plan.
+Watch the draft PR's CI run. Compare each step's time with main run 48221228417:
+31m59s in total, 119 s for the initial publish, 100 s for incremental publish and restart,
+425 s for the quality history and dashboard. Report the comparison before any merge. Then ask
+for approval to merge and release v3.10.0.
