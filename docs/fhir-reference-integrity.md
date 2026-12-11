@@ -127,3 +127,73 @@ destinations. Each run writes its audit and publisher reports, logs and `summary
 new evidence directory. Reproduce the campaign from a fresh synthetic baseline. The defect
 trials change HAPI resource history in the disposable volume, even when current resources are
 restored. Phase 12.5 will decide how to run and archive these checks in CI.
+
+## Scale campaign
+
+Item 12.4 uses the existing scale pipeline, synthetic source volumes and deterministic change
+batch (one percent of generated members, claims and prior authorizations). It holds Synthea
+and terminology constant, uses the original name scenario, and follows the scale benchmark's
+settings for identity review. This is a capacity measurement against the Phase 12 contract.
+The older item 9.0 results used a different publish method and remain historical evidence.
+
+Run each factor in a separate disposable working copy. Keep its `data/` on a disk-backed
+filesystem, stage the same cached `data/synthea/` and `data/terminology/` in each copy, and
+keep the loopback ports free. Give the runner the filesystem that actually backs Docker
+storage. In this WSL environment, the Docker VHDX is on the Windows C drive, so the path is
+`/mnt/c`; the Linux root filesystem can report more logical free space than the host can supply.
+
+```sh
+python scripts/fhir_scale.py 1 --host-storage /mnt/c
+```
+
+Repeat with factors 10 and 30 in fresh copies, one factor at a time on the same runner.
+The default profile uses seed 42, four DuckDB threads, a DuckDB buffer limit of 35% of
+system RAM and a 2 GiB maximum heap for each HAPI JVM. The total process RSS can exceed
+the DuckDB buffer limit. The runner retains its containers, volumes and dataset, stops
+its own services on exit, and refuses to reuse a project of the same scale. It reserves
+12 GiB of available disk space throughout the run, checks additional space at startup
+using estimated payloads of 2, 12 and 32 GiB for the respective factors, and bounds each
+timed step to 180 minutes. The host resource watchdog records an incomplete run if it
+must stop a step.
+
+At each factor the pipeline times initial publication, the independent audit, the
+proportional CDC batch and rebuild, incremental publication, the second audit and the
+no-op replay. The normal publisher sends serial batches to the two existing SMART
+gateways and maintains its durable ledger throughout. The audit compares the published
+identities and references with the contract. The report includes per-step RSS and
+container memory samples, audited instances and paths, and database sizes including
+the publisher ledger. HAPI is paused during the change batch and gold rebuild to give dbt
+headroom. No experimental defects are injected in the timed campaign.
+
+Reports are in `data/scale/<factor>x/fhir/`. The existing scale evidence package contains
+the FHIR reports after completion. Incomplete runs keep their phase, error and available
+reports. A partial result provides no acceptance evidence for unexecuted stages.
+
+### Local results for item 12.4
+
+Each row is one completed WSL run. The synthetic Synthea and terminology fingerprints,
+legacy, PBM and change-batch seeds, reference date, name scenario and event rate matched
+across factors. The legacy and PBM data volumes scaled with the factor.
+
+| Factor | Initial publication | Initial audit | Incremental publication | Final audit | Replay | Resources after increment | References after increment |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1× | 237.0 s | 93.7 s | 16.3 s | 87.9 s | 9.4 s | 85,633 | 328,202 |
+| 10× | 1,951.0 s | 753.8 s | 113.9 s | 775.0 s | 61.0 s | 854,823 | 3,289,405 |
+| 30× | 6,695.6 s | 2,575.8 s | 293.6 s | 2,624.0 s | 166.5 s | 2,529,257 | 9,723,321 |
+
+All twelve destination audits passed across the three factors.
+All three replays sent and deleted zero resources. Peak final-audit process RSS was
+1,609, 5,553 and 7,221 MiB respectively. The PostgreSQL HAPI databases and publisher ledger
+occupied 0.78, 7.69 and 22.96 GB after the incremental publication. The evidence records
+container peaks separately from process RSS.
+
+The first 30× attempt ran out of DuckDB buffer memory during dbt. In a fresh working copy,
+the successful retry used `--attempt 2 --dbt-memory-limit 0.50 --dbt-workers 1`. Its dbt
+timings use a different execution profile. The publication and audit settings remained the
+same across factors. The existing identity quality gate results are recorded separately
+from the mandatory reference checks. At 10× the linkage gate failed, and at 30× the linkage
+and deduplication gates failed under the existing scale methodology.
+
+Verified local packages are under `data/phase12-12.4-evidence/` in folders `1x`, `10x`,
+`30x` and `30x-attempt1`. Use `python scripts/evidence.py verify <factor-package>`
+to check each package's manifest and checksums.

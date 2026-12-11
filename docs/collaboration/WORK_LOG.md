@@ -131,3 +131,85 @@
   not been executed.
 - Stopped only the disposable project services after the final audit. The project volumes
   and data were retained for evidence and troubleshooting.
+
+## 2026-12-10 — Phase 12, item 12.4
+
+- Authorized to run the local scale campaign. Commit `6f09368` reuses the legacy scale harness
+  and adds PostgreSQL HAPI publication and independent auditing before and after its seeded
+  change batch. The ordinary publication command now streams model rows and retains only
+  pending batches and ledger entries. The offline tests cover sparse updates, deletion,
+  audit reconciliation at scale, refusal to overwrite earlier evidence, pagination and
+  controlled defects. The existing evidence self-test passed.
+- Used default seed 42, the original name scenario, the scale benchmark's review settings,
+  and the same cached synthetic Synthea and terminology input files. Fixed the event rate at
+  one percent of configured members, claims and prior authorizations (330, 3,300 and 9,900
+  events at 1×, 10× and 30×). Each factor gets its own disposable copy and Compose project.
+- The runner has approximately 15.6 GiB RAM. Docker's data VHDX is on Windows C, which
+  initially reported about 50 GiB available. Kept a 12 GiB free-space reserve on both the
+  backing filesystem and working filesystem, and checked estimated payload space in
+  addition before each run. The historical PostgreSQL 30× load used 21.89 GB in HAPI
+  databases alone. Docker and DuckLake data from other experiments were preserved.
+- Used four DuckDB threads, a 35% DuckDB buffer limit, 2 GiB maximum heap per HAPI, serial
+  destination publication and a 180-minute ceiling per measured step. No hosted compute
+  or remote repository writes were used.
+- The 1× campaign passed both HAPI audits and the no-op replay. Initial publication reached
+  85,402 resources. After the batch the audit matched 42,597 Patient Access and 43,036
+  Provider Access resources, with 139,064 and 189,138 references respectively. The incremental
+  publisher sent 282 and 441 resources and deleted 17 on each destination.
+- At 1× the initial publication took 236.99 s (1,501.7 MiB process RSS), its audit 93.68 s
+  (2,145.8 MiB), incremental publication 16.29 s (1,632.7 MiB), its audit 87.89 s
+  (1,609.4 MiB), and the replay 9.43 s. This is one run on the local WSL machine. The
+  PostgreSQL FHIR databases and ledger occupied 782,062,661 bytes after incremental load.
+- The 1× evidence package verified under `data/phase12-12.4-evidence/1x/`. Its running
+  launcher had SHA-256 `35a08829887ceb182dbad6e583000d980dc1e5f485427fb003b640a50bdc4f49`.
+  The committed launcher added protection against overwriting earlier reports, source hashes
+  and partial-run packaging after this run started. The measured phase sequence and limits
+  were the same.
+- The 10× campaign passed both audits, reconciled the incremental identity deltas and
+  completed with a no-op replay. The initial audit matched 423,120 Patient Access and 427,621
+  Provider Access resources. After the proportional batch it matched 425,121 and 429,702
+  resources and checked 1,388,360 and 1,901,045 references respectively. The publisher sent
+  4,393 and 5,908 new or changed resources and deleted 274 per destination.
+- At 10× the initial publication took 1,951.03 s (3,392.5 MiB process RSS), its audit 753.76 s
+  (4,688.8 MiB), incremental publication 113.92 s (3,583.8 MiB), its audit 774.97 s
+  (5,553.2 MiB), and the replay 60.96 s. The FHIR databases and ledger occupied
+  7,691,678,789 bytes after the incremental publication.
+- The scale harness recorded the existing linkage gate `assert_identity_match_quality` at
+  10× in both full dbt builds. The condition is measured by the previous scale methodology.
+  The rule and threshold remain in place, and both referential audits passed. The 10×
+  package verified under `data/phase12-12.4-evidence/10x/`.
+- Started the dedicated 30× project only after the 10× process had stopped its services.
+  The physical disk had sufficient space at the preflight. No retained volumes were removed.
+- The first 30× attempt reached the full dbt build, then failed before HAPI startup. Four
+  model/test failures reported the 5.2 GiB DuckDB buffer limit, with 9,049 MiB peak RSS.
+  The incomplete package verified under `data/phase12-12.4-evidence/30x-attempt1/`.
+- Started a fresh retry in `pdr-phase12-fhir-30x-r2` with the same inputs and gate policy,
+  using `--attempt 2 --dbt-memory-limit 0.50 --dbt-workers 1`. Commit `47639c5` makes the
+  dbt-only override independent of the HAPI publisher and auditor limits. The latter
+  stay at the same 35% buffer limit and four DuckDB threads used at 1× and 10×. The
+  different dbt settings must be reported wherever pipeline timings are compared.
+- The 30× retry completed the initial dbt build at 7,489 MiB peak RSS. Only the two
+  configured identity quality tests were reported by the scale harness. Both destination
+  preflight reports passed, covering 2,523,866 gold resource instances and 9,691,398
+  reference instances before the initial HAPI write. The preflight counts are separate
+  from the subsequent HAPI audit.
+- On the 30× retry, the initial HAPI publication took 6,695.61 s (4,637.5 MiB peak process
+  RSS) and the initial independent audit took 2,575.79 s (6,749.2 MiB). Patient Access
+  matched 1,255,179 resources and checked 4,084,592 references. Provider Access matched
+  1,268,687 resources and checked 5,606,806 references. Both stages passed with at least
+  3,693 MiB of available host RAM observed during the measurements. The HAPI databases
+  and ledger occupied 22,562,763,845 bytes after the initial publication.
+- The 30× retry rebuilt gold and reconciled CDC after the 9,900-event batch. Incremental
+  publication passed in 293.63 s (5,342.2 MiB peak process RSS). It sent 8,560 resources
+  and deleted 1,197 on Patient Access, and sent 12,895 resources and deleted 1,197 on
+  Provider Access. No publisher state resets occurred. The two HAPI databases and ledger
+  occupied 22,958,576,709 bytes afterward.
+- The 30× final audit passed in 2,623.97 s at 7,221.3 MiB peak process RSS. It matched
+  1,257,760 Patient Access and 1,271,497 Provider Access resources and checked 4,094,916
+  and 5,628,405 references, respectively. The 30× replay took 166.48 s and sent or
+  deleted zero on both destinations. All four packages verified, including the first
+  incomplete 30× attempt. The runner stopped its own services and retained volumes.
+- Compared the final manifests across all successful factors. Synthea and terminology
+  inputs, all seeds, the reference date, original name scenario and event rate matched.
+  Outputs and evidence remain local. The next design is item 12.5. No GitHub Actions
+  campaign or remote branch publication was launched.
