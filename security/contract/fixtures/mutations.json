@@ -113,5 +113,11 @@
   {"id": "C36", "file": "collect.py", "find": "(args.output / f\"{name}.json\").unlink(missing_ok=True)", "replace": "pass"},
   {"id": "C37", "file": "collect.py", "find": "return 2\n", "replace": "return 0\n"},
   {"id": "C38", "file": "collect.py", "find": "if args.input.resolve() == args.output.resolve():", "replace": "if False:"},
-  {"id": "C39", "file": "collect.py", "find": "if errors := policy.structure_errors(\"inventory\", inventory):", "replace": "if False:"}
+  {"id": "C39", "file": "collect.py", "find": "if errors := policy.structure_errors(\"inventory\", inventory):", "replace": "if False:"},
+  {"id": "C40", "file": "collect.py", "find": "len(report.get(\"ignoredMatches\") or [])", "replace": "0"},
+  {"id": "C41", "file": "collect.py", "find": "sum(len(r.get(\"ExperimentalModifiedFindings\") or []) for r in results)", "replace": "0"},
+  {"id": "C42", "file": "collect.py", "find": "status.get(\"valid\", True) is True and", "replace": "True and"},
+  {"id": "C43", "file": "collect.py", "find": "and not status.get(\"error\"),", "replace": ","},
+  {"id": "C44", "file": "collect.py", "find": "if not read[\"database_usable\"]:", "replace": "if False:"},
+  {"id": "C45", "file": "collect.py", "find": "if read[\"suppressed\"]:", "replace": "if False:"}
  ]}

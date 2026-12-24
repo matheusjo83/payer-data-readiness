@@ -89,7 +89,8 @@ nothing.
 - **Comparing CVE numbers with the KEV catalog covers only what was found.** It says nothing about
   a library nobody identified, so that library blocks by itself.
 - A version that cannot be ordered counts as affected. A severity that is not recognised is unknown.
-- A local path or a credential in the documents stops the collection.
+- A local path or a credential in the documents stops the collection. So does a report with findings
+  suppressed by the scanner's own settings: decisions are taken in the contract, with evidence.
 
 ### Tests of the tests
 
@@ -121,7 +122,7 @@ equivalence is explained in that file. A program that does not load is not a det
 - A component missing from both the inventory and the SBOM is not noticed.
 - Evidence has a digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
-- The report formats were written from the tools' documented fields and tested on synthetic reports
+- The names of the fields were compared with the source of Grype 0.124.0 and Trivy 0.77.0, and tested on synthetic reports
   only. A real report still has to be read.
 - The fixtures are synthetic. The controls with real tools and planted defects, and the first
   evaluation of a published release, belong to the next part.

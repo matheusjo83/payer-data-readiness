@@ -106,8 +106,10 @@ def severity(value) -> str:
 def read_grype(report: dict) -> dict:
     """Grype lists only the packages with a match, so what it identified stays unknown (None)."""
     descriptor = report["descriptor"]
-    return {"scanner": descriptor["name"], "version": descriptor["version"],
-            "database_built": descriptor["db"]["status"]["built"], "identified": None,
+    status = descriptor["db"]["status"]
+    return {"suppressed": len(report.get("ignoredMatches") or []),
+            "database_usable": status.get("valid", True) is True and not status.get("error"), "scanner": descriptor["name"], "version": descriptor["version"],
+            "database_built": status["built"], "identified": None,
             "findings": [{"name": m["artifact"]["name"], "version": m["artifact"]["version"],
                           "vulnerability": m["vulnerability"]["id"], "severity": m["vulnerability"].get("severity"),
                           "aliases": [r["id"] for r in m.get("relatedVulnerabilities") or []]}
@@ -119,7 +121,8 @@ def read_trivy(report: dict) -> dict:
     leaves what was identified unknown."""
     results = report.get("Results") or []
     listed = all("Packages" in r for r in results)
-    return {"scanner": "trivy", "version": report["Trivy"]["Version"], "database_built": None,
+    return {"suppressed": sum(len(r.get("ExperimentalModifiedFindings") or []) for r in results),
+            "database_usable": True, "scanner": "trivy", "version": report["Trivy"]["Version"], "database_built": None,
             "identified": [(p["Name"], p.get("Version") or "") for r in results for p in r["Packages"]] if listed else None,
             "findings": [{"name": v["PkgName"], "version": v["InstalledVersion"], "vulnerability": v["VulnerabilityID"],
                           "severity": v.get("Severity"), "aliases": v.get("VendorIDs") or []}
@@ -138,6 +141,11 @@ def read_report(run: dict, report: dict) -> dict:
         raise CollectError(f"{run['report']['path']}: written by another scanner or version than declared")
     if read["database_built"] is not None and read["database_built"][:19] != run["database"]["built_at"][:19]:
         raise CollectError(f"{run['report']['path']}: used another database than declared")
+    if not read["database_usable"]:
+        raise CollectError(f"{run['report']['path']}: the scanner found its database not valid")
+    # What to do with a finding is decided in the contract, with evidence, not by the scanner's settings.
+    if read["suppressed"]:
+        raise CollectError(f"{run['report']['path']}: {read['suppressed']} findings suppressed by the scanner's settings")
     return read
 
 

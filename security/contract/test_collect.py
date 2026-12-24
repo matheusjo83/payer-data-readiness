@@ -262,6 +262,21 @@ class CollectTests(unittest.TestCase):
         self.files["engine.grype.json"]["descriptor"]["db"]["status"]["built"] = "2029-12-01T00:00:00Z"
         self.refused("another database")
 
+    def test_findings_suppressed_by_the_scanner(self):
+        self.files["engine.trivy.json"]["Results"][0]["ExperimentalModifiedFindings"] = [{"Type": "vulnerability"}]
+        self.refused("1 findings suppressed")
+        self.files = clean_input()
+        as_grype(self.files)
+        self.files["engine.grype.json"]["ignoredMatches"] = [{}, {}]
+        self.refused("2 findings suppressed")
+
+    def test_database_the_scanner_found_not_valid(self):
+        for status in ({"valid": False}, {"valid": True, "error": "checksum"}):
+            self.files = clean_input()
+            as_grype(self.files)
+            self.files["engine.grype.json"]["descriptor"]["db"]["status"] |= status
+            self.refused("database not valid")
+
     def test_changed_or_missing_file(self):
         self.write()
         for name in ("inventory.json", "engine.trivy.json", "kev-catalog.json", "advisories.json"):
