@@ -1,0 +1,466 @@
+{
+ "about": "Synthetic. No real package, vulnerability, digest or address. Digests of SBOMs are filled in when it is loaded.",
+ "now": "2030-01-02T12:00:00Z",
+ "execution": "run-1",
+ "documents": {
+  "inventory": {
+   "contract_version": "1.0.0",
+   "artifacts": [
+    {
+     "name": "engine",
+     "kind": "python-package",
+     "version": "1.0.0",
+     "architecture": "amd64",
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "origin": {
+      "type": "official",
+      "location": "https://packages.example.invalid/engine"
+     },
+     "role": "required",
+     "sbom": {
+      "format": "CycloneDX",
+      "path": "engine.cdx.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "subject_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     "components": [
+      {
+       "id": "engine",
+       "name": "synthetic-engine",
+       "version": "1.0.0",
+       "type": "python-package",
+       "relation": "direct",
+       "obtained": "installed",
+       "presence": "present",
+       "identified_by": "package-metadata",
+       "confidence": "high",
+       "coverage": "covered",
+       "evidence": [
+        "ev-package"
+       ]
+      },
+      {
+       "id": "codec",
+       "name": "synthetic-codec",
+       "version": "2.0.0",
+       "type": "native-library",
+       "relation": "embedded",
+       "obtained": "distributed",
+       "presence": "present",
+       "identified_by": "symbol-table",
+       "confidence": "high",
+       "coverage": "not-covered",
+       "evidence": [
+        "ev-binary"
+       ],
+       "other_check": [
+        "ev-binary"
+       ]
+      }
+     ],
+     "completeness": "complete",
+     "gaps": []
+    },
+    {
+     "name": "panel",
+     "kind": "python-package",
+     "version": "1.0.0",
+     "architecture": "amd64",
+     "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "origin": {
+      "type": "official",
+      "location": "https://packages.example.invalid/panel"
+     },
+     "role": "candidate",
+     "sbom": {
+      "format": "CycloneDX",
+      "path": "panel.cdx.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "subject_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "components": [
+      {
+       "id": "panel",
+       "name": "synthetic-panel",
+       "version": "1.0.0",
+       "type": "python-package",
+       "relation": "direct",
+       "obtained": "installed",
+       "presence": "present",
+       "identified_by": "package-metadata",
+       "confidence": "high",
+       "coverage": "covered",
+       "evidence": [
+        "ev-package"
+       ]
+      }
+     ],
+     "completeness": "complete",
+     "gaps": []
+    },
+    {
+     "name": "server",
+     "kind": "image",
+     "version": "1.0.0",
+     "architecture": "amd64",
+     "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "origin": {
+      "type": "official",
+      "location": "https://packages.example.invalid/server"
+     },
+     "role": "pending",
+     "sbom": null,
+     "components": [
+      {
+       "id": "server",
+       "name": "synthetic-server",
+       "version": null,
+       "type": "python-package",
+       "relation": "direct",
+       "obtained": "installed",
+       "presence": "present",
+       "identified_by": "package-metadata",
+       "confidence": "low",
+       "coverage": "inconclusive",
+       "evidence": [
+        "ev-package"
+       ]
+      }
+     ],
+     "completeness": "incomplete",
+     "gaps": [
+      "not inventoried yet"
+     ]
+    }
+   ]
+  },
+  "scans": {
+   "contract_version": "1.0.0",
+   "scans": [
+    {
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "sbom_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "scanner": {
+      "name": "synthetic-scanner",
+      "version": "1.0",
+      "configuration_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "database": {
+      "version": "1",
+      "built_at": "2030-01-02T06:00:00Z",
+      "source": "https://database.example.invalid",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "update_evidence": [
+       "ev-database"
+      ]
+     },
+     "finished_at": "2030-01-02T06:00:00Z",
+     "outcome": "completed",
+     "components_identified": 1,
+     "findings": [
+      {
+       "vulnerability": "SYN-2030-0001",
+       "aliases": [],
+       "component": "engine",
+       "severity": "critical",
+       "found_by": "scanner"
+      },
+      {
+       "vulnerability": "SYN-2030-0002",
+       "aliases": [
+        "SYN-ALIAS-0002"
+       ],
+       "component": "codec",
+       "severity": "critical",
+       "found_by": "other-check"
+      },
+      {
+       "vulnerability": "SYN-2030-0003",
+       "aliases": [],
+       "component": "engine",
+       "severity": "high",
+       "found_by": "scanner"
+      },
+      {
+       "vulnerability": "SYN-2030-0004",
+       "aliases": [],
+       "component": "engine",
+       "severity": "medium",
+       "found_by": "scanner"
+      }
+     ]
+    },
+    {
+     "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "sbom_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "scanner": {
+      "name": "synthetic-scanner",
+      "version": "1.0",
+      "configuration_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "database": {
+      "version": "1",
+      "built_at": "2030-01-02T06:00:00Z",
+      "source": "https://database.example.invalid",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "update_evidence": [
+       "ev-database"
+      ]
+     },
+     "finished_at": "2030-01-02T06:00:00Z",
+     "outcome": "completed",
+     "components_identified": 1,
+     "findings": []
+    }
+   ]
+  },
+  "kev": {
+   "contract_version": "1.0.0",
+   "source": "https://catalog.example.invalid",
+   "catalog_version": "1",
+   "retrieved_at": "2030-01-02T06:00:00Z",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "vulnerabilities": [
+    "SYN-2030-0002",
+    "SYN-2030-9999"
+   ]
+  },
+  "provenance": {
+   "contract_version": "1.0.0",
+   "records": [
+    {
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "integrity": "verified",
+     "signature": "absent",
+     "attestation": {
+      "status": "verified",
+      "subject_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     "issuer": {
+      "status": "verified",
+      "expected": "release-workflow",
+      "observed": "release-workflow"
+     },
+     "source": {
+      "status": "verified",
+      "expected_repository": "https://source.example.invalid/engine",
+      "expected_revision": "r1",
+      "observed_repository": "https://source.example.invalid/engine",
+      "observed_revision": "r1"
+     },
+     "evidence": [
+      "ev-provenance"
+     ]
+    },
+    {
+     "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "integrity": "verified",
+     "signature": "absent",
+     "attestation": {
+      "status": "verified",
+      "subject_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     "issuer": {
+      "status": "verified",
+      "expected": "release-workflow",
+      "observed": "release-workflow"
+     },
+     "source": {
+      "status": "verified",
+      "expected_repository": "https://source.example.invalid/engine",
+      "expected_revision": "r1",
+      "observed_repository": "https://source.example.invalid/engine",
+      "observed_revision": "r1"
+     },
+     "evidence": [
+      "ev-provenance"
+     ]
+    }
+   ]
+  },
+  "decisions": {
+   "contract_version": "1.0.0",
+   "decisions": [
+    {
+     "id": "d-1",
+     "vulnerability": "SYN-2030-0001",
+     "component": "engine",
+     "component_version": "1.0.0",
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "classification": "not-applicable",
+     "rationale": "synthetic",
+     "evidence": [
+      "ev-condition",
+      "ev-not-loaded"
+     ],
+     "decided_by": "reviewer",
+     "decided_at": "2030-01-02T06:00:00Z",
+     "expires_at": "2030-02-01T00:00:00Z"
+    },
+    {
+     "id": "d-2",
+     "vulnerability": "SYN-2030-0002",
+     "component": "codec",
+     "component_version": "2.0.0",
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "classification": "version-not-affected",
+     "rationale": "synthetic",
+     "evidence": [
+      "ev-binary",
+      "ev-official"
+     ],
+     "decided_by": "reviewer",
+     "decided_at": "2030-01-02T06:00:00Z",
+     "expires_at": "2030-02-01T00:00:00Z"
+    }
+   ]
+  },
+  "exceptions": {
+   "contract_version": "1.0.0",
+   "exceptions": [
+    {
+     "id": "e-1",
+     "vulnerability": "SYN-2030-0003",
+     "component": "engine",
+     "component_version": "1.0.0",
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "scope": [
+      "run-1"
+     ],
+     "justification": "synthetic",
+     "evidence": [
+      "ev-condition"
+     ],
+     "owner": "owner",
+     "approved_by": "approver",
+     "approved_at": "2030-01-02T06:00:00Z",
+     "expires_at": "2030-02-01T00:00:00Z"
+    }
+   ]
+  },
+  "evidence": {
+   "contract_version": "1.0.0",
+   "records": [
+    {
+     "id": "ev-package",
+     "basis": "package-metadata",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-binary",
+     "basis": "binary-reading",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-database",
+     "basis": "verification-output",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-provenance",
+     "basis": "verification-output",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-condition",
+     "basis": "technical-condition",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-official",
+     "basis": "official-record",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-not-loaded",
+     "basis": "not-loaded-at-run-time",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    },
+    {
+     "id": "ev-silence",
+     "basis": "scanner-silence",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
+    }
+   ]
+  }
+ },
+ "sboms": {
+  "engine.cdx.json": {
+   "bomFormat": "CycloneDX",
+   "specVersion": "1.6",
+   "version": 1,
+   "metadata": {
+    "component": {
+     "type": "library",
+     "name": "synthetic",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   },
+   "components": [
+    {
+     "type": "library",
+     "name": "synthetic-engine",
+     "version": "1.0.0"
+    },
+    {
+     "type": "library",
+     "name": "synthetic-codec",
+     "version": "2.0.0"
+    }
+   ]
+  },
+  "panel.cdx.json": {
+   "bomFormat": "CycloneDX",
+   "specVersion": "1.6",
+   "version": 1,
+   "metadata": {
+    "component": {
+     "type": "library",
+     "name": "synthetic",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     ]
+    }
+   },
+   "components": [
+    {
+     "type": "library",
+     "name": "synthetic-panel",
+     "version": "1.0.0"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Security contract documents, version 1.0.0",
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+    "version": {"const": "1.0.0"},
+    "evidence_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "some_evidence": {"$ref": "#/$defs/evidence_ids", "minItems": 1},
+    "architecture": {"enum": ["amd64", "arm64", "any"]},
+    "vulnerability": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Za-z0-9]+)+$"},
+
+    "component": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "version", "type", "relation", "obtained", "presence", "identified_by", "confidence", "coverage", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"$ref": "#/$defs/text"},
+        "version": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "type": {"enum": ["python-package", "native-library", "duckdb-extension", "jar", "image", "os-package", "executable", "external-artifact"]},
+        "relation": {"enum": ["direct", "transitive", "embedded", "static"]},
+        "obtained": {"enum": ["distributed", "installed", "downloaded-automatically"]},
+        "presence": {"enum": ["present", "absent", "inconclusive"]},
+        "identified_by": {"enum": ["package-metadata", "file-hash", "symbol-table", "binary-text", "build-definition"]},
+        "confidence": {"enum": ["high", "medium", "low"]},
+        "coverage": {"enum": ["covered", "cpe-only", "not-covered", "inconclusive"]},
+        "other_check": {"$ref": "#/$defs/some_evidence"},
+        "evidence": {"$ref": "#/$defs/some_evidence"}
+      }
+    },
+    "sbom": {
+      "type": "object", "additionalProperties": false, "required": ["format", "path", "sha256", "subject_sha256"],
+      "properties": {
+        "format": {"const": "CycloneDX"},
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.json$"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "subject_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "kind", "version", "architecture", "sha256", "origin", "role", "sbom", "components", "completeness", "gaps"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "kind": {"enum": ["python-package", "native-library", "duckdb-extension", "jar", "image", "executable", "external-artifact"]},
+        "version": {"$ref": "#/$defs/text"},
+        "architecture": {"$ref": "#/$defs/architecture"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "origin": {
+          "type": "object", "additionalProperties": false, "required": ["type", "location"],
+          "properties": {"type": {"enum": ["official", "unofficial-rebuild", "project-build"]}, "location": {"$ref": "#/$defs/text"}}
+        },
+        "role": {"enum": ["required", "candidate", "pending"]},
+        "isolation": {
+          "type": "object", "additionalProperties": false, "required": ["excluded", "evidence"],
+          "properties": {"excluded": {"const": true}, "evidence": {"$ref": "#/$defs/some_evidence"}}
+        },
+        "sbom": {"anyOf": [{"$ref": "#/$defs/sbom"}, {"type": "null"}]},
+        "components": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/component"}},
+        "completeness": {"enum": ["complete", "incomplete", "inconclusive"]},
+        "gaps": {"type": "array", "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "inventory": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "artifacts"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"},
+        "artifacts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/artifact"}}
+      }
+    },
+
+    "scan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact_sha256", "sbom_sha256", "scanner", "database", "finished_at", "outcome", "components_identified", "findings"],
+      "properties": {
+        "artifact_sha256": {"$ref": "#/$defs/sha256"},
+        "sbom_sha256": {"$ref": "#/$defs/sha256"},
+        "scanner": {
+          "type": "object", "additionalProperties": false, "required": ["name", "version", "configuration_sha256"],
+          "properties": {"name": {"$ref": "#/$defs/text"}, "version": {"$ref": "#/$defs/text"}, "configuration_sha256": {"$ref": "#/$defs/sha256"}}
+        },
+        "database": {
+          "type": "object", "additionalProperties": false, "required": ["version", "built_at", "source", "sha256", "update_evidence"],
+          "properties": {
+            "version": {"$ref": "#/$defs/text"}, "built_at": {"$ref": "#/$defs/time"}, "source": {"$ref": "#/$defs/text"},
+            "sha256": {"$ref": "#/$defs/sha256"}, "update_evidence": {"$ref": "#/$defs/some_evidence"}
+          }
+        },
+        "finished_at": {"$ref": "#/$defs/time"},
+        "outcome": {"enum": ["completed", "failed"]},
+        "components_identified": {"type": "integer", "minimum": 0},
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["vulnerability", "aliases", "component", "severity", "found_by"],
+            "properties": {
+              "vulnerability": {"$ref": "#/$defs/vulnerability"},
+              "aliases": {"type": "array", "items": {"$ref": "#/$defs/vulnerability"}},
+              "component": {"$ref": "#/$defs/id"},
+              "severity": {"enum": ["critical", "high", "medium", "low", "unknown"]},
+              "found_by": {"enum": ["scanner", "other-check"]}
+            }
+          }
+        }
+      }
+    },
+    "scans": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "scans"],
+      "properties": {"contract_version": {"$ref": "#/$defs/version"}, "scans": {"type": "array", "items": {"$ref": "#/$defs/scan"}}}
+    },
+    "kev": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "source", "catalog_version", "retrieved_at", "sha256", "vulnerabilities"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"}, "source": {"$ref": "#/$defs/text"}, "catalog_version": {"$ref": "#/$defs/text"},
+        "retrieved_at": {"$ref": "#/$defs/time"}, "sha256": {"$ref": "#/$defs/sha256"},
+        "vulnerabilities": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/vulnerability"}}
+      }
+    },
+
+    "check": {"enum": ["verified", "invalid", "absent", "inconclusive"]},
+    "provenance_record": {
+      "type": "object", "additionalProperties": false,
+      "required": ["artifact_sha256", "integrity", "signature", "attestation", "issuer", "source", "evidence"],
+      "properties": {
+        "artifact_sha256": {"$ref": "#/$defs/sha256"},
+        "integrity": {"$ref": "#/$defs/check"},
+        "signature": {"$ref": "#/$defs/check"},
+        "attestation": {
+          "type": "object", "additionalProperties": false, "required": ["status", "subject_sha256"],
+          "properties": {"status": {"$ref": "#/$defs/check"}, "subject_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]}}
+        },
+        "issuer": {
+          "type": "object", "additionalProperties": false, "required": ["status", "expected", "observed"],
+          "properties": {
+            "status": {"$ref": "#/$defs/check"}, "expected": {"$ref": "#/$defs/text"},
+            "observed": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          }
+        },
+        "source": {
+          "type": "object", "additionalProperties": false,
+          "required": ["status", "expected_repository", "expected_revision", "observed_repository", "observed_revision"],
+          "properties": {
+            "status": {"$ref": "#/$defs/check"},
+            "expected_repository": {"$ref": "#/$defs/text"}, "expected_revision": {"$ref": "#/$defs/text"},
+            "observed_repository": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+            "observed_revision": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          }
+        },
+        "evidence": {"$ref": "#/$defs/some_evidence"}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "records"],
+      "properties": {"contract_version": {"$ref": "#/$defs/version"}, "records": {"type": "array", "items": {"$ref": "#/$defs/provenance_record"}}}
+    },
+
+    "decision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "vulnerability", "component", "component_version", "artifact_sha256", "classification", "rationale", "evidence", "decided_by", "decided_at", "expires_at"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "vulnerability": {"$ref": "#/$defs/vulnerability"},
+        "component": {"$ref": "#/$defs/id"}, "component_version": {"$ref": "#/$defs/text"}, "artifact_sha256": {"$ref": "#/$defs/sha256"},
+        "classification": {"enum": ["component-absent", "version-not-affected", "not-applicable", "reduced-exposure", "accepted-risk"]},
+        "rationale": {"$ref": "#/$defs/text"}, "evidence": {"$ref": "#/$defs/some_evidence"},
+        "decided_by": {"$ref": "#/$defs/text"}, "decided_at": {"$ref": "#/$defs/time"}, "expires_at": {"$ref": "#/$defs/time"}
+      }
+    },
+    "decisions": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "decisions"],
+      "properties": {"contract_version": {"$ref": "#/$defs/version"}, "decisions": {"type": "array", "items": {"$ref": "#/$defs/decision"}}}
+    },
+    "exception": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "vulnerability", "component", "component_version", "artifact_sha256", "scope", "justification", "evidence", "owner", "approved_by", "approved_at", "expires_at"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "vulnerability": {"$ref": "#/$defs/vulnerability"},
+        "component": {"$ref": "#/$defs/id"}, "component_version": {"$ref": "#/$defs/text"}, "artifact_sha256": {"$ref": "#/$defs/sha256"},
+        "scope": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/id"}},
+        "justification": {"$ref": "#/$defs/text"}, "evidence": {"$ref": "#/$defs/some_evidence"},
+        "owner": {"$ref": "#/$defs/text"}, "approved_by": {"$ref": "#/$defs/text"},
+        "approved_at": {"$ref": "#/$defs/time"}, "expires_at": {"$ref": "#/$defs/time"}
+      }
+    },
+    "exceptions": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "exceptions"],
+      "properties": {"contract_version": {"$ref": "#/$defs/version"}, "exceptions": {"type": "array", "items": {"$ref": "#/$defs/exception"}}}
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "records"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"},
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "basis", "summary", "sha256", "collected_at", "sanitized"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "basis": {"enum": ["package-metadata", "file-hash", "binary-reading", "build-record", "official-record", "technical-condition", "verification-output", "not-loaded-at-run-time", "scanner-silence"]},
+              "summary": {"$ref": "#/$defs/text"}, "sha256": {"$ref": "#/$defs/sha256"},
+              "collected_at": {"$ref": "#/$defs/time"}, "sanitized": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "controls": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "policy_sha256", "executed_at", "controls"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"}, "policy_sha256": {"$ref": "#/$defs/sha256"}, "executed_at": {"$ref": "#/$defs/time"},
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "outcome"],
+            "properties": {"id": {"$ref": "#/$defs/id"}, "outcome": {"enum": ["detected", "missed", "error"]}}
+          }
+        }
+      }
+    },
+
+    "reason": {
+      "type": "object", "additionalProperties": false, "required": ["code", "detail"],
+      "properties": {"code": {"type": "string", "pattern": "^[a-z][a-z-]*$"}, "detail": {"$ref": "#/$defs/text"}}
+    },
+    "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+    "result": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "policy_sha256", "evaluated_at", "inputs", "structure", "artifacts", "blocking", "baseline_eligible", "solution_eligible"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"}, "policy_sha256": {"$ref": "#/$defs/sha256"}, "evaluated_at": {"$ref": "#/$defs/time"},
+        "inputs": {"type": "object", "additionalProperties": {"$ref": "#/$defs/sha256"}},
+        "structure": {
+          "type": "object", "additionalProperties": false, "required": ["valid", "errors"],
+          "properties": {"valid": {"type": "boolean"}, "errors": {"type": "array", "items": {"$ref": "#/$defs/text"}}}
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name", "sha256", "role", "eligible", "provenance", "blocking", "findings", "notes"],
+            "properties": {
+              "name": {"$ref": "#/$defs/text"}, "sha256": {"$ref": "#/$defs/sha256"}, "role": {"enum": ["required", "candidate", "pending"]},
+              "eligible": {"type": "boolean"}, "provenance": {"enum": ["verified", "absent", "inconclusive", "invalid"]},
+              "blocking": {"$ref": "#/$defs/reasons"}, "notes": {"$ref": "#/$defs/reasons"},
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object", "additionalProperties": false,
+                  "required": ["vulnerability", "component", "severity", "known_exploited", "applicability", "verdict", "basis"],
+                  "properties": {
+                    "vulnerability": {"$ref": "#/$defs/vulnerability"}, "component": {"$ref": "#/$defs/id"},
+                    "severity": {"enum": ["critical", "high", "medium", "low", "unknown"]}, "known_exploited": {"type": "boolean"},
+                    "applicability": {"enum": ["assumed-applicable", "shown-not-applicable"]},
+                    "verdict": {"enum": ["blocks", "released", "excepted", "recorded"]}, "basis": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "blocking": {"$ref": "#/$defs/reasons"},
+        "baseline_eligible": {"type": "boolean"}, "solution_eligible": {"type": "boolean"}
+      }
+    },
+    "approval": {
+      "type": "object", "additionalProperties": false, "required": ["contract_version", "result_sha256", "artifacts", "approved_by", "approved_at"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"}, "result_sha256": {"$ref": "#/$defs/sha256"},
+        "artifacts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sha256"}, "uniqueItems": true},
+        "approved_by": {"$ref": "#/$defs/text"}, "approved_at": {"$ref": "#/$defs/time"}
+      }
+    }
+  }
+}
