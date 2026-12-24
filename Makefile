@@ -10,9 +10,9 @@ up:        ## Build and start the legacy Postgres database (with wal2json for CD
 down:      ## Stop containers (including Airflow and the FHIR servers)
 	docker compose --profile airflow --profile api --profile dashboard down
 
-reset:     ## Stop containers and delete all local data
+reset:     ## Stop containers and delete the local data, except the Synthea dataset and the evidence packages
 	docker compose --profile airflow --profile api --profile dashboard down -v
-	rm -rf data/
+	bash scripts/reset_data.sh
 
 seed:      ## Generate synthetic legacy payer data (with deliberate quality issues)
 	$(PY) legacy_db/seed/generate_legacy_data.py
@@ -20,7 +20,7 @@ seed:      ## Generate synthetic legacy payer data (with deliberate quality issu
 pbm:       ## Generate the synthetic PBM feed (members, pharmacies, claims) from the legacy members
 	$(PY) scripts/generate_pbm_feed.py
 
-synthea:   ## Generate synthetic FHIR R4 data with Synthea
+synthea:   ## Generate synthetic FHIR R4 data with Synthea into a new or empty directory (SYNTHEA_OUTPUT_DIR, default data/synthea); never replaces data
 	bash scripts/generate_synthea.sh
 
 ingest:    ## Snapshot (first run) or sync legacy changes via CDC, and load FHIR NDJSON, the PBM feed and the code system releases into bronze
@@ -133,7 +133,7 @@ fhir-reference-regression-test: ## Test detection and restoration for the contro
 security-contract-test: ## Test the security contract offline: schema, policy, approval checks and every negative control, on synthetic fixtures
 	$(PY) security/contract/test_policy.py
 
-synthea-timezone-test: ## Offline check that the Synthea script generates in UTC and records it, with a stand-in for the generator (needs Java; no data generated)
+synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it and never replaces existing data, with a stand-in for the generator (needs Java; no data generated)
 	$(PY) scripts/test_synthea_timezone.py
 
 sql-lambda-test: ## Offline check that no SQL uses the lambda syntax DuckDB 2.0 removed, and that the SQL rewritten for it gives the expected values
