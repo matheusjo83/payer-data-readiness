@@ -75,6 +75,22 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 - **No rule names a product, version or vulnerability.** An earlier release is refused, if it is, by
   what its inventory and findings show.
 
+### From reports to documents
+
+`collect.py` turns Grype and Trivy reports, a KEV snapshot and advisories by library into
+`inventory`, `scans` and `kev`, plus a coverage report. It is offline and reproducible, and decides
+nothing.
+
+- **Every file has a declared digest, and every report belongs to one artifact digest, architecture
+  and SBOM.** A mismatch stops the collection. An architecture never uses the report of another.
+- **Coverage is worked out, not declared.** The scanner has to list the component with its version;
+  a scanner that lists only its matches leaves the coverage *inconclusive*. For a library that the
+  scanner does not recognise, advisories that name it are compared with its version.
+- **Comparing CVE numbers with the KEV catalog covers only what was found.** It says nothing about
+  a library nobody identified, so that library blocks by itself.
+- A version that cannot be ordered counts as affected. A severity that is not recognised is unknown.
+- A local path or a credential in the documents stops the collection.
+
 ### Tests of the tests
 
 `mutation_check.py` plants the defects of `fixtures/mutations.json`, one at a time, in a copy and runs
@@ -100,9 +116,12 @@ equivalence is explained in that file. A program that does not load is not a det
 ## Limits of this first part
 
 - **The program judges what the documents state.** It does not run the scanner or verify a signature
-  itself: a false "verified" would pass. The programs that produce the documents come next.
+  itself: a false "verified" would pass. `collect.py` reads reports, but nothing yet runs the
+  scanner, prepares the advisories or checks signatures and fills `provenance`.
 - A component missing from both the inventory and the SBOM is not noticed.
 - Evidence has a digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
+- The report formats were written from the tools' documented fields and tested on synthetic reports
+  only. A real report still has to be read.
 - The fixtures are synthetic. The controls with real tools and planted defects, and the first
   evaluation of a published release, belong to the next part.

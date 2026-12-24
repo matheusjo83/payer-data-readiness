@@ -130,8 +130,9 @@ fhir-reference-audit-test: ## Test independent HAPI audit pagination and integri
 fhir-reference-regression-test: ## Test detection and restoration for the controlled HAPI defects offline
 	$(PY) fhir/test_reference_regression.py
 
-security-contract-test: ## Test the security contract offline: schema, policy, approval checks, and every negative control, on synthetic fixtures
+security-contract-test: ## Test the security contract offline: schema, policy, approval checks, every negative control and the collection of reports, on synthetic fixtures
 	$(PY) security/contract/test_policy.py
+	$(PY) security/contract/test_collect.py
 
 security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (about a minute)
 	$(PY) security/contract/mutation_check.py
