@@ -124,14 +124,14 @@
     "check": {"enum": ["verified", "invalid", "absent", "inconclusive"]},
     "provenance_record": {
       "type": "object", "additionalProperties": false,
-      "required": ["artifact_sha256", "integrity", "signature", "attestation", "issuer", "source", "evidence"],
+      "required": ["artifact_sha256", "integrity", "signature", "attestation", "issuer", "source", "build", "evidence"],
       "properties": {
         "artifact_sha256": {"$ref": "#/$defs/sha256"},
         "integrity": {"$ref": "#/$defs/check"},
         "signature": {"$ref": "#/$defs/check"},
         "attestation": {
-          "type": "object", "additionalProperties": false, "required": ["status", "subject_sha256"],
-          "properties": {"status": {"$ref": "#/$defs/check"}, "subject_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]}}
+          "type": "object", "additionalProperties": false, "required": ["status", "statement", "subject_sha256"],
+          "properties": {"status": {"$ref": "#/$defs/check"}, "statement": {"enum": ["build", "publication", "release", null]}, "subject_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]}}
         },
         "issuer": {
           "type": "object", "additionalProperties": false, "required": ["status", "expected", "observed"],
@@ -148,6 +148,13 @@
             "expected_repository": {"$ref": "#/$defs/text"}, "expected_revision": {"$ref": "#/$defs/text"},
             "observed_repository": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
             "observed_revision": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          }
+        },
+        "build": {
+          "type": "object", "additionalProperties": false, "required": ["status", "expected", "observed"],
+          "properties": {
+            "status": {"$ref": "#/$defs/check"}, "expected": {"$ref": "#/$defs/text"},
+            "observed": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
           }
         },
         "evidence": {"$ref": "#/$defs/some_evidence"}

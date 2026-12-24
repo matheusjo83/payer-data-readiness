@@ -83,7 +83,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_negative_controls(self):
         controls = policy.registered_controls()
-        self.assertGreaterEqual(len(controls), 74)
+        self.assertGreaterEqual(len(controls), 79)
         self.assertEqual(len({c["id"] for c in controls}), len(controls))
         for control in controls:
             with self.subTest(control=control["id"]):
@@ -93,6 +93,22 @@ class PolicyTests(unittest.TestCase):
         with patch.object(policy, "MAX_AGE", timedelta(0)):
             outcomes = {c["outcome"] for c in policy.run_controls(datetime.now(timezone.utc))["controls"]}
         self.assertEqual(outcomes, {"error"})
+
+    def test_a_refused_exception_is_always_reported(self):
+        """The finding blocks in any case. What an exception that cannot apply leaves is its note."""
+        exception = policy.base_case()[0]["exceptions"]["exceptions"][0]
+        findings = ["documents", "scans", "scans", 0, "findings", 2]
+        for name, changes in {
+                "exploited, high": [change(["kev", "vulnerabilities"], [exception["vulnerability"]])],
+                "critical": [{"path": [*findings, "severity"], "set": "critical"}],
+                "unknown": [{"path": [*findings, "severity"], "set": "unknown"}],
+                "medium": [{"path": [*findings, "severity"], "set": "medium"}]}.items():
+            with self.subTest(name):
+                engine = evaluated(*changes)["artifacts"][0]
+                self.assertIn(("exception-not-used", f"{exception['id']}: exceptions exist only for High "
+                               "vulnerabilities not known to be exploited"),
+                              [(n["code"], n["detail"]) for n in engine["notes"]])
+                self.assertNotEqual(engine["findings"][2]["verdict"], "excepted")
 
     def test_candidate_isolated_and_left_out(self):
         broken = change(["provenance", "records", 1, "integrity"], "invalid")

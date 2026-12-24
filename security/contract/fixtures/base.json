@@ -234,6 +234,7 @@
      "signature": "absent",
      "attestation": {
       "status": "verified",
+      "statement": "build",
       "subject_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
      },
      "issuer": {
@@ -248,6 +249,11 @@
       "observed_repository": "https://source.example.invalid/engine",
       "observed_revision": "r1"
      },
+     "build": {
+      "status": "verified",
+      "expected": "build-workflow",
+      "observed": "build-workflow"
+     },
      "evidence": [
       "ev-provenance"
      ]
@@ -258,6 +264,7 @@
      "signature": "absent",
      "attestation": {
       "status": "verified",
+      "statement": "build",
       "subject_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
      },
      "issuer": {
@@ -271,6 +278,11 @@
       "expected_revision": "r1",
       "observed_repository": "https://source.example.invalid/engine",
       "observed_revision": "r1"
+     },
+     "build": {
+      "status": "verified",
+      "expected": "build-workflow",
+      "observed": "build-workflow"
      },
      "evidence": [
       "ev-provenance"

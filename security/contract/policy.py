@@ -72,6 +72,16 @@ def validator(name: str) -> jsonschema.Draft202012Validator:
 
 
 def structure_errors(name: str, document) -> list[str]:
+    """Kept per content: the controls check the same unchanged documents dozens of times."""
+    return list(errors_in(name, encode(document)))
+
+
+@functools.lru_cache(maxsize=256)
+def errors_in(name: str, data: bytes) -> tuple[str, ...]:
+    return tuple(find_errors(name, json.loads(data)))
+
+
+def find_errors(name: str, document) -> list[str]:
     errors = [f"{name}: {'/'.join(map(str, e.absolute_path)) or '(document)'}: {e.message[:200]}"
               for e in sorted(validator(name).iter_errors(document), key=lambda e: list(map(str, e.absolute_path)))]
     if errors:
@@ -114,17 +124,21 @@ def structure_errors(name: str, document) -> list[str]:
 
 def provenance_state(record: dict | None, artifact: dict) -> tuple[str, str]:
     """verified, absent, inconclusive or invalid. A digest that matches shows integrity, not who
-    built the artifact: without a signature or an attestation the provenance is absent."""
+    built the artifact: without a signature or an attestation the provenance is absent. A signature,
+    or an attestation of a publication or a release, shows who distributed it, not how it was
+    built: only an attestation of the build verifies the provenance."""
     if record is None:
         return "absent", "no provenance record"
-    attestation, issuer, source = record["attestation"], record["issuer"], record["source"]
+    attestation, issuer, source, build = (record[k] for k in ("attestation", "issuer", "source", "build"))
     checks = {"integrity": record["integrity"], "signature": record["signature"], "attestation": attestation["status"],
-              "issuer": issuer["status"], "source": source["status"]}
+              "issuer": issuer["status"], "source": source["status"], "build": build["status"]}
     invalid = [name for name, status in checks.items() if status == "invalid"]
     if attestation["status"] == "verified" and attestation["subject_sha256"] != artifact["sha256"]:
         invalid.append("attestation of another digest")
     if issuer["status"] == "verified" and issuer["observed"] != issuer["expected"]:
         invalid.append("another issuer")
+    if build["status"] == "verified" and build["observed"] != build["expected"]:
+        invalid.append("another build process")
     if source["status"] == "verified":
         invalid += [f"another {part}" for part in ("repository", "revision")
                     if source[f"observed_{part}"] != source[f"expected_{part}"]]
@@ -132,12 +146,12 @@ def provenance_state(record: dict | None, artifact: dict) -> tuple[str, str]:
         return "invalid", ", ".join(invalid)
     if checks["signature"] == checks["attestation"] == "absent":
         return "absent", "neither signature nor attestation"
-    missing = [name for name in ("integrity", "issuer", "source") if checks[name] != "verified"]
-    if "verified" not in (checks["signature"], checks["attestation"]):
-        missing.append("signature or attestation")
+    missing = [name for name in ("integrity", "attestation", "issuer", "source", "build") if checks[name] != "verified"]
+    if attestation["statement"] != "build":
+        missing.append("attestation of the build")
     if missing:
         return "inconclusive", "not verified: " + ", ".join(missing)
-    return "verified", "integrity, signer and source verified"
+    return "verified", "integrity, signer, source and build verified"
 
 
 class Evaluation:

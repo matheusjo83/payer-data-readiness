@@ -26,7 +26,7 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 | `inventory` | each artifact: digest, origin, version, architecture, role; its CycloneDX SBOM, tied to the digest; its components (direct, transitive, embedded, static; distributed, installed or downloaded automatically), how each was identified, with what confidence, and whether the scanner covers it; the gaps |
 | `scans` | scanner, version and configuration; its database (version, date, source, digest, proof of the update); which SBOM it read; how many components it identified; the findings |
 | `kev` | the snapshot of the catalog of known exploited vulnerabilities, with its digest |
-| `provenance` | integrity, signature, attestation, issuer and source revision, each with its own state |
+| `provenance` | integrity, signature, attestation (and what it states: a build, a publication or a release), issuer, source revision and build process, each with its own state |
 | `decisions` | one vulnerability, component, version and digest at a time: classification, evidence, author, expiry |
 | `exceptions` | the same, limited to named executions, with owner, approver and expiry |
 | `evidence` | what each statement rests on, its digest, and whether it was sanitized |
@@ -62,6 +62,9 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 - **"Not loaded in a run" and "the scanner reported nothing" are accepted as evidence only next to
   other evidence.** Alone they release nothing.
 - **A digest shows integrity, not who built the file.** With only a digest, provenance is *absent*.
+- **Distribution is not build.** A signature, or an attestation that a file was published or belongs
+  to a release, shows who distributed it. Provenance is *verified* only with an attestation of the
+  build, with its process and source revision; otherwise it is *inconclusive*, which blocks.
 - **Roles.** A `required` artifact blocks the baseline. A `candidate` (the dashboard) blocks it too,
   unless there is evidence that it is isolated and left out. A `pending` one is registered, is never
   eligible, and keeps `solution_eligible` false: the baseline can be eligible without the whole
@@ -71,6 +74,12 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
   artifact is eligible. A record of controls found in the input is replaced.
 - **No rule names a product, version or vulnerability.** An earlier release is refused, if it is, by
   what its inventory and findings show.
+
+### Tests of the tests
+
+`mutation_check.py` plants the defects of `fixtures/mutations.json`, one at a time, in a copy and runs
+the tests there. It reports the gross rate, and an adjusted one only for survivors whose
+equivalence is explained in that file. A program that does not load is not a detection.
 
 ## Alternatives
 
