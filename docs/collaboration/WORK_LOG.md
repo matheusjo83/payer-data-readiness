@@ -311,7 +311,8 @@ Times are Brasília time, from the clock read between steps. The four earlier co
   else, and refuses the project's dataset, what is inside it and what contains it. The data takes its
   name only when complete. `make reset`, which deleted all of `data/`, keeps the Synthea dataset and
   the evidence packages. Neither has an option to override it: if replacing data is ever
-  needed, that is a decision for the user. Tests use temporary directories and a stand-in for the
+  needed, that is a decision for the user. `make all` would have stopped at this step on a second
+  run: it now uses the dataset that is there (`make synthea-if-missing`). Tests use temporary directories and a stand-in for the
   generator; the names, sizes and dates of the real files are the same before and after. 12 defects
   planted in copies of the two scripts are all caught.
 - **Contract, provenance (13.3).** An attestation can state a build, a publication or a release.
@@ -343,7 +344,7 @@ Times are Brasília time, from the clock read between steps. The four earlier co
   that package. It has to be in the inventory as an artifact downloaded automatically.
 - **Rebuild and next runs:** [phase-13-plan.md](../phase-13-plan.md), from reading only. The official JAR was
   built from the commit before the tag; the two differ in one version line.
-- **Tests run:** `synthea-timezone-test` (16), `security-contract-test` (20 and 26), the mutations
+- **Tests run:** `synthea-timezone-test` (17), `security-contract-test` (20 and 26), the mutations
   (53 s). **Not run:** the generator, any candidate, Gradle, a scanner, Compose, dbt, the complete CI.
 
 | Interval | What |

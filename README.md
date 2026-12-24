@@ -146,6 +146,8 @@ make docs-static  # write the dbt docs as one static page (dbt/static_index.html
 
 `make synthea` never replaces data: it stops if `data/synthea` already has content. To generate
 another dataset, set `SYNTHEA_OUTPUT_DIR` to a new directory; the pipeline reads `data/synthea`.
+To go through the Quickstart again with the data already there, use `make synthea-if-missing` in its
+place, as `make all` does.
 `make reset` deletes the rest of `data/` and keeps `data/synthea` and the evidence packages.
 
 FHIR (Phases 4 and 6):

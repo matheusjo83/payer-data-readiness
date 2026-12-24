@@ -206,6 +206,23 @@ class SyntheaTimezoneTests(unittest.TestCase):
         self.assertEqual([(p.name, p.read_text()) for p in new.iterdir()], [("other", "other\n")])
         self.assertEqual(list(self.top.glob("new.partial.*")), [])
 
+    def test_make_all_uses_the_dataset_that_is_there(self):
+        shutil.copy(ROOT / "Makefile", self.root / "Makefile")
+
+        def make():
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("MAKE", "MFLAGS"))}
+            env |= {"PATH": f"{self.top / 'bin'}:{env['PATH']}", "REAL_JAVA": JAVA, "SYNTHEA_SHA256": "",
+                    "CALL": str(self.call), "SYNTHEA_OUTPUT_DIR": str(self.top / "ignored")}
+            return subprocess.run(["make", "synthea-if-missing"], cwd=self.root, env=env, capture_output=True, text=True)
+        done = make()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((self.data / "fhir/Patient.ndjson").exists())
+        self.call.unlink()
+        before = self.tree()
+        done = make()
+        self.assertEqual((done.returncode, self.call.exists(), self.tree() == before), (0, False, True), done.stderr)
+        self.assertIn("Using the existing data/synthea", done.stdout)
+
     def test_reset_keeps_the_dataset_and_the_evidence(self):
         self.fill_dataset()
         for path in ("lakehouse/a", "phase-x-evidence/b", "evidence/c", "report.json"):
