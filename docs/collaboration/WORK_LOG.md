@@ -243,3 +243,61 @@
 - Step times against main: new steps "FHIR reference audit, initial publish" 66 s, "after the
   incremental publish and HAPI restart" 70 s and the fixtures 2 s. FHIR validation took +24 s,
   and every other step was within ±9 s. The whole job took +183 s (+3m03s), mostly the two audits.
+
+## 2026-12-24 — Phase 13, first delivery (local only)
+
+Times are Brasília time (UTC-3), from the clock read between steps.
+
+- State before the work: `main` clean at `659ffa0`, equal to the remote; no open pull request; the
+  last CI run of `main` (48695913653) passed in 39m21s. After the user's approval, created local
+  branch `phase-13` at 09:33. Nothing was pushed or published, and no cloud was used.
+- **13.1, SQL.** The lambda syntax that DuckDB 2.0 removes was in two files, not one as previously
+  noted: `npi_check_digit_valid.sql` and `fhir_explanation_of_benefit_basis.sql` (four uses). Both
+  use the new syntax. `blocking_analysis()` reads its input with `con.sql()`, and still runs the
+  query and holds the whole result before the analysis; its lakehouse connection is now closed
+  explicitly. Checked on DuckDB 1.5.6, on synthetic values, with no network and no extensions:
+  old and new forms equal on 200,003 NPI values and 5,000 claims, nulls and empty lists included;
+  with the old syntax switched off, the old files fail and the new ones pass.
+- **13.2, time zone.** `generate_synthea.sh` generates in UTC, asks Java which zone it would use
+  before deleting anything, stops if it is another one, and records it in `settings.json`. Tested
+  with a stand-in for the generator: the JAR did not run, and `data/synthea` was not touched
+  (611,144 records before and after). Found while preparing it: the local campaigns of Phase 12 ran
+  in Brasília time. Their figures stay, with a note in `results.md`.
+- **13.3, contract.** ADR 0013, the schema, the policy and 74 negative controls. Planting 70 defects
+  in a copy of the policy showed 22 that the first version of the tests missed: the runner of the
+  controls accepted refusals that came from an artifact refused in any case, and some rules had no
+  control. After the correction, 68 are caught; the other two do not change any result, because a
+  later rule blocks the same case.
+- **13.1, binaries.** Official packages for amd64 and arm64 were downloaded to a temporary
+  directory and only read: none was installed, imported or run. The 18 extension files carry valid
+  signatures of the DuckDB project's keys, and both PyArrow wheels valid ones of a key in Apache's
+  list; an altered file and a swapped signature were refused. The attestations of the DuckDB and
+  dbt-duckdb wheels were found but **not verified**: no verifier is installed. The two architectures
+  do not embed the same library versions everywhere, so each needs its own inventory. Two points for the
+  next step: time zone support leaves the DuckDB package in 2.0, and extensions are installed
+  automatically by default, which could download one during a run. Report, hashes and scripts are kept outside the
+  repository.
+- **Tests run**, in a separate copy with no network: `sql-lambda-test` (4), `synthea-timezone-test`
+  (5), `security-contract-test` (19, 9.0 s), `evidence-test`, `fhir-reference-history-test` (7),
+  `fhir-reference-test` (its integrity file, 5), `scripts/test_fhir_scale.py` (3) and `dbt parse`
+  (1.12.5, dbt-duckdb 1.11.0). All passed. The repository has no lint configuration.
+- **Not run:** a dbt build, the generator, anything on DuckDB 2.0, Compose services, the complete
+  CI, a scan. The new tests are not in the CI workflow, which was not changed.
+- **Pending decisions:** which proof is enough for official binaries that others built (a signature
+  shows who signed, not the source revision, and the contract asks for both); whether
+  "not applicable" may release a vulnerability known to be exploited (the contract says no).
+
+Effort, by the clock. The activities overlapped, so the intervals do not add up to work per item:
+
+| Interval | What |
+|---|---|
+| 09:27–09:29 | reading of the state and the evidence; design presented |
+| 09:33 | implementation authorized and started |
+| 09:33–09:35 | 13.1, SQL and benchmark, to its commit |
+| 09:35–09:39 | 13.2, time zone, to its commit (two tool calls were held for review and sent again) |
+| 09:39–09:53 | 13.3, contract, to its commit; about 10 minutes of it were the two rounds of planted defects and the tests |
+| 09:34–09:55 | binaries, in parallel; the first download took 11 s |
+| 09:55–09:57 | backlog, final tests (17 s) and these records |
+
+Human time and the assistant's cost were not measured. Rework avoided: the earlier investigation,
+the digests of the UTC files and the DuckDB 1.5.6 environment were reused; no data was generated again.

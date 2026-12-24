@@ -311,6 +311,45 @@ history and dashboard. Its first hosted CI run (48686589091) passed all four aud
 as v3.10.0 ([results](results.md#fhir-referential-integrity-phase-12)). The v3.10.0 release requires user approval.
 See the [work log](collaboration/WORK_LOG.md) for the commands, evidence and limitations.
 
+## Phase 13 – Candidate v3.11.0: Security baseline
+
+Started on 2026-12-24 from v3.10.0 (`659ffa0`), on the local branch `phase-13`. The first delivery
+(the SQL of 13.1, the time zone of 13.2 and the first part of 13.3) was approved the same day; the
+rest needs its own approval. v3.11.0 is a candidate number: the version is set only after the
+compatibility results.
+
+| ID | Item | Depends on | Acceptance |
+|---|---|---|---|
+| 13.1 | Engine: DuckDB 2.0.x with the matching DuckLake, PyArrow and dbt-duckdb | v3.10.0 | The SQL and the benchmark run on both versions with the same results. An inventory of the binaries read statically, for amd64 and arm64. On the new engine, with the same Synthea files: the same dbt nodes, types and results; identical identity decisions, any difference in a score measured and brought to the user, no tolerance created beforehand; no referenced file lost when a DuckLake commit fails; time and memory measured. The DuckLake catalog stays in format 1.0, if the tests allow it. Versions are pinned only then. |
+| 13.2 | Synthea: data generated in UTC, and v4.0.0 rebuilt with updated libraries | v3.10.0 | The generation does not depend on the machine's time zone, and the zone is recorded. Two builds from the tag give the same digest. The records equal those of the official JAR in UTC; a difference of content stops the work. The JAR is named `pdr-synthea-4.0.0-rebuild.1.jar` and identified as an unofficial build. |
+| 13.3 | A security contract independent of the cloud ([ADR 0013](adr/0013-security-contract.md)) | — | Schema, policy and approval checks kept apart, each rule with a negative control that is seen to run. Then the programs that produce the documents, defects planted with real tools, and the first evaluation of a published release, which has to find by itself what the evidence shows. |
+| 13.4 | Joint validation and release | 13.1–13.3 | 13.1 and 13.2 are tested apart, then together once, on a frozen commit: the complete CI, the functional comparison and the contract. Release only after user approval. |
+
+**Scope of the first baseline.** Required: the pipeline, with DuckDB, DuckLake, PyArrow, dbt, Splink,
+the rebuilt Synthea and their transitive, native and embedded dependencies. The dashboard is a
+candidate, evaluated apart. The HAPI server image, Airflow, the API services and the rest are
+inventoried and *not approved* until evaluated. The HAPI libraries inside Synthea belong to Synthea,
+not to the server image. While a component is pending, the whole solution is not declared secure.
+
+**Experimental matrix.** One factor changes at a time:
+
+| | Engine | Synthea | Time zone | State |
+|---|---|---|---|---|
+| E0 | DuckDB 1.5.6 | official | Brasília (UTC-3) | the local campaigns up to v3.10.0; historical |
+| E1 | DuckDB 1.5.6 | official | UTC | record counts and digests of the generated files exist; the pipeline's results on them do not |
+| E2 | DuckDB 1.5.6 | rebuilt | UTC | not run |
+| E3 | DuckDB 2.0.x | rebuilt | UTC | not run |
+
+- E0 to E1 shows the effect of the time zone, E1 to E2 that of the rebuild, and E2 to E3 that of the
+  engine. PyArrow, dbt-duckdb and the extensions change with the engine: every other changed
+  dependency is recorded, and a difference calls for further runs that isolate its cause.
+- Running a component with pending findings needs its own approval, and isolation.
+- Existing evidence is reused where it is enough. The equivalence with other environments stays
+  **NOT SHOWN EQUIVALENT** until there is evidence for another decision.
+
+**CI time.** The last run of `main` (48695913653) took 39m21s. The new offline tests are not in the
+workflow yet. The contract is meant to scan and evaluate once per frozen commit, not on every step.
+
 ## Future perspectives (not planned)
 
 Extensions of the prior authorization exchange (more services per request, partial decisions,
@@ -406,3 +445,7 @@ Problems outside the current items. They are not added to a release automaticall
 | 11.3 | done (PRs #50 and #51, 2026-12-08; [results.md](results.md#inferno-item-113)): `authorization_endpoint` left out of the Provider Access discovery, reported as smart-app-launch-test-kit#121; the validator mounts the kits' guide tarballs and loads them first, and is restarted before each kit (it was killed for memory after the warm-up): every test reaches it; found once it did and fixed: the Provider Access CapabilityStatement's `oauth-uris` without `authorize` (left out for Backend Services only, checked) |
 | 11.2 | done (PR #50, 2026-12-08; [results.md](results.md#hapi-on-postgresql-and-the-incremental-publish-item-112)): HAPI on PostgreSQL (`fhir-db`) by default, H2 kept for `make scale-api`; the incremental publish (191 and 198 of about 42,600 resources sent after the change batch, a second publish sends nothing, a restart keeps the data) checked in CI by `make fhir-publish-check`; `make fhir-reset`; the first publish 207 -> 122 s in CI; found and fixed: HAPI's reused counts, the state table race, an interrupted export's leftover files; the incremental publish at 30x not measured |
 | 11.1 | done, target not met (PRs #50 and #51, 2026-12-08; [results.md](results.md#provider-access-cache-item-111)): the gateway caches each attribution list and the opt-outs and asks only whether they changed (a conditional read, Consent's type history); Provider Access p50 about 890 ms -> 55-93 ms, 1.7 -> 20 requests a second, an opt-out still applies to the next request; 2.5-4.4 times Patient Access against a target of 2 |
+| 13.1 | in progress (2026-12-24, local): the SQL lambdas DuckDB 2.0 removed are gone from the two files that used them, and the benchmark reads its input as a relation (`make sql-lambda-test`); a preliminary static inventory of the candidate binaries for both architectures is kept outside the repository; nothing has run on DuckDB 2.0 |
+| 13.2 | in progress (2026-12-24, local): generation in UTC, recorded and tested without the generator (`make synthea-timezone-test`); no data generated yet and the rebuild not started |
+| 13.3 | in progress (2026-12-24, local): the first part of the contract (`make security-contract-test`); no real artifact evaluated, not a CI gate yet |
+| 13.4 | not started |

@@ -1,12 +1,40 @@
 # Development handoff
 
-## Starting point
+## Current state: Phase 13
+
+- Branch `phase-13`, **local only**, from `659ffa0` (v3.10.0). Use `git log main..phase-13`. Nothing was
+  pushed; the user reviews the texts first, because the repository is public.
+- The [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline) has the scope, the
+  acceptance and the experimental matrix E0 to E3. The [work log](WORK_LOG.md) has what was run and
+  what was not. The contract is in [ADR 0013](../adr/0013-security-contract.md).
+- Done: the SQL and benchmark change of 13.1, the UTC generation of 13.2, the first part of 13.3,
+  and a preliminary static inventory for 13.1 (kept outside the repository, in the user's local evidence).
+- Tests: `make sql-lambda-test synthea-timezone-test security-contract-test`, all offline. They are
+  not in the CI workflow.
+
+### Next actions, each needing the user's approval
+
+1. Review the four local commits and decide on the push of `phase-13` and a draft pull request.
+2. Decide which proof is accepted for official binaries that others built. Without it no such
+   artifact can be eligible under the contract.
+3. 13.2: generate in UTC in a separate working copy (E1), and compare with the digests already kept;
+   then the rebuild. `make synthea` deletes `data/synthea/fhir`: never run it in this working copy,
+   whose files are those of the Brasília campaigns.
+4. 13.1: an isolated environment with the 2.0.x candidate, its own Compose project and a new
+   catalog. First check time zones with the `icu` extension installed explicitly, automatic
+   installation switched off, and the extensions loaded offline.
+5. 13.3: the programs that produce the documents, and planted defects with the real tools.
+6. Propose the new offline tests for the CI workflow (about 10 s in total here).
+
+## Phase 12 (closed, released as v3.10.0)
+
+### Starting point
 
 - The Phase 11 release is v3.9.0 (`7920c4d`). Its archived baseline is CI run 48221228417.
 - Work is on local branch `phase-12`, based on that tag. Use `git log main..HEAD` and the [work log](WORK_LOG.md) to identify the current changes and the test evidence.
 - The [backlog](../backlog.md#phase-12--target-v3100-fhir-referential-integrity-and-conformance-regression) owns scope, dependencies and acceptance. Items 12.1 through 12.4 were authorized. See [AGENTS.md](../../AGENTS.md) for operational boundaries.
 
-## Implementation map
+### Implementation map
 
 - `dbt/macros/fhir_reference_contract.sql` contains the destination inventory and shared DuckDB SQL. The dbt singular test uses dbt refs. The preflight uses exactly the models and search parameters that the publisher is about to send.
 - `fhir/reference_integrity.py` renders the same SQL and writes destination reports. `fhir/publish.py` verifies all selected destinations before writes, then uses the checked connections and parameters for publication. The incremental check and current scale publisher use the same preflight. A workflow pinned to a historical pipeline without the preflight keeps that pipeline's behavior.
@@ -14,7 +42,7 @@
 
 - `fhir/reference_audit.py` audits the payloads returned by both SMART gateways using the shared SQL contract and a read-only gold identity inventory. Run it with `make fhir-reference-audit` after publication and with `make fhir-reference-audit-test` for offline verification.
 
-## Verification status
+### Verification status
 
 Item 12.4 completed the local FHIR scale campaign. Both audits and no-op replay passed at
 1×, 10× and 30×. The 30× retry used one dbt worker and a 50% DuckDB buffer limit for dbt
@@ -44,7 +72,7 @@ volume names begin with `pdr-phase12-` or `pdr-phase12_`. Use the copied overrid
 evidence directory to reconstruct the isolated project if the temporary working copy
 is gone. The existing `pdr-eval84` resources are separate.
 
-## Item 12.5
+### Item 12.5
 
 On 2026-12-10 the user had the first 12.5 attempt stopped and restarted from scratch. That
 attempt is kept on local branch `phase-12-codex-12.5-backup` (commit `6943968`). Its
@@ -63,13 +91,8 @@ Implementation: `.github/workflows/ci.yml` (two audit steps and the uploaded rep
 `dashboard/app.py`, `scripts/test_reference_history.py`. The guide's "CI gates and quality
 history" section describes the behavior.
 
-## Local environment
+### Local environment
 
 On 2026-12-10 the Compose projects and volumes of items 12.1 to 12.5 and of older experiments
 were removed with user approval (see the work log). The evidence packages remain. A repeat
 campaign starts from a new isolated project.
-
-## Next action
-
-Phase 12 is closed. The user approved the merge of PR #52 and the v3.10.0 release on
-2026-12-10. The next phase needs a new backlog decision from the user.
