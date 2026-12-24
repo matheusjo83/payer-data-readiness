@@ -7,24 +7,25 @@
 - The [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline) has the scope, the
   acceptance and the experimental matrix E0 to E3. The [work log](WORK_LOG.md) has what was run and
   what was not. The contract is in [ADR 0013](../adr/0013-security-contract.md).
-- Done: the SQL and benchmark change of 13.1, the UTC generation of 13.2, the first part of 13.3,
-  and a preliminary static inventory for 13.1 (kept outside the repository, in the user's local evidence).
-- Tests: `make sql-lambda-test synthea-timezone-test security-contract-test`, all offline. They are
-  not in the CI workflow.
+- Done: the SQL and benchmark change of 13.1; UTC generation that never replaces data (13.2); the
+  contract, its collection of reports and its planted defects (13.3); a static inventory and the
+  provenance of the candidates (kept outside the repository, in the user's local evidence); and
+  the [plan](../phase-13-plan.md) of the rebuild, the isolated runs and the CI integration.
+- Tests: `make sql-lambda-test synthea-timezone-test security-contract-test` (about 8 s), all offline,
+  and `make security-contract-mutations` (about a minute). They are not in the CI workflow.
 
 ### Next actions, each needing the user's approval
 
-1. Review the four local commits and decide on the push of `phase-13` and a draft pull request.
-2. Decide which proof is accepted for official binaries that others built. Without it no such
-   artifact can be eligible under the contract.
-3. 13.2: generate in UTC in a separate working copy (E1), and compare with the digests already kept;
-   then the rebuild. `make synthea` deletes `data/synthea/fhir`: never run it in this working copy,
-   whose files are those of the Brasília campaigns.
-4. 13.1: an isolated environment with the 2.0.x candidate, its own Compose project and a new
-   catalog. First check time zones with the `icu` extension installed explicitly, automatic
-   installation switched off, and the extensions loaded offline.
-5. 13.3: the programs that produce the documents, and planted defects with the real tools.
-6. Propose the new offline tests for the CI workflow (about 10 s in total here).
+1. Review the local commits, and decide on the push of `phase-13` and a draft pull request.
+2. Decide what to accept for official binaries: none has an attestation of its build, so none is
+   eligible as the contract stands. The alternatives are building them here, or a rule for what a
+   verified publication plus other evidence allows. Do not change the rule without that decision.
+3. 13.2: run E1, isolated as in the plan, in a separate copy.
+4. 13.2: the rebuild, starting with the patch and the lock file.
+5. 13.1: the engine test, in the order of the plan.
+6. 13.3: a scanner run on a real artifact, the program that records the verified provenance, and the
+   advisories for embedded libraries.
+7. The new offline tests in CI.
 
 ## Phase 12 (closed, released as v3.10.0)
 

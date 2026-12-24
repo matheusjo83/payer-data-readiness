@@ -301,3 +301,59 @@ Effort, by the clock. The activities overlapped, so the intervals do not add up 
 
 Human time and the assistant's cost were not measured. Rework avoided: the earlier investigation,
 the digests of the UTC files and the DuckDB 1.5.6 environment were reused; no data was generated again.
+
+## 2026-12-24 — Phase 13, second delivery (local only)
+
+Times are Brasília time, from the clock read between steps. The four earlier commits are unchanged.
+
+- **Data protection (13.2).** `make synthea` deleted `data/synthea/fhir` before generating. It now
+  writes only to a new or empty directory (`SYNTHEA_OUTPUT_DIR`), checks the real path before anything
+  else, and refuses the project's dataset, what is inside it and what contains it. The data takes its
+  name only when complete. `make reset`, which deleted all of `data/`, keeps the Synthea dataset and
+  the evidence packages. Neither has an option to override it: if replacing data is ever
+  needed, that is a decision for the user. Tests use temporary directories and a stand-in for the
+  generator; the names, sizes and dates of the real files are the same before and after. 12 defects
+  planted in copies of the two scripts are all caught.
+- **Contract, provenance (13.3).** An attestation can state a build, a publication or a release.
+  The contract did not tell them apart, and would have accepted a verified publication as provenance
+  of the build. It now asks for an attestation of the build. This is stricter: five new controls, 79
+  in all.
+- **Contract, planted defects.** The first round had 70 defects, of which 2 survived, and the
+  earlier entry says that they change no result. **That was wrong.** Both are in the test of who may
+  have an exception. The finding stays blocked, but the note that the exception was refused
+  disappears from the result. They were not equivalent; a test now catches both. The defects are in
+  the repository, and `make security-contract-mutations` repeats them: 119 planted (74 in the policy,
+  45 in the collection), 119 detected, none survived, none declared equivalent. Gross rate 100%; no
+  adjusted rate is needed. It measures these defects only, not every possible one.
+- **Contract, collection.** `collect.py` turns reports of Grype and Trivy, a KEV snapshot and advisories
+  by library into the contract's documents, and works out the coverage. Comparing its field names with
+  the tools' source showed that both list suppressed findings apart, which it ignored: it now
+  refuses such a report. The KEV catalog of 2026-12-23 (1,867 entries) was read with it; the copies on
+  the agency's site and in its repository have the same digest.
+- **Provenance of the candidates (13.1).** With `pypi-attestations` 0.0.32 and `gh` 2.108.0, from a
+  temporary directory: the publication of both DuckDB wheels and of dbt-duckdb is verified, with
+  repository, workflow and commit; both PyArrow wheels are verified as part of the project's release.
+  Altered files, another repository, another tag and the other architecture's attestation were
+  refused. **None has an attestation of the build**, so none is eligible under the contract. The
+  DuckDB wheels can be traced to one source commit by that attestation, the pinned submodule, the
+  public build log and the identifier inside each binary. The last two are statements of the build,
+  not signed ones. Libraries differ between architectures in two more packages.
+- **A dependency in use, found on the way:** `dbt-core` 1.12.5 needs a package whose source
+  distribution downloads a prebuilt binary during installation, checked only against a digest inside
+  that package. It has to be in the inventory as an artifact downloaded automatically.
+- **Rebuild and next runs:** [phase-13-plan.md](../phase-13-plan.md), from reading only. The official JAR was
+  built from the commit before the tag; the two differ in one version line.
+- **Tests run:** `synthea-timezone-test` (16), `security-contract-test` (20 and 26), the mutations
+  (53 s). **Not run:** the generator, any candidate, Gradle, a scanner, Compose, dbt, the complete CI.
+
+| Interval | What |
+|---|---|
+| 10:16–10:19 | data protection, to its tests; the verifiers and the files downloaded meanwhile |
+| 10:19–10:34 | contract, to its two commits; attestations, dependencies and logs read in parallel |
+| 10:34–10:37 | rebuild and isolation: reading and plan |
+| 10:37–10:39 | suppressed findings, and embedded libraries of the other packages |
+| from 10:39 | these records and the final checks |
+
+Waiting for tests inside these intervals: about 7 minutes, nearly all in five runs of the planted
+defects (125, 159, 53, 53 and about 53 s). The first two were slow; keeping the result of validating an
+unchanged document and using more processes brought them under a minute.
