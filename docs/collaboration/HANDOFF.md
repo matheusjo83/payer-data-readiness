@@ -14,18 +14,26 @@
 - Tests: `make sql-lambda-test synthea-timezone-test security-contract-test` (about 8 s), all offline,
   and `make security-contract-mutations` (about a minute). They are not in the CI workflow.
 
-### Next actions, each needing the user's approval
+### Next session, in the user's order of priority
 
-1. Review the local commits, and decide on the push of `phase-13` and a draft pull request.
-2. Decide what to accept for official binaries: none has an attestation of its build, so none is
-   eligible as the contract stands. The alternatives are building them here, or a rule for what a
-   verified publication plus other evidence allows. Do not change the rule without that decision.
-3. 13.2: run E1, isolated as in the plan, in a separate copy.
-4. 13.2: the rebuild, starting with the patch and the lock file.
-5. 13.1: the engine test, in the order of the plan.
-6. 13.3: a scanner run on a real artifact, the program that records the verified provenance, and the
-   advisories for embedded libraries.
-7. The new offline tests in CI.
+The implementation of 2026-12-24 is closed. The user is having the changes reviewed: wait for the
+result of that review. Each item below still needs its own approval.
+
+1. A pilot of a scanner on a real artifact, read with `collect.py`.
+2. E1, isolated as in the [plan](../phase-13-plan.md#2-isolation-for-e1-and-the-test-of-the-new-engine), in a separate copy.
+3. A minimal, isolated test of DuckDB 2.0.1.
+4. The binary that a dependency of dbt downloads during installation: what it is, where it comes
+   from, and how to pin and inventory it.
+5. An additional native library found only in the arm64 package of psycopg: classify it (details in the
+   user's local evidence).
+6. The controlled rebuild of Synthea.
+7. The engine test on the pipeline (13.1), and the comparison with E2.
+8. The new offline tests in CI, without a new workflow.
+
+What stays as it is until the user decides otherwise: the provenance rule is not relaxed, so no
+official binary without an attestation of its build is eligible; the equivalence with other environments
+is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no push, pull request,
+merge or publication; no cloud.
 
 ## Phase 12 (closed, released as v3.10.0)
 
