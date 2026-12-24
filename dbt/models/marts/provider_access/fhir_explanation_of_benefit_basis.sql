@@ -28,18 +28,18 @@ projected as (
         r,
         list_transform(
             cast(json_extract(r, '$.item[*]') as json[]),
-            i -> json_merge_patch(i, json_object(
+            lambda i: json_merge_patch(i, json_object(
                 'net', null,
                 'adjudication', case when len(list_filter(
                         cast(json_extract(i, '$.adjudication[*]') as json[]),
-                        a -> not json_exists(a, '$.amount'))) > 0
+                        lambda a: not json_exists(a, '$.amount'))) > 0
                     then to_json(list_filter(
                         cast(json_extract(i, '$.adjudication[*]') as json[]),
-                        a -> not json_exists(a, '$.amount'))) end))
+                        lambda a: not json_exists(a, '$.amount'))) end))
         ) as items,
         list_filter(
             coalesce(cast(json_extract(r, '$.adjudication[*]') as json[]), []),
-            a -> not json_exists(a, '$.amount')) as adjudication
+            lambda a: not json_exists(a, '$.amount')) as adjudication
     from eob
 )
 

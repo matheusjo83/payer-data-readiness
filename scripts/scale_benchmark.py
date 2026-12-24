@@ -363,8 +363,12 @@ def blocking_analysis() -> dict:
     from splink import DuckDBAPI
     from splink.blocking_analysis import count_comparisons_from_blocking_rules
 
-    people = lakehouse.connect(read_only=True).execute(
-        "select * from gold.identity_people order by source_dataset, unique_id").to_arrow_table()
+    # A relation, not execute(): on DuckDB 2.0 execute().to_arrow_table() makes an extra copy, which
+    # would count in the memory measured. to_arrow_table() runs the query and holds the whole result;
+    # the lakehouse connection ends here, as before, so it does not count in the analysis.
+    lake = lakehouse.connect(read_only=True)
+    people = lake.sql("select * from gold.identity_people order by source_dataset, unique_id").to_arrow_table()
+    lake.close()
     con = duckdb.connect()
     con.register("people", people)
     for name, source in (("legacy_people", "legacy"), ("pbm_people", "pbm")):

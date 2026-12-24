@@ -130,6 +130,9 @@ fhir-reference-audit-test: ## Test independent HAPI audit pagination and integri
 fhir-reference-regression-test: ## Test detection and restoration for the controlled HAPI defects offline
 	$(PY) fhir/test_reference_regression.py
 
+sql-lambda-test: ## Offline check that no SQL uses the lambda syntax DuckDB 2.0 removed, and that the SQL rewritten for it gives the expected values
+	$(PY) scripts/test_sql_lambdas.py
+
 fhir-reference-history-test: ## Test the reference audit metrics of the quality history offline
 	$(PY) scripts/test_reference_history.py
 
