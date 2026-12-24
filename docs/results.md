@@ -1935,6 +1935,15 @@ The data generators and the gold models are pinned, so the results do not depend
   of the script; changing the version also requires changing `SYNTHEA_SHA256`. Synthea also
   exports the organizations, locations, practitioners and practitioner roles its records
   reference (`scripts/synthea.properties`); turning that on left every other file unchanged.
+- **Time zone of the Synthea data.** Synthea turns dates into instants in the machine's time zone, so
+  the same settings give other records in another zone. Until v3.10.0 the script did not fix it: the
+  local campaigns ran in Brasília time (UTC-3) and have 611,144 records (the Phase 12 campaigns at
+  1×, 10× and 30×, and the bronze loads reported [above](#bronze-load-reliability)). The same settings
+  in UTC gave 609,078 records, twice, in a separate measurement. From item 13.2 the
+  script generates in UTC on any machine, stops if Java would use another zone, and records the zone
+  in `data/synthea/settings.json`. The earlier figures stay as published. They are not directly
+  comparable with a UTC campaign; settings and packages without a `timezone` predate the change, and
+  their zone is not inferred.
 - **PBM feed.** `scripts/generate_pbm_feed.py` reads the legacy members in a fixed order and uses
   its own random generator (seed 42 + 2) and the same reference date, so repeated runs write
   byte-identical files.

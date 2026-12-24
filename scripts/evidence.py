@@ -698,8 +698,11 @@ def commit_facts(commit: str) -> dict:
         out["seeds.synthea"] = fact(int(s["SEED"]), "derived_from_commit", "generate_synthea.sh")
         out["seeds.synthea_clinician"] = fact(int(s["SEED"]), "derived_from_commit",
                                               "generate_synthea.sh (CLINICIAN_SEED defaults to SEED)")
+        # Pinned since item 13.2; before it, the machine's zone, which no script states.
+        zone = re.search(r'^GENERATION_TIMEZONE="([^"]+)"', syn, re.M)
         out["parameters.synthea"] = fact({"population": int(s["POPULATION"]), "reference_date": s["REFERENCE_DATE"],
-                                          "state": s.get("STATE"), "city": s.get("CITY")},
+                                          "state": s.get("STATE"), "city": s.get("CITY"),
+                                          **({"timezone": zone.group(1)} if zone else {})},
                                          "derived_from_commit", "generate_synthea.sh")
     compose = show("docker-compose.yml") or ""
     images = dict(re.findall(r"^  ([a-z-]+):\n(?:    (?!image:).*\n)*?    image: (\S+)", compose, re.M))
