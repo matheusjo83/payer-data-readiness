@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import duckdb
@@ -257,6 +258,26 @@ def audit_destination(con, server, base, page_size, get, report):
     report["status"] = "passed" if identities_match and report["integrity"]["valid"] else "integrity_failed"
 
 
+def audit(server, base, page_size):
+    """The report on one destination. What goes wrong is in it: the other's audit goes on."""
+    started = time.monotonic()
+    report = {
+        "server": server, "status": "audit_error", "contract_sha256": CONTRACT_DIGEST,
+        "page_size": page_size, "retrieval": {},
+    }
+    try:
+        with tempfile.TemporaryDirectory(prefix="fhir-audit-") as directory, lakehouse.connect(read_only=True) as con:
+            path = str(Path(directory) / "observed.duckdb").replace("'", "''")
+            con.execute(f"attach '{path}' as audit_store")
+            client = BackendClient(f"admin-{server}", READ_SCOPE)
+            audit_destination(con, server, base.rstrip("/"), page_size, gateway_reader(client), report)
+    except (AuditError, OSError, SystemExit, duckdb.Error) as exc:
+        # HTTP errors are summarized at their source, without headers or bodies.
+        report["error"] = str(exc) if isinstance(exc, AuditError) else type(exc).__name__
+    report["seconds"] = round(time.monotonic() - started, 2)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", choices=["all", *BASES], default="all")
@@ -266,30 +287,15 @@ def main():
     if not 1 <= args.page_size <= 500:
         parser.error("--page-size must be between 1 and 500")
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    passed = True
-    for server, base in BASES.items():
-        if args.server not in ("all", server):
-            continue
-        started = time.monotonic()
-        report = {
-            "server": server, "status": "audit_error", "contract_sha256": CONTRACT_DIGEST,
-            "page_size": args.page_size, "retrieval": {},
-        }
-        try:
-            with tempfile.TemporaryDirectory(prefix="fhir-audit-") as directory, lakehouse.connect(read_only=True) as con:
-                path = str(Path(directory) / "observed.duckdb").replace("'", "''")
-                con.execute(f"attach '{path}' as audit_store")
-                client = BackendClient(f"admin-{server}", READ_SCOPE)
-                audit_destination(con, server, base.rstrip("/"), args.page_size, gateway_reader(client), report)
-        except (AuditError, OSError, SystemExit, duckdb.Error) as exc:
-            # HTTP errors are summarized at their source, without headers or bodies.
-            report["error"] = str(exc) if isinstance(exc, AuditError) else type(exc).__name__
-        report["seconds"] = round(time.monotonic() - started, 2)
+    servers = {s: base for s, base in BASES.items() if args.server in ("all", s)}
+    # Two servers, two gateways, a connection and a file each: they are read at the same time.
+    with ThreadPoolExecutor(len(servers)) as pool:
+        reports = list(pool.map(lambda s: audit(s, servers[s], args.page_size), servers))
+    for server, report in zip(servers, reports, strict=True):
         path = args.output_dir / f"fhir_reference_audit_{server}.json"
         path.write_text(json.dumps(report, indent=2) + "\n")
-        passed = passed and report["status"] == "passed"
         print(f"{server}: {report['status']} ({report['seconds']} s). {path}")
-    return 0 if passed else 1
+    return 0 if all(r["status"] == "passed" for r in reports) else 1
 
 
 if __name__ == "__main__":

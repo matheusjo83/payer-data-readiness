@@ -1,10 +1,15 @@
 """Exercise administrative pagination and audit server payloads without a live HAPI."""
+import contextlib
 import copy
+import io
 import json
+import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import urllib.error
 from collections import defaultdict
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import duckdb
@@ -136,6 +141,36 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(report["status"], "incomplete_retrieval", report)
         self.assertFalse(report["retrieval"]["Patient"]["complete"])
         self.assertNotIn("integrity", report)
+
+
+class MainTests(unittest.TestCase):
+    def run_main(self, statuses, *args):
+        """The exit code and the reports, with each audit answering the given status."""
+        with tempfile.TemporaryDirectory() as directory:
+            meet = threading.Barrier(len(statuses), timeout=20)
+
+            def one(server, base, page_size):
+                meet.wait()   # only passes if every audit has started
+                return {"server": server, "status": statuses[server], "seconds": 0}
+            with patch.object(audit, "audit", one), patch("sys.argv", ["audit", "--output-dir", directory, *args]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = audit.main()
+            return code, {p.stem.removeprefix("fhir_reference_audit_"): json.loads(p.read_text())["status"]
+                          for p in Path(directory).iterdir()}
+
+    def test_both_at_once_and_one_failure_is_enough(self):
+        passed, failed = "passed", "integrity_failed"
+        self.assertEqual(self.run_main({"patient-access": passed, "provider-access": passed})[0], 0)
+        for statuses in ({"patient-access": passed, "provider-access": failed}, {"patient-access": failed, "provider-access": passed}):
+            self.assertEqual(self.run_main(statuses), (1, statuses))
+
+    def test_one_server(self):
+        self.assertEqual(self.run_main({"provider-access": "passed"}, "--server", "provider-access"), (0, {"provider-access": "passed"}))
+
+    def test_an_error_stays_in_its_report(self):
+        with patch.object(audit.lakehouse, "connect", side_effect=duckdb.IOException("password=secret")):
+            report = audit.audit("patient-access", BASE, 500)
+        self.assertEqual((report["status"], report["error"]), ("audit_error", "IOException"))
 
 
 if __name__ == "__main__":
