@@ -64,11 +64,13 @@ class IsolationTests(unittest.TestCase):
                                str(output or self.top / "out")], capture_output=True, text=True)
 
     def setUpTools(self):
-        for tool in ("bwrap", "java", "taskset"):
+        for tool in ("bwrap", "java", "systemd-run"):
             if shutil.which(tool) is None:
                 self.skipTest(f"{tool} is not installed")
         if subprocess.run(BWRAP, capture_output=True).returncode:
             self.skipTest("no user namespaces here")
+        if subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "true"], capture_output=True).returncode:
+            self.skipTest("no systemd user session here")
 
     def test_refused(self):
         self.setUpTools()
@@ -85,7 +87,9 @@ class IsolationTests(unittest.TestCase):
         done = self.run_isolated()
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("Invalid or corrupt jarfile", done.stderr)
-        self.assertEqual(list((self.top / "out").iterdir()), [])
+        self.assertFalse((self.top / "out/dataset").exists())
+        self.assertNotIn("FAILED", (self.top / "out/preflight.txt").read_text())
+        self.assertEqual(json.loads((self.top / "out/run.json").read_text())["network"], "none")
 
 
 if __name__ == "__main__":
