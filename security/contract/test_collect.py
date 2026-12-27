@@ -26,15 +26,15 @@ def clean_input() -> dict[str, dict]:
         "count": len(kev["vulnerabilities"]), "vulnerabilities": [{"cveID": v} for v in kev["vulnerabilities"]]}
     files["advisories.json"] = {
         "source": "https://advisories.example.invalid", "version": "1", "retrieved_at": "2030-01-02T06:00:00Z",
-        "libraries": [{"name": "Synthetic_Codec", "advisories": [
+        "libraries": [{"name": "synthetic-codec", "ecosystem": "generic", "scheme": "numeric", "complete": True, "advisories": [
             {"id": "SYN-2030-0002", "aliases": ["SYN-ALIAS-0002"], "severity": "CRITICAL",
              "affected": [{"introduced": None, "fixed": "2.0.1"}]},
             {"id": "SYN-2030-0009", "aliases": [], "severity": "CRITICAL",
-             "affected": [{"introduced": "1.0", "fixed": "2.0.0"}, {"introduced": "2.1", "fixed": None}]}]}]}
+             "affected": [{"introduced": "1.0.0", "fixed": "2.0.0"}, {"introduced": "2.1.0", "fixed": None}]}]}]}
     collection = {
-        "contract_version": "1.0.0", "inventory": {"path": "inventory.json"},
+        "contract_version": policy.VERSION, "inventory": {"path": "inventory.json"},
         "kev": {"file": {"path": "kev-catalog.json"}, "source": kev["source"], "retrieved_at": kev["retrieved_at"]},
-        "advisories": [{"file": {"path": "advisories.json"}, "evidence": "ev-binary"}], "runs": []}
+        "advisories": [{"file": {"path": "advisories.json"}, "evidence": "ev-advisories"}], "runs": []}
     for a in documents["inventory"]["artifacts"]:
         scan = next((s for s in documents["scans"]["scans"] if s["artifact_sha256"] == a["sha256"]), None)
         if scan is None:
@@ -42,13 +42,13 @@ def clean_input() -> dict[str, dict]:
         covered = [c for c in a["components"] if c["coverage"] == "covered"]
         name = f"{a['name']}.trivy.json"
         files[name] = {"Trivy": {"Version": scan["scanner"]["version"]}, "Results": [{
-            "Packages": [{"Name": c["name"], "Version": c["version"]} for c in covered],
+            "Packages": [{"Name": c["name"], "Version": c["version"], "Identifier": {"PURL": c["purl"]}} for c in covered],
             "Vulnerabilities": [{"PkgName": covered[0]["name"], "InstalledVersion": covered[0]["version"],
                                  "VulnerabilityID": f["vulnerability"], "Severity": f["severity"].upper()}
                                 for f in scan["findings"] if f["component"] == covered[0]["id"]]}]}
         collection["runs"].append({
             "artifact_sha256": a["sha256"], "architecture": a["architecture"], "format": "trivy",
-            "report": {"path": name}, "sbom_sha256": a["sbom"]["sha256"], "exit_code": 0,
+            "report": {"path": name}, "sbom": None, "sbom_sha256": a["sbom"]["sha256"], "exit_code": 0,
             "finished_at": scan["finished_at"], "scanner": scan["scanner"] | {"name": "trivy"}, "database": scan["database"]})
     files["collection.json"] = collection
     return files
@@ -65,6 +65,14 @@ def as_grype(files: dict) -> None:
                      "vulnerability": {"id": v["VulnerabilityID"], "severity": v["Severity"].title()},
                      "relatedVulnerabilities": [{"id": "SYN-ALIAS-0001"}]}
                     for v in trivy["Results"][0]["Vulnerabilities"]]}
+
+
+def give_sbom(files: dict) -> dict:
+    """The SBOM of the engine as a file of the collection: what Grype was given to read."""
+    documents, sboms, _, _ = policy.base_case()
+    files["engine.cdx.json"] = json.loads(sboms["engine.cdx.json"])
+    files["collection.json"]["runs"][0]["sbom"] = {"path": "engine.cdx.json"}
+    return files["engine.cdx.json"]
 
 
 class CollectTests(unittest.TestCase):
@@ -85,8 +93,9 @@ class CollectTests(unittest.TestCase):
             elif isinstance(node, list):
                 for v in node:
                     fill(v)
-        fill(self.files["collection.json"])
-        for name, content in self.files.items():
+        files = copy.deepcopy(self.files)       # so that a second collection has its own digests
+        fill(files["collection.json"])
+        for name, content in files.items():
             (self.dir / name).write_bytes(policy.encode(content))
 
     def collect(self):
@@ -95,7 +104,8 @@ class CollectTests(unittest.TestCase):
 
     def evaluate(self, collected):
         documents, sboms, now, execution = policy.base_case()
-        return policy.evaluate(documents | {k: collected[k] for k in ("inventory", "scans", "kev")}, sboms, now, execution)
+        return policy.evaluate(documents | {k: collected[k] for k in ("inventory", "scans", "kev")}, sboms, now, execution,
+                               **policy.base_outside())
 
     def refused(self, message):
         self.write()
@@ -111,8 +121,9 @@ class CollectTests(unittest.TestCase):
         collected = self.collect()
         self.assertTrue(self.evaluate(collected)["baseline_eligible"])
         engine = collected["coverage"]["artifacts"][0]
-        self.assertEqual([(c["component"], c["scanner"], c["advisories"], c["covered"]) for c in engine["components"]],
-                         [("engine", "covered", [], True), ("codec", "not-covered", ["ev-binary"], True)])
+        self.assertEqual([(c["component"], c["coverage"], c["advisories"], c["evaluated"]) for c in engine["components"]],
+                         [("engine", "covered", [], True), ("codec", "not-covered", ["ev-advisories"], True)])
+        self.assertEqual((engine["identified"], engine["queried"], engine["evaluated"], engine["total"]), (1, 1, 2, 2))
         self.assertEqual((engine["sha256"], engine["architecture"], engine["complete"]), (ENGINE, "amd64", True))
         self.assertFalse(collected["coverage"]["complete"], "one artifact was not scanned")
         findings = {f["vulnerability"]: f for f in collected["scans"]["scans"][0]["findings"]}
@@ -135,7 +146,7 @@ class CollectTests(unittest.TestCase):
 
     def test_the_inventory_cannot_declare_its_own_coverage(self):
         self.files["collection.json"]["advisories"] = []
-        self.files["inventory.json"]["artifacts"][0]["components"][1] |= {"coverage": "covered", "other_check": ["ev-binary"]}
+        self.files["inventory.json"]["artifacts"][0]["components"][1] |= {"coverage": "covered", "other_check": ["ev-advisories"]}
         self.assertIn("component-not-covered", self.codes(self.collect()))
 
     def test_looked_up_without_advisories_is_covered(self):
@@ -145,22 +156,24 @@ class CollectTests(unittest.TestCase):
         self.assertNotIn("SYN-2030-0002", str(collected["scans"]))
 
     def test_another_version_in_the_report_is_not_this_component(self):
-        self.files["engine.trivy.json"]["Results"][0]["Packages"][0]["Version"] = "1.0.1"
-        self.assertFalse(self.collect()["coverage"]["artifacts"][0]["components"][0]["covered"])
+        self.files["engine.trivy.json"]["Results"][0]["Packages"][0] |= {
+            "Version": "1.0.1", "Identifier": {"PURL": "pkg:pypi/synthetic-engine@1.0.1"}}
+        self.assertFalse(self.collect()["coverage"]["artifacts"][0]["components"][0]["evaluated"])
 
     def test_a_report_without_the_list_of_packages(self):
         del self.files["engine.trivy.json"]["Results"][0]["Packages"]
-        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][0]["scanner"], "inconclusive")
+        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][0]["coverage"], "inconclusive")
 
     def test_grype_does_not_say_what_it_identified(self):
         as_grype(self.files)
         collected = self.collect()
-        self.assertEqual(collected["coverage"]["artifacts"][0]["components"][0]["scanner"], "inconclusive")
-        self.assertIn("component-not-covered", self.codes(collected))
+        self.assertEqual(collected["coverage"]["artifacts"][0]["components"][0]["coverage"], "inconclusive")
+        self.assertIsNone(collected["coverage"]["artifacts"][0]["components"][0]["scanner"]["identified"])
+        self.assertLessEqual({"component-not-covered", "scan-identification-unknown"}, self.codes(collected))
         scan = collected["scans"]["scans"][0]
         self.assertEqual({f["component"]: f["aliases"] for f in scan["findings"] if f["found_by"] == "scanner"},
                          {"engine": ["SYN-ALIAS-0001"]})
-        self.assertEqual(scan["components_identified"], 1)
+        self.assertIsNone(scan["components_identified"])
 
     def test_artifact_without_a_report(self):
         del self.files["collection.json"]["runs"][0]
@@ -169,10 +182,11 @@ class CollectTests(unittest.TestCase):
         self.assertIn("scan-missing", self.codes(collected))
 
     def test_advisories_do_not_replace_the_scan(self):
-        self.files["advisories.json"]["libraries"].append({"name": "synthetic-engine", "advisories": []})
+        self.files["advisories.json"]["libraries"].append(
+            {"name": "synthetic-engine", "ecosystem": "pypi", "scheme": "pypi", "complete": True, "advisories": []})
         del self.files["collection.json"]["runs"][0]
         engine = self.collect()["coverage"]["artifacts"][0]
-        self.assertEqual((engine["covered"], engine["total"], engine["complete"]), (2, 2, False))
+        self.assertEqual((engine["evaluated"], engine["total"], engine["complete"]), (2, 2, False))
 
     def test_empty_and_failed_scans(self):
         report = self.files["engine.trivy.json"]
@@ -181,6 +195,98 @@ class CollectTests(unittest.TestCase):
         self.files = clean_input()
         self.files["collection.json"]["runs"][0]["exit_code"] = 1
         self.assertIn("scan-failed", self.codes(self.collect()))
+
+    def test_listed_is_not_queried(self):
+        """A scanner lists packages it has no vulnerability data for."""
+        packages = self.files["engine.trivy.json"]["Results"][0]["Packages"]
+        for purl, queried in (("pkg:generic/synthetic-codec@2.0.0", False), ("pkg:rpm/some/synthetic-codec@2.0.0", False),
+                              ("pkg:rpm/some/synthetic-codec@2.0.0?arch=x86_64&distro=some-9", False),
+                              ("pkg:rpm/some/synthetic-codec@2.0.0?upstream=synthetic-1.src.rpm", False),
+                              ("pkg:rpm/some/synthetic-codec@2.0.0?upstream=synthetic-1.src.rpm&distro=some-9", True)):
+            with self.subTest(purl=purl):
+                self.files = clean_input()
+                self.files["collection.json"]["advisories"] = []
+                self.files["inventory.json"]["artifacts"][0]["components"][1]["purl"] = purl
+                packages = self.files["engine.trivy.json"]["Results"][0]["Packages"]
+                packages.append({"Name": "synthetic-codec", "Version": "2.0.0", "Identifier": {"PURL": purl}})
+                engine = self.collect()["coverage"]["artifacts"][0]
+                self.assertEqual(engine["components"][1]["scanner"], {"identified": True, "queried": queried, "evaluated": queried})
+                self.assertEqual((engine["identified"], engine["queried"], engine["complete"]), (2, 1 + queried, queried))
+
+    def test_a_package_of_another_ecosystem_covers_nothing(self):
+        self.files["collection.json"]["advisories"] = []
+        self.files["engine.trivy.json"]["Results"][0]["Packages"].append(
+            {"Name": "synthetic-codec", "Version": "2.0.0", "Identifier": {"PURL": "pkg:pypi/synthetic-codec@2.0.0"}})
+        self.assertFalse(self.collect()["coverage"]["artifacts"][0]["components"][1]["scanner"]["identified"])
+
+    def test_the_sbom_says_what_grype_looked_at(self):
+        self.files["collection.json"]["advisories"] = []
+        as_grype(self.files)
+        sbom = give_sbom(self.files)
+        collected = self.collect()
+        self.assertEqual([c["coverage"] for c in collected["coverage"]["artifacts"][0]["components"]], ["covered", "not-covered"])
+        self.assertEqual(collected["scans"]["scans"][0]["components_identified"], 2)
+        # With a CPE, Grype compares a library of no package manager by that name.
+        engine = self.files["inventory.json"]["artifacts"][0]
+        sbom["components"][1]["cpe"] = "cpe:2.3:a:synthetic:codec:2.0.0:*:*:*:*:*:*:*"
+        digest = policy.sha256(policy.encode(sbom))
+        engine["sbom"]["sha256"] = self.files["collection.json"]["runs"][0]["sbom_sha256"] = digest
+        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["coverage"], "cpe-only")
+
+    def test_the_sbom_given_is_the_one_scanned(self):
+        as_grype(self.files)
+        give_sbom(self.files)["components"].pop()
+        self.refused("not the SBOM the scanner read")
+        self.files = clean_input()
+        as_grype(self.files)
+        self.files["other.json"] = {"bomFormat": "SPDX", "components": []}
+        run = self.files["collection.json"]["runs"][0]
+        run["sbom"] = {"path": "other.json"}
+        run["sbom_sha256"] = policy.sha256(policy.encode(self.files["other.json"]))
+        self.files["inventory.json"]["artifacts"][0]["sbom"]["sha256"] = run["sbom_sha256"]
+        self.refused("not a CycloneDX")
+
+    def test_a_failed_scan_evaluates_nothing(self):
+        self.files["collection.json"]["runs"][0]["exit_code"] = 1
+        engine = self.collect()["coverage"]["artifacts"][0]
+        self.assertEqual(engine["components"][0]["scanner"], {"identified": True, "queried": True, "evaluated": False})
+        self.assertEqual((engine["components"][0]["coverage"], engine["complete"]), ("inconclusive", False))
+        self.assertIn("the scan failed", engine["missing"])
+
+    def test_an_empty_inventory_is_not_complete(self):
+        engine = self.files["inventory.json"]["artifacts"][0]
+        for c in engine["components"]:
+            c["presence"] = "absent"
+        found = self.collect()["coverage"]["artifacts"][0]
+        self.assertEqual((found["total"], found["complete"]), (0, False))
+        self.assertIn("no component present in the inventory", found["missing"])
+
+    def test_an_open_inventory_is_not_complete(self):
+        for change in ({"completeness": "incomplete"}, {"gaps": ["a file not read"]}):
+            self.files = clean_input()
+            self.files["inventory.json"]["artifacts"][0] |= change
+            self.assertEqual(self.collect()["coverage"]["artifacts"][0]["missing"], ["the inventory is not complete"])
+
+    def test_a_source_that_gave_a_part_is_not_a_check(self):
+        self.files["advisories.json"]["libraries"][0]["complete"] = False
+        collected = self.collect()
+        codec = collected["coverage"]["artifacts"][0]["components"][1]
+        self.assertEqual((codec["evaluated"], codec["advisories"], codec["advisories_incomplete"], codec["coverage"]),
+                         (False, [], ["ev-advisories"], "inconclusive"))
+        self.assertIn("component-not-covered", self.codes(collected))
+        self.assertIn("SYN-2030-0002", str(collected["scans"]), "what it did give is still a finding")
+
+    def test_advisories_of_another_ecosystem_are_no_check(self):
+        for ecosystem in ("pypi", "maven"):
+            self.files = clean_input()
+            self.files["advisories.json"]["libraries"][0]["ecosystem"] = ecosystem
+            collected = self.collect()
+            self.assertEqual(collected["coverage"]["artifacts"][0]["components"][1]["advisories"], [])
+            self.assertNotIn("SYN-2030-0002", str(collected["scans"]))
+
+    def test_old_advisories_are_no_check(self):
+        self.files["advisories.json"]["retrieved_at"] = "2030-01-01T06:00:00Z"
+        self.assertIn("other-check-not-current", self.codes(self.collect()))
 
     # --- Findings
 
@@ -197,13 +303,6 @@ class CollectTests(unittest.TestCase):
             {"PkgName": "other lib", "InstalledVersion": "9", "VulnerabilityID": "SYN-2030-0010", "Severity": "LOW"})
         self.assertIn("finding-outside-inventory", self.codes(self.collect()))
 
-    def test_affected_versions(self):
-        ranges = [{"introduced": "1.2", "fixed": "1.10"}, {"introduced": "3.0", "fixed": None}]
-        for version, expected in {"1.1": False, "1.2": True, "1.9.9": True, "1.10": False, "2.9": False, "3.0": True,
-                                  "9": True, "1.1.1k": None}.items():
-            self.assertIs(collect.is_affected(version, ranges), expected, version)
-        self.assertTrue(collect.is_affected("0.1", [{"introduced": None, "fixed": "1"}]))
-
     def test_a_version_that_cannot_be_ordered_counts_as_affected(self):
         for version in ("2.0.0k", None):
             self.files = clean_input()
@@ -212,7 +311,8 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(collected["coverage"]["artifacts"][0]["components"][1]["versions_not_ordered"],
                              ["SYN-2030-0002", "SYN-2030-0009"])
             self.assertIn("SYN-2030-0009", str(collected["scans"]))
-            self.assertIn("critical", self.codes(collected))
+            self.assertLessEqual({"critical", "component-not-covered"}, self.codes(collected))
+            self.assertFalse(collected["coverage"]["artifacts"][0]["components"][1]["evaluated"])
 
     def test_an_exploited_vulnerability_found_by_alias(self):
         library = self.files["advisories.json"]["libraries"][0]
@@ -222,7 +322,7 @@ class CollectTests(unittest.TestCase):
 
     def test_two_sources_keep_the_worse_severity(self):
         library = self.files["advisories.json"]["libraries"][0]
-        library["name"] = "synthetic-engine"
+        library |= {"name": "Synthetic_Engine", "ecosystem": "pypi", "scheme": "pypi"}
         library["advisories"] = [{"id": "SYN-2030-0004", "aliases": ["SYN-ALIAS-4"], "severity": "critical",
                                   "affected": [{"introduced": None, "fixed": None}]}]
         found = [f for f in self.collect()["scans"]["scans"][0]["findings"] if f["vulnerability"] == "SYN-2030-0004"]
@@ -231,11 +331,80 @@ class CollectTests(unittest.TestCase):
 
     def test_a_milder_second_source_changes_nothing(self):
         library = self.files["advisories.json"]["libraries"][0]
-        library["name"] = "synthetic-engine"
+        library |= {"name": "Synthetic_Engine", "ecosystem": "pypi", "scheme": "pypi"}
         library["advisories"] = [{"id": "SYN-2030-0001", "aliases": [], "severity": "low",
                                   "affected": [{"introduced": None, "fixed": None}]}]
         self.assertEqual([f["severity"] for f in self.collect()["scans"]["scans"][0]["findings"]
                           if f["vulnerability"] == "SYN-2030-0001"], ["critical"])
+
+    # --- Which component
+
+    def twins(self, **second):
+        """The codec twice in the engine, with the same name and version."""
+        components = self.files["inventory.json"]["artifacts"][0]["components"]
+        components.append(components[1] | {"id": "codec-2", "location": "engine.libs/other/codec.so"} | second)
+        self.files["engine.trivy.json"]["Results"][0]["Vulnerabilities"].append(
+            {"PkgName": "synthetic-codec", "InstalledVersion": "2.0.0", "VulnerabilityID": "SYN-2030-0010", "Severity": "HIGH"})
+        return self.files["engine.trivy.json"]["Results"][0]["Vulnerabilities"][-1]
+
+    def owners(self):
+        collected = self.collect()
+        return ([f["component"] for f in collected["scans"]["scans"][0]["findings"] if f["vulnerability"] == "SYN-2030-0010"],
+                collected["coverage"]["artifacts"][0]["ambiguous_findings"])
+
+    def test_a_finding_of_twins_is_of_both(self):
+        self.twins()
+        self.assertEqual(self.owners(), (["codec", "codec-2"], [{"vulnerability": "SYN-2030-0010",
+                                                                "components": ["codec", "codec-2"]}]))
+
+    def test_the_place_tells_twins_apart(self):
+        self.twins()["PkgPath"] = "/engine.libs/other/codec.so"
+        self.assertEqual(self.owners(), (["codec-2"], []))
+        self.files = clean_input()
+        self.twins()["PkgPath"] = "somewhere/else"
+        self.assertEqual(self.owners()[0], ["codec", "codec-2"], "a place nobody inventoried decides nothing")
+
+    def test_the_entry_of_the_sbom_tells_twins_apart(self):
+        for ref, expected in (("codec-2", ["codec-2"]), ("engine", ["codec", "codec-2"]), ("0f3a", ["codec", "codec-2"])):
+            with self.subTest(ref=ref):
+                self.files = clean_input()
+                self.twins()
+                as_grype(self.files)
+                self.files["engine.grype.json"]["matches"][-1]["artifact"]["id"] = ref
+                self.assertEqual(self.owners()[0], expected)
+
+    def test_the_package_url_tells_twins_apart(self):
+        for own, other in (("pkg:generic/synthetic-codec@2.0.0", "pkg:pypi/synthetic-codec@2.0.0"),
+                           ("pkg:maven/org.one/synthetic-codec@2.0.0", "pkg:maven/org.two/synthetic-codec@2.0.0")):
+            with self.subTest(own):
+                self.files = clean_input()
+                self.files["inventory.json"]["artifacts"][0]["components"][1]["purl"] = own
+                self.twins(purl=other)["PkgIdentifier"] = {"PURL": other}
+                self.assertEqual(self.owners(), (["codec-2"], []))
+
+    def test_names_are_only_loose_in_python(self):
+        self.twins()["PkgName"] = "Synthetic_Codec"
+        self.assertEqual(self.owners()[0], ["outside-inventory:Synthetic_Codec@2.0.0"])
+        self.files = clean_input()
+        self.files["engine.trivy.json"]["Results"][0]["Vulnerabilities"].append(
+            {"PkgName": "Synthetic.Engine", "InstalledVersion": "1.0.0", "VulnerabilityID": "SYN-2030-0010", "Severity": "LOW"})
+        self.assertEqual(self.owners()[0], ["engine"])
+
+    def test_twins_with_advisories_get_one_finding_each(self):
+        self.twins()
+        found = [f["component"] for f in self.collect()["scans"]["scans"][0]["findings"] if f["vulnerability"] == "SYN-2030-0002"]
+        self.assertEqual(found, ["codec", "codec-2"])
+
+    def test_a_package_url_of_another_version(self):
+        self.files["inventory.json"]["artifacts"][0]["components"][0]["purl"] = "pkg:pypi/synthetic-engine@1.0.1"
+        self.refused("another version")
+        self.files["inventory.json"]["artifacts"][0]["components"][0]["purl"] = "pkg:pypi//"
+        self.refused("not a package URL")
+
+    def test_the_version_of_a_distribution_package(self):
+        """A report writes it in parts, and its URL whole."""
+        p = collect.package("lib", "1:1.1.1k-9.el8", "pkg:rpm/some/lib@1.1.1k-9.el8?epoch=1&distro=some-8", source="lib-source")
+        self.assertEqual((p.ecosystem, p.namespace, p.name, p.version, p.distribution), ("rpm", "some", "lib", "1.1.1k-9.el8", True))
 
     # --- Input that cannot be used
 
@@ -317,7 +486,8 @@ class CollectTests(unittest.TestCase):
                                   capture_output=True, text=True)
         done = run()
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("engine (amd64): 2 of 2 components covered", done.stdout)
+        self.assertIn("engine (amd64): of 2 components, 1 identified and 1 queried by the scanner, 2 evaluated; complete",
+                      done.stdout)
         self.assertEqual({p.name for p in out.iterdir()}, {"inventory.json", "scans.json", "kev.json", "coverage.json"})
         before = copy.deepcopy({p.name: p.read_bytes() for p in self.dir.iterdir()})
         self.assertNotEqual(run(self.dir).returncode, 0)

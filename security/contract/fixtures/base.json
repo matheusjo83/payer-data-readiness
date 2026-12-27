@@ -1,10 +1,49 @@
 {
- "about": "Synthetic. No real package, vulnerability, digest or address. Digests of SBOMs are filled in when it is loaded.",
+ "about": "Synthetic. No real package, vulnerability, digest or address. Digests of SBOMs are filled in when it is loaded. `trust` and `verification` stand for the reviewed file of expected identities and for what the verifier reports during the evaluation: neither is one of the evaluated documents.",
  "now": "2030-01-02T12:00:00Z",
  "execution": "run-1",
+ "trust": {
+  "contract_version": "2.0.0",
+  "identities": [
+   {
+    "artifact": "engine",
+    "version": "1.0.0",
+    "issuer": "release-workflow",
+    "repository": "https://source.example.invalid/engine",
+    "revision": "r1",
+    "build": "build-workflow"
+   },
+   {
+    "artifact": "panel",
+    "version": "1.0.0",
+    "issuer": "release-workflow",
+    "repository": "https://source.example.invalid/engine",
+    "revision": "r1",
+    "build": "build-workflow"
+   }
+  ]
+ },
+ "verification": {
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+   "statement": "build",
+   "subject_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "issuer": "release-workflow",
+   "repository": "https://source.example.invalid/engine",
+   "revision": "r1",
+   "build": "build-workflow"
+  },
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+   "statement": "build",
+   "subject_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "issuer": "release-workflow",
+   "repository": "https://source.example.invalid/engine",
+   "revision": "r1",
+   "build": "build-workflow"
+  }
+ },
  "documents": {
   "inventory": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "artifacts": [
     {
      "name": "engine",
@@ -37,7 +76,8 @@
        "coverage": "covered",
        "evidence": [
         "ev-package"
-       ]
+       ],
+       "purl": "pkg:pypi/synthetic-engine@1.0.0"
       },
       {
        "id": "codec",
@@ -54,8 +94,10 @@
         "ev-binary"
        ],
        "other_check": [
-        "ev-binary"
-       ]
+        "ev-advisories"
+       ],
+       "location": "engine.libs/codec.so",
+       "parent": "engine"
       }
      ],
      "completeness": "complete",
@@ -92,7 +134,8 @@
        "coverage": "covered",
        "evidence": [
         "ev-package"
-       ]
+       ],
+       "purl": "pkg:pypi/synthetic-panel@1.0.0"
       }
      ],
      "completeness": "complete",
@@ -135,7 +178,7 @@
    ]
   },
   "scans": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "scans": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -212,10 +255,18 @@
      "components_identified": 1,
      "findings": []
     }
+   ],
+   "advisory_sources": [
+    {
+     "evidence": "ev-advisories",
+     "source": "https://advisories.example.invalid",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "retrieved_at": "2030-01-02T06:00:00Z"
+    }
    ]
   },
   "kev": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "source": "https://catalog.example.invalid",
    "catalog_version": "1",
    "retrieved_at": "2030-01-02T06:00:00Z",
@@ -226,32 +277,29 @@
    ]
   },
   "provenance": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "records": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
      "integrity": "verified",
-     "signature": "absent",
+     "artifact_signature": "absent",
      "attestation": {
       "status": "verified",
+      "signature": "verified",
       "statement": "build",
       "subject_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
      },
      "issuer": {
       "status": "verified",
-      "expected": "release-workflow",
       "observed": "release-workflow"
      },
      "source": {
       "status": "verified",
-      "expected_repository": "https://source.example.invalid/engine",
-      "expected_revision": "r1",
       "observed_repository": "https://source.example.invalid/engine",
       "observed_revision": "r1"
      },
      "build": {
       "status": "verified",
-      "expected": "build-workflow",
       "observed": "build-workflow"
      },
      "evidence": [
@@ -261,27 +309,24 @@
     {
      "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
      "integrity": "verified",
-     "signature": "absent",
+     "artifact_signature": "absent",
      "attestation": {
       "status": "verified",
+      "signature": "verified",
       "statement": "build",
       "subject_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
      },
      "issuer": {
       "status": "verified",
-      "expected": "release-workflow",
       "observed": "release-workflow"
      },
      "source": {
       "status": "verified",
-      "expected_repository": "https://source.example.invalid/engine",
-      "expected_revision": "r1",
       "observed_repository": "https://source.example.invalid/engine",
       "observed_revision": "r1"
      },
      "build": {
       "status": "verified",
-      "expected": "build-workflow",
       "observed": "build-workflow"
      },
      "evidence": [
@@ -291,7 +336,7 @@
    ]
   },
   "decisions": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "decisions": [
     {
      "id": "d-1",
@@ -328,7 +373,7 @@
    ]
   },
   "exceptions": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "exceptions": [
     {
      "id": "e-1",
@@ -351,7 +396,7 @@
    ]
   },
   "evidence": {
-   "contract_version": "1.0.0",
+   "contract_version": "2.0.0",
    "records": [
     {
      "id": "ev-package",
@@ -416,6 +461,14 @@
      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
      "collected_at": "2030-01-02T06:00:00Z",
      "sanitized": true
+    },
+    {
+     "id": "ev-advisories",
+     "basis": "official-record",
+     "summary": "synthetic",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "collected_at": "2030-01-02T06:00:00Z",
+     "sanitized": true
     }
    ]
   }
@@ -441,7 +494,8 @@
     {
      "type": "library",
      "name": "synthetic-engine",
-     "version": "1.0.0"
+     "version": "1.0.0",
+     "purl": "pkg:pypi/synthetic-engine@1.0.0"
     },
     {
      "type": "library",
@@ -470,7 +524,8 @@
     {
      "type": "library",
      "name": "synthetic-panel",
-     "version": "1.0.0"
+     "version": "1.0.0",
+     "purl": "pkg:pypi/synthetic-panel@1.0.0"
     }
    ]
   }
