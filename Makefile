@@ -2,7 +2,7 @@ PY ?= python
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d --build --wait legacy-db lakehouse-catalog
@@ -10,7 +10,8 @@ up:        ## Build and start the legacy Postgres database (with wal2json for CD
 down:      ## Stop containers (including Airflow and the FHIR servers)
 	docker compose --profile airflow --profile api --profile dashboard down
 
-reset:     ## Stop containers and delete the local data, except the Synthea dataset and the evidence packages
+reset:     ## Stop containers, delete their volumes and what the pipeline writes again in data/ (the list in scripts/reset_data.sh); the rest of data/ stays
+	bash scripts/reset_data.sh --check
 	docker compose --profile airflow --profile api --profile dashboard down -v
 	bash scripts/reset_data.sh
 
@@ -147,6 +148,12 @@ security-contract-mutations: ## Plant defects in a copy of the security contract
 
 synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it, never replaces existing data and refuses an incomplete run, with a stand-in for the generator (needs Java; no data generated)
 	$(PY) scripts/test_synthea_timezone.py
+
+ci-test: ## Offline check of the CI workflow: every check runs in some job, what a change may skip, the hand-over between jobs and the one result
+	$(PY) scripts/test_ci_jobs.py
+
+reset-test: ## Offline check of what make reset deletes and what it keeps, in a temporary project
+	$(PY) scripts/test_reset_data.py
 
 sql-lambda-test: ## Offline check that no SQL uses the lambda syntax DuckDB 2.0 removed, and that the SQL rewritten for it gives the expected values
 	$(PY) scripts/test_sql_lambdas.py
