@@ -10,10 +10,10 @@ Plans, except section 3. No run described in sections 1 and 2 has been made, and
 - The tag `v4.0.0` is commit `0185c09ea9d10a822c6f5f3ef9bdcbcbe960c813`. The official JAR says, in its
   manifest, that it was built from the commit before (`v3.4.0-18-ga07a65555`), on a developer's
   machine. The two commits differ in one line, the version in `build.gradle`. But the JAR has more than
-  the tag: 1,437 classes of an X12 exporter, which it loads at every run, and 24 data files under
-  `export/`, code maps and reference tables, that the public source does not have. All
-  426 resource files of the tag are in it unchanged. It has no attestation, and a rebuild from the tag
-  cannot equal it byte by byte.
+  the tag: an exporter, data files under `export/`, and additional simulation resources that the
+  public source does not have. The simulation resources change the content that is generated, so a
+  rebuild from the public source alone gives other data. All 426 resource files of the tag are in the JAR
+  unchanged. It has no attestation, and a rebuild from the tag cannot equal it byte by byte.
 - The build uses Gradle 9.2.1 through its wrapper, without the distribution's checksum, and Java 17
   or later. There is no dependency lock and no verification file, and one repository of snapshots is
   declared.
