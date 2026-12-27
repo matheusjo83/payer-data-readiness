@@ -135,10 +135,21 @@ last run of `main` took 39 minutes, and the median of 14 runs was about 32.
 | `pipeline` | the one result: the check to require, if `main` is protected |
 
 - **Each job builds its own state from the same seeds.** Only reports and the lakehouse of `data` go to
-  `closing`, as artifacts of the same run. A missing report is an error.
-- **A change of documentation, of the contract or of offline tests runs only `offline`.** The list is
-  short, and anything not on it runs everything. Runs of `main` and runs started by hand are always
+  `closing`, as artifacts of the same run. A missing report is an error. Each archive starts with the list of
+  its files and their digests, the commit and the run: one that is cut short, changed, of another run, or
+  that has a file the job does not hand over is refused whole.
+- **A change of documentation, of the contract or of offline tests runs only `offline`.** Code is listed file
+  by file, each with the offline target that tests it, and a test checks that the job runs that target. A new
+  file is not on the list, and runs everything. Runs of `main` and runs started by hand are always
   complete and are no longer cancelled by a newer one.
+- **`pipeline` knows which jobs there are.** One that is missing from what it waits for, that was cancelled or
+  skipped against the scope, or that ran against it, is a failure; so is a scope it does not understand.
+- **In a draft pull request the heavy jobs are held**, those that run third-party servers and
+  generators, and so is the scale benchmark. `pipeline` fails until the draft is marked ready for review, which
+  starts them: opening a pull request does not run them by itself, and nothing passes without them.
+- **Actions are pinned by commit**, with the version in a comment, in the CI, the scale benchmark and the shared
+  action; no checkout keeps the token. The other workflows follow when they change: touching
+  them would start them.
 - **No path filter on the triggers**, so the result is always reported.
 - **Two slow parts were fixed:** the insertion of the history's metrics, one by one, which grew with
   the history (28 s to 0.1 s locally, for 27 thousand rows); and the audits of the two servers, now at the

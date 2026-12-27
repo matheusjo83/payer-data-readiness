@@ -1,11 +1,13 @@
 """Offline tests of the CI workflow (item 13.4): that dividing it into jobs lost no check, what a change
 may skip, the files handed between jobs and the one result. They read the workflow; they do not run it."""
 
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,7 +23,7 @@ TEXT = (ROOT / ".github/workflows/ci.yml").read_text()
 WORKFLOW = yaml.safe_load(TEXT)
 JOBS = WORKFLOW["jobs"]
 ACTION = yaml.safe_load((ROOT / ".github/actions/stack/action.yml").read_text())["runs"]["steps"]
-CACHE = "actions/cache@v6"
+USES = re.compile(r"^\s*(?:- )?uses: (\S+)(.*)$", re.M)
 
 # What the single job of v3.10.0 ran, by make target.
 BEFORE = """fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test fhir-reference-history-test up fhir-up
@@ -120,10 +122,42 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse([j for j, job in JOBS.items() if "permissions" in job or "secrets" in str(job)])
         self.assertEqual(set(WORKFLOW[True]), {"push", "pull_request", "workflow_dispatch"})   # YAML reads `on` as true
         self.assertEqual(WORKFLOW[True]["push"], {"branches": ["main"]})
-        self.assertIsNone(WORKFLOW[True]["pull_request"])   # no paths: the result is always reported
+        # No paths: the result is always reported. The usual events, and the end of a draft.
+        self.assertEqual(WORKFLOW[True]["pull_request"], {"types": ["opened", "synchronize", "reopened", "ready_for_review"]})
         self.assertNotIn("continue-on-error", TEXT + str(ACTION))
         for job in JOBS.values():
             self.assertTrue(job["timeout-minutes"] <= 30 and job["runs-on"] == "ubuntu-24.04")
+
+    def test_actions_are_pinned(self):
+        """By commit, with the version in a comment, and one version of each in these files."""
+        seen = {}
+        for name in ("workflows/ci.yml", "workflows/scale.yml", "actions/stack/action.yml"):
+            for uses, comment in USES.findall((ROOT / ".github" / name).read_text()):
+                if uses.startswith("./"):
+                    continue
+                self.assertRegex(uses, r"^actions/[a-z/-]+@[0-9a-f]{40}$")
+                self.assertRegex(comment, r"^ # v\d+\.\d+\.\d+$")
+                action, _, commit = uses.partition("@")
+                self.assertEqual(seen.setdefault("/".join(action.split("/")[:2]), (commit, comment)), (commit, comment))
+        self.assertEqual(len(seen), 6)
+
+    def test_no_checkout_keeps_the_token(self):
+        for name in ("ci.yml", "scale.yml"):
+            for job in yaml.safe_load((ROOT / ".github/workflows" / name).read_text())["jobs"].values():
+                for step in job["steps"]:
+                    if step.get("uses", "").startswith("actions/checkout@"):
+                        self.assertIs(step["with"]["persist-credentials"], False)
+
+    def test_a_draft_runs_no_server_or_generator(self):
+        """Neither here nor in the benchmark, the other workflow that a change of the pipeline starts."""
+        for job in HEAVY | {"closing"}:
+            self.assertIn("needs.scope.outputs.held == 'false'", JOBS[job]["if"])
+        self.assertEqual({t for job in ("scope", "offline", "pipeline") for t in targets(job)} &
+                         {"up", "fhir-up", "synthea", "seed", "ingest", "dbt", "fhir-publish", "dashboard-up"}, set())
+        scale = yaml.safe_load((ROOT / ".github/workflows/scale.yml").read_text())["jobs"]
+        self.assertEqual(scale["factors"]["if"], "${{ !github.event.pull_request.draft }}")
+        self.assertEqual(scale["benchmark"]["needs"], "factors")
+        self.assertIn("needs.benchmark.result != 'skipped'", scale["evidence"]["if"])
 
     def test_only_a_pull_requests_runs_are_cancelled(self):
         concurrency = WORKFLOW["concurrency"]
@@ -132,10 +166,11 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_result_waits_for_every_job(self):
         self.assertEqual(set(JOBS["pipeline"]["needs"]), set(JOBS) - {"pipeline"})
+        self.assertEqual(set(JOBS) - {"pipeline"}, ci_jobs.ALWAYS | set(ci_jobs.REPORTS) | {"closing"})
         self.assertEqual(JOBS["pipeline"]["if"], "always()")
         self.assertEqual(set(JOBS["closing"]["needs"]), HEAVY | {"scope"})
         for job in HEAVY:
-            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), ("scope", "needs.scope.outputs.full == 'true'"))
+            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), ("scope", "needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'"))
         self.assertNotIn("if", JOBS["offline"])
 
     def test_the_reports_of_the_run(self):
@@ -155,14 +190,31 @@ class WorkflowTests(unittest.TestCase):
 class ScopeTests(unittest.TestCase):
     def test_what_may_skip_the_heavy_jobs(self):
         for full, changed in (
-                (False, ["README.md", "docs/adr/0013.md"]), (False, ["security/contract/policy.py"]), (False, ["fhir/test_x.py"]),
+                (False, ["README.md", "docs/adr/0013.md"]), (False, ["security/contract/policy.py"]), (False, ["fhir/test_reference_audit.py"]), (True, ["fhir/test_x.py"]),
                 (True, ["README.md", "fhir/publish.py"]), (True, ["docs/traceability/requirements.csv"]), (True, ["Makefile"]),
                 (True, ["dbt/models/schema.md"]), (True, [".github/workflows/ci.yml"]), (True, ["scripts/ci_jobs.py"]),
-                (True, ["requirements.txt"]), (True, ["something/new.py"]), (True, []), (True, None)):
+                (True, ["requirements.txt"]), (True, ["something/new.py"]), (True, []), (True, None),
+                (False, ["security/contract/trust.json"]), (True, ["security/contract/new.py"]), (True, ["security/scanner.yaml"]),
+                (True, ["security/contract/fixtures/new.json"]), (True, ["scripts/test_new.py"]), (True, ["scripts/test_fhir_scale.py"])):
             with self.subTest(changed=changed):
                 self.assertEqual(ci_jobs.scope("pull_request", changed), full)
         for event in ("push", "workflow_dispatch", ""):
             self.assertTrue(ci_jobs.scope(event, ["README.md"]))
+
+    def test_a_light_file_has_its_test_in_the_offline_job(self):
+        makefile, offline = (ROOT / "Makefile").read_text(), targets("offline")
+        listed = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        for path, checks in ci_jobs.TESTED_OFFLINE.items():
+            self.assertIn(path, listed)
+            self.assertLessEqual(set(checks), set(offline), path)
+            if Path(path).name.startswith("test_"):
+                self.assertTrue(any(re.search(rf"^{c}:.*\n(?:\t.*\n)*?\t\$\(PY\) {re.escape(path)}$", makefile, re.M) for c in checks), path)
+        # Nothing of the security contract is left to the rule for unknown files by oversight.
+        self.assertEqual([p for p in listed if p.startswith("security/") and not ci_jobs.is_light(p)], [])
+
+    def test_a_draft_holds_the_heavy_jobs(self):
+        self.assertTrue(ci_jobs.held("pull_request", "true") and ci_jobs.held("pull_request", ""))
+        self.assertFalse(ci_jobs.held("pull_request", "false") or ci_jobs.held("push", "") or ci_jobs.held("workflow_dispatch", ""))
 
     def test_no_heavy_step_reads_a_light_file(self):
         """No program outside the list names a file of it, apart from the workflow's own offline job."""
@@ -195,30 +247,54 @@ class ScopeTests(unittest.TestCase):
 
 
 class ResultTests(unittest.TestCase):
-    def needs(self, full="true", **results):
-        needs = {job: {"result": "success", "outputs": {}} for job in JOBS if job != "pipeline"}
-        needs["scope"]["outputs"] = {"full": full}
-        if full == "false":
+    """The program gets the workflow's own `needs`, so that a job added or removed there is noticed here."""
+
+    def needs(self, full="true", held="false"):
+        needs = {job: {"result": "success", "outputs": {}} for job in JOBS["pipeline"]["needs"]}
+        needs["scope"]["outputs"] = {"full": full, "held": held}
+        if (full, held) != ("true", "false"):
             for job in HEAVY | {"closing"}:
                 needs[job]["result"] = "skipped"
-        for job, value in results.items():
-            needs[job.replace("_", "-")]["result"] = value
-        return ci_jobs.result(needs)
+        return needs
 
-    def test_result(self):
-        self.assertEqual((self.needs(), self.needs("false")), ([], []))
-        for job in ("data", "provider_api", "prior_auth", "validation", "closing", "offline", "scope"):
-            for value in ("failure", "cancelled", "skipped"):
-                with self.subTest(job=job, value=value):
-                    self.assertTrue(self.needs(**{job: value}))
-        self.assertTrue(self.needs("false", offline="skipped"))
-        self.assertTrue(self.needs("false", data="failure"))
-        self.assertTrue(self.needs(""))
-        self.assertTrue(ci_jobs.result({}))
+    def test_the_runs_that_pass(self):
+        for full, held in (("true", "false"), ("false", "false"), ("false", "true")):
+            self.assertEqual(ci_jobs.result(self.needs(full, held)), [])
+
+    def test_a_draft_that_needs_the_heavy_jobs(self):
+        self.assertIn("a draft", ci_jobs.result(self.needs("true", "true"))[0])
+
+    def test_a_job_that_did_not_succeed(self):
+        for full, held in (("true", "false"), ("false", "false")):
+            for job in self.needs():
+                for value in ("success", "failure", "cancelled", "skipped", "", None):
+                    needs = self.needs(full, held)
+                    right = needs[job]["result"]
+                    needs[job]["result"] = value
+                    with self.subTest(full=full, job=job, value=value):
+                        self.assertEqual(bool(ci_jobs.result(needs)), value != right)
+
+    def test_a_job_that_is_not_waited_for(self):
+        for job in self.needs():
+            needs = self.needs()
+            del needs[job]
+            with self.subTest(job=job):
+                self.assertEqual(ci_jobs.result(needs), [f"{job}: not among the jobs waited for"])
+        self.assertEqual(ci_jobs.result(self.needs() | {"new": {"result": "success"}}), ["new: not a job this program knows"])
+        self.assertEqual(len(ci_jobs.result({})), 7)
+
+    def test_a_scope_that_is_not_known(self):
+        for outputs in ({}, None, {"full": "true"}, {"held": "false"}, {"full": "", "held": "false"}, {"full": "True", "held": "false"},
+                        {"full": True, "held": False}, {"full": "true", "held": ""}):
+            needs = self.needs()
+            needs["scope"]["outputs"] = outputs
+            with self.subTest(outputs=outputs):
+                self.assertEqual(ci_jobs.result(needs), ["the scope of the run is not known"])
 
     def test_command(self):
-        for result, code in (("success", 0), ("failure", 1)):
-            needs = {j: {"result": result, "outputs": {"full": "true"}} for j in ("scope", "offline", "data")}
+        cancelled = self.needs()
+        cancelled["closing"]["result"] = "cancelled"
+        for needs, code in ((self.needs(), 0), (cancelled, 1), ({}, 1)):
             done = subprocess.run([sys.executable, "scripts/ci_jobs.py", "result"], cwd=ROOT, capture_output=True,
                                   env=os.environ | {"NEEDS": json.dumps(needs)})
             self.assertEqual(done.returncode, code)
@@ -289,6 +365,62 @@ class HandOverTests(unittest.TestCase):
         (self.top / "closing").mkdir()
         with self.assertRaisesRegex(ci_jobs.JobError, "no lakehouse catalog"):
             ci_jobs.unpack(self.top / "jobs", self.top / "closing")
+
+
+    # --- What arrives is what the job wrote
+
+    def refused(self, message, job="data"):
+        """The closing step fails, and nothing of that archive is used."""
+        closing = self.top / "refused"
+        closing.mkdir(exist_ok=True)
+        with self.assertRaisesRegex(ci_jobs.JobError, message):
+            ci_jobs.unpack(self.top / "jobs", closing)
+        for pattern in ci_jobs.REPORTS[job]:
+            self.assertEqual(ci_jobs.found(closing, pattern), [])
+
+    def rewrite(self, change, job="data"):
+        """The job's archive again, with its members (name, bytes) changed and its first list kept."""
+        path = self.top / f"jobs/job-{job}/{job}.tar"
+        with tarfile.open(path) as tar:
+            members = change([(m.name, tar.extractfile(m).read()) for m in tar])
+        with tarfile.open(path, "w") as tar:
+            for name, data in members:
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+
+    def test_an_archive_that_was_changed(self):
+        for change, message in (
+                (lambda m: [(n, b"other" if n == "data/fhir_api.json" else d) for n, d in m], "data/fhir_api.json is not as the job wrote it"),
+                (lambda m: [x for x in m if x[0] != "data/lakehouse/a/b.parquet"], "1 files of its list are missing"),
+                (lambda m: m[1:], "no list of its files"), (lambda m: [], "no list of its files"),
+                (lambda m: [*m, m[1]], "is not as the job wrote it"),
+                (lambda m: [*m, ("data/fhir_reference_audit/new", b"")], "is not as the job wrote it"),
+                (lambda m: [*m, ("scripts/ci_jobs.py", b"")], "scripts/ci_jobs.py is not a file the job hands over"),
+                (lambda m: [*m, ("data/fhir_security.json", b"")], "is not a file the job hands over")):
+            with self.subTest(message):
+                self.hand_over()
+                self.rewrite(change)
+                self.refused(message)
+
+    def test_an_archive_cut_short(self):
+        self.hand_over()
+        path = self.top / "jobs/job-data/data.tar"
+        path.write_bytes(path.read_bytes()[:1500])
+        self.refused("data: ")
+
+    def test_an_archive_of_another_job_or_run(self):
+        self.hand_over()
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "2"}):
+            self.refused("data: of another job, commit or run")
+        (self.top / "jobs/job-prior-auth/prior-auth.tar").replace(self.top / "jobs/job-data/data.tar")
+        self.refused("data: of another job, commit or run")
+
+    def test_the_command_fails(self):
+        with patch.object(sys, "argv", ["ci_jobs.py", "unpack", str(self.top / "jobs")]), patch.object(ci_jobs, "unpack") as unpack:
+            self.assertEqual(ci_jobs.main(), 0)
+            unpack.side_effect = ci_jobs.JobError("nothing from data")
+            self.assertEqual(ci_jobs.main(), 1)
 
 
 if __name__ == "__main__":

@@ -10,12 +10,12 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v7
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.12"
         cache: pip
 
-    - uses: actions/setup-java@v6
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
         java-version: "17"
@@ -27,14 +27,14 @@ runs:
     # Only the job `validation` saves the caches: it is the one that needs all that is in them.
     - name: Cache tool jars
       if: inputs.state != 'tools' && github.job == 'validation'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tools/*.jar
         key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
 
     - name: Restore tool jars
       if: inputs.state != 'tools' && github.job != 'validation'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: tools/*.jar
         key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
@@ -48,7 +48,7 @@ runs:
 
     - name: Cache code system releases
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           data/terminology/*.zip

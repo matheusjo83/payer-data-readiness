@@ -24,7 +24,9 @@
 # `closing` waits: it gets the others' reports and the lakehouse of `data`.
 #
 #   scope         which jobs the change needs; only a pull request that changes
-#                 nothing the heavy jobs read runs less than everything
+#                 nothing the heavy jobs read runs less than everything. In a draft
+#                 the heavy jobs, which run third-party servers and generators, are
+#                 held, and `pipeline` fails until it is marked ready for review
 #   offline       every check without servers or data
 #   data          lakehouse, publication, Patient Access, CDC, incremental publish
 #   provider-api  Provider Access, Payer-to-Payer, API security
@@ -37,7 +39,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # ready_for_review: the heavy jobs wait until a draft is marked ready (see `scope`).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -65,21 +69,27 @@ jobs:
     timeout-minutes: 5
     outputs:
       full: ${{ steps.scope.outputs.full }}
+      held: ${{ steps.scope.outputs.held }}
     steps:
       # Two commits: a pull request's merge and its base.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Jobs this change needs
         id: scope
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: python3 scripts/ci_jobs.py scope
 
   offline:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/stack
 
@@ -98,11 +108,13 @@ jobs:
 
   data:
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # With the replication slot drill, before dbt.
       - uses: ./.github/actions/stack
@@ -142,7 +154,7 @@ jobs:
         if: always()
         run: python scripts/ci_jobs.py pack data data.tar
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: job-data
@@ -152,11 +164,13 @@ jobs:
 
   provider-api:
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/stack
         with:
@@ -170,7 +184,7 @@ jobs:
         run: make fhir-security-check
 
       - name: Cache FHIR packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.fhir/packages
           key: fhir-packages-${{ github.job }}-${{ hashFiles('fhir/validate.py') }}
@@ -182,7 +196,7 @@ jobs:
         if: always()
         run: python scripts/ci_jobs.py pack provider-api provider-api.tar
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: job-provider-api
@@ -191,11 +205,13 @@ jobs:
 
   prior-auth:
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/stack
         with:
@@ -212,7 +228,7 @@ jobs:
         run: make fhir-failure-check
 
       - name: Cache FHIR packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.fhir/packages
           key: fhir-packages-${{ github.job }}-${{ hashFiles('fhir/validate.py') }}
@@ -224,7 +240,7 @@ jobs:
         if: always()
         run: python scripts/ci_jobs.py pack prior-auth prior-auth.tar
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: job-prior-auth
@@ -233,11 +249,13 @@ jobs:
 
   validation:
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/stack
         with:
@@ -245,7 +263,7 @@ jobs:
 
       # Each of the three jobs that validate loads other packages, and has a cache of its own.
       - name: Cache FHIR packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.fhir/packages
           key: fhir-packages-${{ github.job }}-${{ hashFiles('fhir/validate.py') }}
@@ -261,7 +279,7 @@ jobs:
         if: always()
         run: python scripts/ci_jobs.py pack validation validation.tar
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: job-validation
@@ -271,17 +289,19 @@ jobs:
   closing:
     needs: [scope, data, provider-api, prior-auth, validation]
     # Also after a failure: the run's reports are kept together, and the archive of main reads them.
-    if: ${{ !cancelled() && needs.scope.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/stack
         with:
           state: services
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: job-*
           path: jobs
@@ -309,7 +329,7 @@ jobs:
       # The names and contents of these two artifacts are what the quality history's archive reads.
       - name: Upload quality snapshot
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quality-snapshot
           if-no-files-found: ignore
@@ -317,7 +337,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reports
           if-no-files-found: ignore
@@ -364,7 +384,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Every job that had to run succeeded
         env:
