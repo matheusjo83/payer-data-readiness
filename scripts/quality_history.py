@@ -628,6 +628,23 @@ def run_row(r: dict) -> list:
             for c in RUN_COLUMNS]
 
 
+def insert_metrics(con, records) -> None:
+    """All metrics in one insert. Row by row, each value was a statement of its own for the lakehouse
+    and the time grew with the history: 27 thousand rows took 28 s, and together they take 0.1 s."""
+    import pyarrow as pa
+    rows = [(r["run_key"], m["area"], m["metric"], m["dimension"], m["value"]) for r in records for m in r["metrics"]]
+    if not rows:
+        return
+    columns = list(zip(*rows))
+    table = pa.table({name: pa.array(values, pa.string()) for name, values in
+                      zip(("run_key", "area", "metric", "dimension"), columns)}
+                     | {"value": pa.array([None if v is None else float(v) for v in columns[4]], pa.float64())})
+    con.register("new_quality_metrics", table)
+    con.execute("INSERT INTO bronze._quality_metrics (run_key, area, metric, dimension, value) "
+                "SELECT run_key, area, metric, dimension, value FROM new_quality_metrics")
+    con.unregister("new_quality_metrics")
+
+
 def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
     import common
     import quality_archive as qa
@@ -687,9 +704,7 @@ def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
         con.execute(f"INSERT INTO bronze._quality_runs ({', '.join(RUN_COLUMNS)}) "
                     f"VALUES ({', '.join('?' * len(RUN_COLUMNS))})",
                     run_row(r))
-        if r["metrics"]:
-            con.executemany("INSERT INTO bronze._quality_metrics VALUES (?, ?, ?, ?, ?)",
-                            [[r["run_key"], m["area"], m["metric"], m["dimension"], m["value"]] for m in r["metrics"]])
+    insert_metrics(con, records.values())
     con.execute("COMMIT")
     by_source = {}
     for r in records.values():

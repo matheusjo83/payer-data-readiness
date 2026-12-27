@@ -4,6 +4,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import duckdb
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import quality_history as qh  # noqa: E402
@@ -90,6 +92,22 @@ class ReferenceHistoryTest(unittest.TestCase):
     def test_reports_feed_the_snapshot(self):
         names = {(m["metric"], m["dimension"]) for m in qh.from_reports(reader({INITIAL: audit()}))}
         self.assertIn(("reference_audit_passed", "patient-access:initial"), names)
+
+
+class InsertTests(unittest.TestCase):
+    def test_metrics_arrive_as_they_were_read(self):
+        """Exactly: the parity checks compare them with the snapshots."""
+        con = duckdb.connect()
+        con.execute("create schema bronze; create table bronze._quality_metrics "
+                    "(run_key varchar, area varchar, metric varchar, dimension varchar, value double)")
+        records = [{"run_key": "a", "metrics": [qh.metric("load", "x", 0.1 + 0.2), qh.metric("load", "y", None, "d'é"),
+                                                qh.metric("load", "z", True), qh.metric("load", "n", 3)]},
+                   {"run_key": "b", "metrics": []}, {"run_key": "c", "metrics": [qh.metric("fhir", "x", 1e300)]}]
+        qh.insert_metrics(con, records)
+        self.assertEqual(con.execute("select * from bronze._quality_metrics").fetchall(), [
+            ("a", "load", "x", "", 0.1 + 0.2), ("a", "load", "y", "d'é", None), ("a", "load", "z", "", 1.0),
+            ("a", "load", "n", "", 3.0), ("c", "fhir", "x", "", 1e300)])
+        qh.insert_metrics(con, [])
 
 
 if __name__ == "__main__":
