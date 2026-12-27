@@ -149,8 +149,9 @@ security-contract-test: ## Test the security contract offline: schema, policy, a
 security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (about a minute)
 	$(PY) security/contract/mutation_check.py
 
-synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it, never replaces existing data and refuses an incomplete run, with a stand-in for the generator (needs Java; no data generated)
+synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it, never replaces existing data and refuses an incomplete run, and of the tools that compare and isolate runs, with a stand-in for the generator (needs Java; no data generated)
 	$(PY) scripts/test_synthea_timezone.py
+	$(PY) scripts/test_compare_synthea.py
 
 ci-test: ## Offline check of the CI workflow: every check runs in some job, what a change may skip, the hand-over between jobs and the one result
 	$(PY) scripts/test_ci_jobs.py
