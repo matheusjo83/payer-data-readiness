@@ -12,11 +12,18 @@ A CVE number that is not in the KEV catalog says nothing about a library no scan
 each component's coverage is worked out from the reports, not taken from the inventory, and these are
 different things, each reported apart:
 
-  identified   the scanner's list has this very component (see `Package`)
+  identified   the scanner's list has this very component (see `Package`); of two copies of a library,
+               each needs an entry of its own
   queried      and the scanner has vulnerability data for that kind of package, or a source of
                advisories was asked about the library, and gave all it has
   evaluated    and the answer can be used: the scan did not fail, every version could be compared
   complete     of an artifact: its inventory is complete, and every component in it was evaluated
+
+"evaluated" says how that is known, in the line's `evidence`. No scanner's report has a list of the
+packages it compared with its data, only of the matches and, at most, of what it identified. So for a
+component without findings the evaluation is `inferred` from the scanner's capacity, the entry and the
+end of the run. It is `shown` by a finding of its own, or by a complete answer about the library from a
+source of advisories. `limitations` says what the report leaves open.
 
 None of them is an approval. Any doubt stops the collection (CollectError) or stays in the result as
 unknown or not covered."""
@@ -46,6 +53,19 @@ SHA256 = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
 SCANNER_DATA = {"grype": {"pypi", "maven", "npm", "golang", "deb", "rpm", "apk"},
                 "trivy": {"pypi", "maven", "npm", "golang", "deb", "rpm", "apk"}}
 DISTRIBUTION_PACKAGES = {"deb", "rpm", "apk"}
+# Where that data comes from in Grype's database, which lists its sources. A distribution's packages
+# have the distribution's source. By CPE, the data is the NVD's.
+GRYPE_SOURCES = {"pypi": "github", "maven": "github", "npm": "github", "golang": "github", "cpe": "nvd"}
+GRYPE_DISTRIBUTIONS = {"debian": "debian", "ubuntu": "ubuntu", "alpine": "alpine", "rhel": "rhel", "centos": "rhel",
+                       "rocky": "rhel", "almalinux": "alma", "amzn": "amazon", "amazonlinux": "amazon", "ol": "oracle",
+                       "oraclelinux": "oracle", "sles": "sles", "fedora": "fedora", "wolfi": "wolfi", "chainguard": "chainguard",
+                       "mariner": "mariner", "azurelinux": "mariner", "photon": "photon"}
+# What a line of the coverage report can leave open. The texts are in the report.
+LIMITATIONS = {"no-list-of-comparisons": "the report does not say which packages were compared with the data",
+               "list-is-the-input": "the packages are those of the SBOM the scanner was given, not what it says it read",
+               "sources-not-listed": "the report does not say which sources of vulnerability data the database has",
+               "source-missing": "the database has no source for this kind of package, or not a known one",
+               "copies-not-told-apart": "fewer entries than copies of the library, or none that says which copy it is"}
 # What a component without a package URL is, when its type leaves no doubt.
 ECOSYSTEM_OF_TYPE = {"python-package": "pypi", "jar": "maven"}
 TEXT = {"type": "string", "pattern": r"\S"}
@@ -130,7 +150,7 @@ class Package:
     name: str
     version: str | None
     location: str | None = None
-    distribution: bool = False  # it says its Linux distribution and its source package
+    distribution: str = ""      # its Linux distribution (rhel-9), if it says that and its source package
     cpe: bool = False
     ref: str | None = None      # the entry of the SBOM it was read from, if the report repeats it
 
@@ -150,16 +170,16 @@ def package(name: str, version: str | None, purl: str | None = None, location: s
     wins: reports write that of a distribution's package in parts, or with its epoch."""
     location = location.lstrip("/") if location else None
     if not purl:
-        return Package(ecosystem, "", name, version, location, False, cpe, ref)
+        return Package(ecosystem, "", name, version, location, "", cpe, ref)
     path, _, qualifiers = purl.split("#")[0].partition("?")
     kind, _, rest = path.removeprefix("pkg:").partition("/")
     rest, _, stated = rest.partition("@")
     *namespace, last = [unquote(part) for part in rest.strip("/").split("/")]
     if not purl.startswith("pkg:") or not last:
         raise CollectError(f"{name} {version}: not a package URL")
-    stated_in = {key for key, _, value in (q.partition("=") for q in qualifiers.split("&")) if value}
+    stated_in = {key: unquote(value) for key, _, value in (q.partition("=") for q in qualifiers.split("&")) if value}
     return Package(kind.lower(), "/".join(namespace), last, unquote(stated) if stated else version, location,
-                   "distro" in stated_in and bool(source or "upstream" in stated_in), cpe, ref)
+                   stated_in.get("distro", "") if source or "upstream" in stated_in else "", cpe, ref)
 
 
 def component_package(c: dict) -> Package:
@@ -192,7 +212,8 @@ def read_grype(report: dict) -> dict:
     descriptor = report["descriptor"]
     status = descriptor["db"]["status"]
     return {"suppressed": len(report.get("ignoredMatches") or []),
-            "database_usable": status.get("valid", True) is True and not status.get("error"),
+            "database_usable": status.get("valid", True) is True and not status.get("error"), "listed_by": "input",
+            "sources": None if descriptor["db"].get("providers") is None else set(descriptor["db"]["providers"]),
             "scanner": descriptor["name"], "version": descriptor["version"], "database_built": status["built"], "identified": None,
             "findings": [{"package": package(m["artifact"]["name"], m["artifact"]["version"], m["artifact"].get("purl"),
                                              next((p["path"] for p in m["artifact"].get("locations") or []), None),
@@ -208,7 +229,7 @@ def read_trivy(report: dict) -> dict:
     results = report.get("Results") or []
     listed = all("Packages" in r for r in results)
     return {"suppressed": sum(len(r.get("ExperimentalModifiedFindings") or []) for r in results),
-            "database_usable": True, "scanner": "trivy", "version": report["Trivy"]["Version"], "database_built": None,
+            "database_usable": True, "listed_by": "scanner", "sources": None, "scanner": "trivy", "version": report["Trivy"]["Version"], "database_built": None,
             "identified": [package(p["Name"], p.get("Version") or None, (p.get("Identifier") or {}).get("PURL"),
                                    p.get("FilePath"), source=p.get("SrcName")) for r in results for p in r["Packages"]] if listed else None,
             "findings": [{"package": package(v["PkgName"], v["InstalledVersion"],
@@ -226,8 +247,9 @@ def read_sbom(path: str, document: dict) -> list[Package]:
     try:
         if document["bomFormat"] != "CycloneDX":
             raise ValueError("bomFormat")
-        return [package(c["name"], c.get("version"), c.get("purl"), cpe=bool(c.get("cpe"))) for c in document["components"]
-                if c.get("type") != "file"]
+        return [package(c["name"], c.get("version"), c.get("purl"), cpe=bool(c.get("cpe")), ref=c.get("bom-ref"),
+                        location=next((p["value"] for p in c.get("properties") or [] if p["name"] == "syft:location:0:path"), None))
+                for c in document["components"] if c.get("type") != "file"]
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise CollectError(f"{path}: not a CycloneDX SBOM ({type(exc).__name__})") from exc
 
@@ -272,34 +294,80 @@ def read_kev(entry: dict, catalog: dict) -> dict:
 
 # --- Correlation --------------------------------------------------------------------------
 
-def scanner_coverage(component: Package, run: dict | None, identified: list[Package] | None) -> tuple[dict, str]:
-    """How far the scanner got with a component, and what the contract calls that."""
+def entries_of(wanted: str, packages: dict[str, Package], identified: list[Package]) -> list[Package]:
+    """The entries of a scanner's list that are this component and not another copy of the library.
+
+    An entry that names the component, or its place, is that component's. The others have to be enough
+    for all the copies still without one: a single entry does not say that both copies were read. The
+    same entry twice is one. Stricter than `candidates`, on purpose: there a doubt gives the finding to
+    every copy, here it covers none."""
+    own = packages[wanted]
+
+    def very(p: Package, c: Package) -> bool:
+        return c.version is not None and p.same(c) and (p.ecosystem, p.namespace) == (c.ecosystem, c.namespace)
+
+    def tied(p: Package, i: str, c: Package) -> bool:
+        return p.ref == i or bool(c.location) and p.location == c.location
+    copies = {i: c for i, c in packages.items() if c.version == own.version and (c.ecosystem, c.namespace, normal_name(c.name, c.ecosystem))
+              == (own.ecosystem, own.namespace, normal_name(own.name, own.ecosystem))}
+    entries = {p for p in identified if very(p, own)}
+    ties = {i: [p for p in entries if tied(p, i, c)] for i, c in copies.items()}
+    # An entry tied to two components says which of them it is of neither.
+    mine = [p for p in ties[wanted] if sum(p in t for t in ties.values()) == 1]
+    if mine:
+        return mine
+    free = [p for p in entries if not any(p in t for t in ties.values()) and not (p.location and own.location)]
+    waiting = [i for i in copies if not ties[i]]
+    return free if wanted in waiting and len(free) >= len(waiting) else []
+
+
+def source_known(p: Package, by: str, sources: set[str] | None) -> bool | None:
+    """Whether the database has the data for this package; None if the report does not list its sources."""
+    if sources is None:
+        return None
+    if by in DISTRIBUTION_PACKAGES:
+        return GRYPE_DISTRIBUTIONS.get(re.sub(r"-[\d.]*$", "", p.distribution)) in sources
+    return GRYPE_SOURCES.get(by) in sources
+
+
+def scanner_coverage(wanted: str, packages: dict[str, Package], run: dict | None, report: dict | None) -> tuple[dict, str, set[str]]:
+    """How far the scanner got with a component, what the contract calls that, and what stays open."""
     steps = {"identified": False, "queried": False, "evaluated": False}
     if run is None:
-        return steps, "not-covered"
+        return steps, "not-covered", set()
+    identified = report["identified"]
     if identified is None:
-        return steps | {"identified": None}, "inconclusive"
-    # Stricter than for a finding: what is not known to be this very package does not cover it.
-    listed = [p for p in identified if component.version is not None and p.same(component)
-              and (p.ecosystem, p.namespace) == (component.ecosystem, component.namespace)]
+        return steps | {"identified": None}, "inconclusive", {"no-list-of-comparisons"}
+    component = packages[wanted]
+    listed = entries_of(wanted, packages, identified)
     if not listed:
-        return steps, "not-covered"
+        # Stricter than for a finding: what is not known to be this very package does not cover it.
+        some = any(p.same(component) and (p.ecosystem, p.namespace) == (component.ecosystem, component.namespace) for p in identified)
+        if some and component.version is not None:
+            return steps | {"identified": None}, "inconclusive", {"copies-not-told-apart"}
+        return steps, "not-covered", set()
     data = SCANNER_DATA[run["format"]]
-    by_name = any(p.ecosystem in data and (p.distribution or p.ecosystem not in DISTRIBUTION_PACKAGES) for p in listed)
+    by_name = [p for p in listed if p.ecosystem in data and (p.distribution or p.ecosystem not in DISTRIBUTION_PACKAGES)]
     # Without a package manager, Grype compares the CPE, if the SBOM has one.
-    by_cpe = not by_name and run["format"] == "grype" and any(p.cpe and p.ecosystem not in data for p in listed)
-    queried = by_name or by_cpe
+    by_cpe = [] if by_name or run["format"] != "grype" else [p for p in listed if p.cpe and p.ecosystem not in data]
+    known = [source_known(p, p.ecosystem if by_name else "cpe", report["sources"]) for p in by_name or by_cpe]
+    open_ = {"no-list-of-comparisons"} | ({"list-is-the-input"} if report["listed_by"] == "input" else set())
+    if None in known:
+        open_.add("sources-not-listed")
+    if False in known:
+        return steps | {"identified": True}, "inconclusive", open_ | {"source-missing"}
+    queried = bool(known)
     evaluated = queried and run["exit_code"] == 0
     coverage = "inconclusive" if queried and not evaluated else \
         "covered" if by_name else "cpe-only" if by_cpe else "not-covered"
-    return {"identified": True, "queried": queried, "evaluated": evaluated}, coverage
+    return {"identified": True, "queried": queried, "evaluated": evaluated}, coverage, open_
 
 
 def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advisories: list[tuple[str, dict]]):
     """The artifact with its coverage worked out, its scan, and its lines in the coverage report."""
     present = [(c["id"], component_package(c)) for c in artifact["components"] if c["presence"] != "absent"]
     packages = dict(present)
-    findings, lines, ambiguous = [], [], []
+    findings, lines, ambiguous, matched = [], [], [], set()
 
     def add(vulnerability, aliases, component, word, found_by):
         findings.append({"vulnerability": vulnerability, "aliases": sorted(set(aliases) - {vulnerability}),
@@ -313,6 +381,8 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
         owners = candidates(p, present)
         if len(owners) > 1:
             ambiguous.append({"vulnerability": f["vulnerability"], "components": sorted(owners)})
+        elif owners:
+            matched.add(owners[0])
         for owner in owners or [outside]:
             add(f["vulnerability"], f["aliases"], owner, f["severity"], "scanner")
 
@@ -339,7 +409,7 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
                         undecided.append(a["id"])
                     if affected is not False:       # not decided counts as affected
                         add(a["id"], a["aliases"], c["id"], a["severity"], "other-check")
-        steps, coverage = scanner_coverage(own, run, identified)
+        steps, coverage, limits = scanner_coverage(c["id"], packages, run, report)
         # Advisories decide where the scanner did not evaluate the component, never against it. They
         # count only if all of them could be compared: a doubt is a finding, and not coverage too.
         looked_up = bool(checked) and not partial and not undecided and c["version"] is not None
@@ -347,10 +417,14 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
             coverage = "not-covered" if looked_up else "inconclusive"
         other = {"other_check": sorted(set(checked))} if looked_up else {}
         components.append(c | {"coverage": coverage} | other)
+        # A finding of this component and no other is the one thing that shows the scanner compared it.
+        shown = looked_up or steps["evaluated"] and c["id"] in matched
+        evidence = "shown" if shown else "inferred" if steps["evaluated"] else "none"
         lines.append({"component": c["id"], "version": c["version"], "ecosystem": own.ecosystem, "scanner": steps,
                       "coverage": coverage, "advisories": sorted(set(checked)),
                       "advisories_incomplete": sorted(set(partial)), "versions_not_ordered": sorted(set(undecided)),
-                      "evaluated": steps["evaluated"] or looked_up})
+                      "evaluated": steps["evaluated"] or looked_up, "evidence": evidence,
+                      "limitations": [] if shown else sorted(limits)})
 
     merged = {}
     for f in findings:          # the same finding from two sources: the worse severity, all the names
@@ -381,6 +455,7 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
                 "ambiguous_findings": sorted(ambiguous, key=lambda a: (a["vulnerability"], a["components"])),
                 **{step: sum(line["scanner"][step] is True for line in lines) for step in ("identified", "queried")},
                 "evaluated": sum(line["evaluated"] for line in lines), "total": len(lines),
+                "evidence": {how: sum(line["evidence"] == how for line in lines) for how in ("shown", "inferred", "none")},
                 "complete": not missing, "missing": missing}
     return artifact | {"components": components}, scan, coverage
 
@@ -431,7 +506,7 @@ def collect(directory: Path) -> dict[str, dict]:
                                        for a, (_, d) in zip(collection["advisories"], advisories)]},
         "kev": kev,
         "coverage": {
-            "contract_version": policy.VERSION, "artifacts": [c for _, _, c in collected],
+            "contract_version": policy.VERSION, "artifacts": [c for _, _, c in collected], "limitations": LIMITATIONS,
             "complete": bool(collected) and all(c["complete"] for _, _, c in collected),
             "kev": {"catalog_version": kev["catalog_version"], "sha256": kev["sha256"], "entries": len(kev["vulnerabilities"]),
                     "compared_by": "identifier and aliases of the findings; says nothing about components not covered"},

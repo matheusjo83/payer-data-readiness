@@ -193,7 +193,11 @@ class PolicyTests(unittest.TestCase):
         self.assertFalse(evaluated({"path": ["trust", "identities"], "append": OUTSIDE["trust"]["identities"][0]})["structure"]["valid"])
 
     def test_the_file_of_expected_identities_is_valid(self):
-        self.assertEqual(policy.structure_errors("trust", json.loads(policy.TRUST.read_text())), [])
+        trusted = json.loads(policy.TRUST.read_text())
+        self.assertEqual(policy.structure_errors("trust", trusted), [])
+        # Whom the project trusts, written twice: an identity enters the file and this list together, in
+        # a change that says why. An empty file approves nothing.
+        self.assertEqual([(i["artifact"], i["version"]) for i in trusted["identities"]], [])
 
     # --- Identity of the components
 

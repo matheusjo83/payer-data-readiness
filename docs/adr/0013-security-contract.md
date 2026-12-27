@@ -100,6 +100,17 @@ nothing.
   scanner does not recognise, advisories that name it are compared with its version, if their source is
   declared complete for it. A component found only by its CPE needs another check too. Every report
   that is not complete says why; an empty inventory is never complete.
+- **How the evaluation is known is reported apart.** No scanner lists the packages it compared with its
+  data. So a component without findings is evaluated by *inference*: the scanner has data for that kind of
+  package, its list has the component, the run ended well. It is *shown* only by a finding of its own,
+  or by a complete answer about the library from a source of advisories. `coverage.json` gives this
+  for each component, with what the report leaves open. An inferred evaluation still counts for the
+  policy: no scanner offers more.
+- **The database has to have the source for that kind of package**, if the report lists its sources, as
+  Grype's does. A source that is missing, or a distribution not known here, is inconclusive.
+- **Two copies of one library need two entries.** An entry that gives the place or the SBOM reference
+  covers that copy. Entries that do not are enough only if there are as many as copies. Otherwise the
+  copies are inconclusive, and block.
 - **A package of a Linux distribution counts as queried only if it names the distribution and its source
   package.** Without them the scanner finds nothing and does not fail.
 - **Two components with the same name are not the same component.** Ecosystem, namespace, version, SBOM
@@ -153,4 +164,4 @@ equivalence is explained in that file. A program that does not load is not a det
 - Versions of Maven, RPM and Debian packages are not ordered here: for those, only the scanner
   decides, and advisories by library stay inconclusive.
 - One real artifact has been read, for two architectures, as a pilot. No release of the project has been
-  evaluated, `trust.json` names no identity yet, and the evaluation is not a CI gate.
+  evaluated, `trust.json` names no identity yet (a test says so: an identity changes that test too), and the evaluation is not a CI gate.

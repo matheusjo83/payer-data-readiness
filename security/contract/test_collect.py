@@ -232,6 +232,12 @@ class CollectTests(unittest.TestCase):
         digest = policy.sha256(policy.encode(sbom))
         engine["sbom"]["sha256"] = self.files["collection.json"]["runs"][0]["sbom_sha256"] = digest
         self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["coverage"], "cpe-only")
+        # A package URL of the kind "generic" says no more than none.
+        engine["components"][1]["purl"] = sbom["components"][1]["purl"] = "pkg:generic/synthetic-codec@2.0.0"
+        engine["sbom"]["sha256"] = self.files["collection.json"]["runs"][0]["sbom_sha256"] = policy.sha256(policy.encode(sbom))
+        for sources, coverage in ((["nvd"], "cpe-only"), (["github"], "inconclusive")):
+            self.files["engine.grype.json"]["descriptor"]["db"]["providers"] = {s: {} for s in sources}
+            self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["coverage"], coverage)
 
     def test_the_sbom_given_is_the_one_scanned(self):
         as_grype(self.files)
@@ -395,6 +401,95 @@ class CollectTests(unittest.TestCase):
         found = [f["component"] for f in self.collect()["scans"]["scans"][0]["findings"] if f["vulnerability"] == "SYN-2030-0002"]
         self.assertEqual(found, ["codec", "codec-2"])
 
+    def test_one_entry_does_not_cover_two_copies(self):
+        """The same library twice, alike in all but the place: how many copies did the scanner read?"""
+        entry = {"Name": "synthetic-codec", "Version": "2.0.0", "Identifier": {"PURL": "pkg:pypi/synthetic-codec@2.0.0"}}
+        first, second = {"FilePath": "engine.libs/codec.so"}, {"FilePath": "engine.libs/other/codec.so"}
+        for entries, covered in (([{}], "??"), ([{}, {}], "??"), ([first], "y?"), ([second], "?y"), ([first, first], "y?"),
+                                 ([first, second], "yy"), ([first, {}], "yy"), ([{"FilePath": f"elsewhere/{i}.so"} for i in (1, 2)], "??"),
+                                 ([], "nn")):
+            with self.subTest(entries=entries):
+                self.files = clean_input()
+                self.files["collection.json"]["advisories"] = []
+                components = self.files["inventory.json"]["artifacts"][0]["components"]
+                components[1] |= {"purl": "pkg:pypi/synthetic-codec@2.0.0", "location": "engine.libs/codec.so"}
+                components.append(components[1] | {"id": "codec-2", "location": "engine.libs/other/codec.so"})
+                self.files["engine.trivy.json"]["Results"][0]["Packages"] += [entry | e for e in entries]
+                collected = self.collect()
+                lines = collected["coverage"]["artifacts"][0]["components"][1:]
+                self.assertEqual([line["coverage"] for line in lines],
+                                 [{"y": "covered", "?": "inconclusive", "n": "not-covered"}[c] for c in covered])
+                for line, state in zip(lines, covered):
+                    self.assertEqual("copies-not-told-apart" in line["limitations"], state == "?")
+                self.assertEqual(collected["coverage"]["artifacts"][0]["complete"], covered == "yy")
+                self.assertEqual("component-inconclusive" in self.codes(collected) or "component-not-covered" in self.codes(collected),
+                                 covered != "yy")
+
+    def test_entries_without_a_place_have_to_be_enough_for_all_copies(self):
+        def package(i, location=None):
+            return collect.Package("pypi", "", "codec", "1", location, ref=i)
+        copies = {"a": package(None, "x/codec"), "b": package(None, "y/codec")}
+        for entries, found in (([package("1"), package("2")], "ab"), ([package("1")], ""), ([package("a")], "a"),
+                               ([package("a", "y/codec")], ""), ([package("a", "y/codec"), package("2")], ""), ([package("a"), package("2")], "ab")):
+            with self.subTest(entries=entries):
+                self.assertEqual("".join(i for i in copies if collect.entries_of(i, copies, entries)), found)
+
+    # --- How the evaluation is known
+
+    def line(self, i=0):
+        return self.collect()["coverage"]["artifacts"][0]["components"][i]
+
+    def test_without_a_finding_the_evaluation_is_inferred(self):
+        self.assertEqual((self.line()["evidence"], self.line()["limitations"]), ("shown", []))      # it has a finding
+        self.assertEqual(self.line(1)["evidence"], "shown")                                         # a complete answer about it
+        self.files["engine.trivy.json"]["Results"][0]["Vulnerabilities"] = []
+        self.files["inventory.json"]["artifacts"][0]["components"][0].pop("other_check", None)
+        engine = self.collect()["coverage"]["artifacts"][0]
+        self.assertEqual((engine["components"][0]["coverage"], engine["components"][0]["evidence"]), ("covered", "inferred"))
+        self.assertEqual(engine["components"][0]["limitations"], ["no-list-of-comparisons", "sources-not-listed"])
+        self.assertEqual(engine["evidence"], {"shown": 1, "inferred": 1, "none": 0})
+        self.files["collection.json"]["runs"][0]["exit_code"] = 1
+        self.assertEqual(self.line()["evidence"], "none")
+        self.files = clean_input()
+        self.files["collection.json"]["runs"][0]["exit_code"] = 1
+        self.assertEqual(self.line()["evidence"], "none", "a finding of a scan that failed")
+
+    def test_a_finding_of_two_copies_shows_neither(self):
+        self.files["collection.json"]["advisories"] = []
+        entry = {"Name": "synthetic-codec", "Version": "2.0.0", "Identifier": {"PURL": "pkg:pypi/synthetic-codec@2.0.0"}}
+        self.files["inventory.json"]["artifacts"][0]["components"][1]["purl"] = "pkg:pypi/synthetic-codec@2.0.0"
+        self.twins()
+        self.files["engine.trivy.json"]["Results"][0]["Packages"] += [
+            entry | {"FilePath": c["location"]} for c in self.files["inventory.json"]["artifacts"][0]["components"][1:]]
+        self.assertEqual([self.line(i)["evidence"] for i in (1, 2)], ["inferred", "inferred"])
+
+    def test_the_sources_of_the_database(self):
+        """A database without the data for a kind of package finds nothing in it, and does not fail."""
+        rpm = "pkg:rpm/some/synthetic-engine@1.0.0?upstream=synthetic-1.src.rpm&distro="
+        for purl, sources, coverage, limit in (
+                (None, None, "covered", "sources-not-listed"), (None, ["github", "nvd"], "covered", None),
+                (None, ["nvd"], "inconclusive", "source-missing"), (None, [], "inconclusive", "source-missing"),
+                (rpm + "rhel-9.4", ["rhel"], "covered", None), (rpm + "centos-7", ["rhel"], "covered", None),
+                (rpm + "rhel-9.4", ["github", "debian"], "inconclusive", "source-missing"),
+                (rpm + "unknown-1", ["rhel", "github"], "inconclusive", "source-missing")):
+            with self.subTest(purl=purl, sources=sources):
+                self.files = clean_input()
+                engine = self.files["inventory.json"]["artifacts"][0]
+                as_grype(self.files)
+                sbom = give_sbom(self.files)
+                if purl:
+                    engine["components"][0]["purl"] = sbom["components"][0]["purl"] = purl
+                    digest = policy.sha256(policy.encode(sbom))
+                    engine["sbom"]["sha256"] = self.files["collection.json"]["runs"][0]["sbom_sha256"] = digest
+                self.files["engine.grype.json"]["matches"] = []
+                if sources is not None:
+                    self.files["engine.grype.json"]["descriptor"]["db"]["providers"] = {s: {} for s in sources}
+                line = self.line()
+                self.assertEqual((line["coverage"], line["evidence"]),
+                                 (coverage, "inferred" if coverage == "covered" else "none"))
+                self.assertEqual(set(line["limitations"]), {"no-list-of-comparisons", "list-is-the-input"} | ({limit} if limit else set()))
+                self.assertLessEqual(set(line["limitations"]), set(self.collect()["coverage"]["limitations"]))
+
     def test_a_package_url_of_another_version(self):
         self.files["inventory.json"]["artifacts"][0]["components"][0]["purl"] = "pkg:pypi/synthetic-engine@1.0.1"
         self.refused("another version")
@@ -404,7 +499,7 @@ class CollectTests(unittest.TestCase):
     def test_the_version_of_a_distribution_package(self):
         """A report writes it in parts, and its URL whole."""
         p = collect.package("lib", "1:1.1.1k-9.el8", "pkg:rpm/some/lib@1.1.1k-9.el8?epoch=1&distro=some-8", source="lib-source")
-        self.assertEqual((p.ecosystem, p.namespace, p.name, p.version, p.distribution), ("rpm", "some", "lib", "1.1.1k-9.el8", True))
+        self.assertEqual((p.ecosystem, p.namespace, p.name, p.version, p.distribution), ("rpm", "some", "lib", "1.1.1k-9.el8", "some-8"))
 
     # --- Input that cannot be used
 
