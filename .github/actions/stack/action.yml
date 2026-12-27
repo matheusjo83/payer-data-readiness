@@ -1,0 +1,108 @@
+# The tools a job of the CI workflow needs and, if asked, its own copy of the pipeline's state, built
+# from nothing: each job that needs the lakehouse or the FHIR servers has them to itself.
+name: Pipeline stack
+description: Tools, dependencies and, if asked, the lakehouse and the published FHIR servers
+inputs:
+  state:
+    description: tools, services (empty databases), lakehouse (up to gold) or fhir (gold published to both HAPI servers)
+    default: tools
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+        cache: pip
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    # Synthea and the HL7 validator are pinned in these scripts; the cache key
+    # changes when either version does.
+    # Its own key: the benchmarks cache only Synthea, and a shared key let them save an
+    # entry without the HL7 validator, which CI then downloaded on every run.
+    # Only the job `validation` saves the caches: it is the one that needs all that is in them.
+    - name: Cache tool jars
+      if: inputs.state != 'tools' && github.job == 'validation'
+      uses: actions/cache@v6
+      with:
+        path: tools/*.jar
+        key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+
+    - name: Restore tool jars
+      if: inputs.state != 'tools' && github.job != 'validation'
+      uses: actions/cache/restore@v6
+      with:
+        path: tools/*.jar
+        key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+
+    # Code system releases (CMS ICD-10-CM, pinned by SHA-256; FDA NDC Directory, the
+    # current one). Keyed by the week, so the NDC Directory is at most a week old.
+    - name: Week
+      id: week
+      shell: bash
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache code system releases
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      uses: actions/cache@v6
+      with:
+        path: |
+          data/terminology/*.zip
+          data/terminology/*.modified
+        key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
+
+    - name: Install Python dependencies
+      shell: bash
+      run: pip install -r requirements.txt
+
+    - name: Start legacy database and lakehouse catalog
+      if: inputs.state != 'tools'
+      shell: bash
+      run: make up
+
+    # Started early: the servers take a while to boot, and publishing waits for them.
+    # Also builds the image of the gateways and the authorization server.
+    - name: Start FHIR servers
+      if: inputs.state == 'fhir'
+      shell: bash
+      run: make fhir-up
+
+    - name: Generate legacy data and the PBM feed
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      run: make seed pbm
+
+    - name: Generate Synthea data
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      run: make synthea
+
+    - name: Ingest into bronze
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      run: make ingest
+
+    # Pushes the CDC slot past its WAL cap and checks the alert, the loss and the
+    # recovery (a new snapshot of the same data). Before dbt, so gold.cdc_slot_lag
+    # records the loss and its warning test fires. Once per run, in the job that
+    # hands its lakehouse to the quality history.
+    - name: Replication slot drill
+      if: github.job == 'data'
+      shell: bash
+      run: make slot-drill
+
+    # make dbt keeps the full build's results in data/dbt_run_results.json for
+    # the reports: later steps run dbt on selections, which overwrite run_results.json.
+    - name: dbt build
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      run: make dbt
+
+    - name: Publish to the FHIR servers
+      if: inputs.state == 'fhir'
+      shell: bash
+      run: make fhir-publish

@@ -11,13 +11,27 @@
 # through the gateway that implements the Da Vinci PDex operations. Both APIs
 # need SMART access tokens (fhir-auth); the authorization is checked too. Prior
 # authorization is exchanged end to end (Da Vinci CRD, DTR, PAS: a provider's order
-# to the payer's decision, the member's app). Last, legacy
+# to the payer's decision, the member's app). Legacy
 # changes are streamed and applied incrementally, and the
 # current state is checked against a full rebuild and against Postgres. The
 # lakehouse is DuckLake: a catalog in Postgres (lakehouse-catalog), Parquet data.
-# The five validator samples run in one validator call, after the API checks.
 # Last, the run's quality metrics are recorded and collected with those of main's
 # earlier runs into the data quality history, and its dashboard is checked.
+#
+# The jobs do not share state: each builds its own from the same seeds
+# (.github/actions/stack), so they run at the same time and one's changes to the
+# servers or the legacy database do not reach another's checks (item 13.4). Only
+# `closing` waits: it gets the others' reports and the lakehouse of `data`.
+#
+#   scope         which jobs the change needs; only a pull request that changes
+#                 nothing the heavy jobs read runs less than everything
+#   offline       every check without servers or data
+#   data          lakehouse, publication, Patient Access, CDC, incremental publish
+#   provider-api  Provider Access, Payer-to-Payer, API security
+#   prior-auth    prior authorization, failures
+#   validation    HL7 validator on the gold samples
+#   closing       traceability, quality history, dashboard
+#   pipeline      the run's one result: the check to require
 name: CI
 
 on:
@@ -31,106 +45,72 @@ permissions:
   # The data quality history reads the artifacts of main's earlier runs.
   actions: read
 
+# A new push to a pull request replaces its earlier run. Each run of main has a group of its own: it
+# is never cancelled, nor dropped from a queue, so every commit of main is validated whole.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The checkout's `git init` and pip print hints about their defaults otherwise.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
-  pipeline:
+  scope:
     # Pinned, like the generators: ubuntu-latest moves to a new release on its own.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      # The checkout's `git init` and pip print hints about their defaults otherwise.
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: init.defaultBranch
-      GIT_CONFIG_VALUE_0: main
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      # Two commits: a pull request's merge and its base.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Jobs this change needs
+        id: scope
+        run: python3 scripts/ci_jobs.py scope
+
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      # Synthea and the HL7 validator are pinned in these scripts; the cache key
-      # changes when either version does.
-      # Its own key: the benchmarks cache only Synthea, and a shared key let them save an
-      # entry without the HL7 validator, which CI then downloaded on every run.
-      - name: Cache tool jars
-        uses: actions/cache@v6
-        with:
-          path: tools/*.jar
-          key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
-
-      - name: Cache FHIR packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.fhir/packages
-          key: fhir-packages-${{ hashFiles('fhir/validate.py') }}
-
-      # Code system releases (CMS ICD-10-CM, pinned by SHA-256; FDA NDC Directory, the
-      # current one). Keyed by the week, so the NDC Directory is at most a week old.
-      - name: Week
-        id: week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache code system releases
-        uses: actions/cache@v6
-        with:
-          path: |
-            data/terminology/*.zip
-            data/terminology/*.modified
-          key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
-
-      - name: Install Python dependencies
-        run: pip install -r requirements.txt
+      - uses: ./.github/actions/stack
 
       - name: FHIR reference integrity fixtures
         run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test fhir-reference-history-test
 
-      - name: Start legacy database and lakehouse catalog
-        run: make up
+      - name: Scripts, evidence packages and the workflow itself
+        run: make ci-test sql-lambda-test synthea-timezone-test reset-test dq-archive-test evidence-test fhir-validate-test names-test
 
-      # Started early: the servers take a while to boot, and publishing waits for them.
-      # Also builds the image of the gateways and the authorization server.
-      - name: Start FHIR servers
-        run: make fhir-up
+      - name: Security contract
+        run: make security-contract-test
 
-      - name: Generate legacy data
-        run: make seed
+      # The tests of the security contract, tested: each planted defect must be noticed.
+      - name: Security contract, planted defects
+        run: make security-contract-mutations
 
-      - name: Generate PBM feed
-        run: make pbm
+  data:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Generate Synthea data
-        run: make synthea
-
-      - name: Ingest into bronze
-        run: make ingest
-
-      # Pushes the CDC slot past its WAL cap and checks the alert, the loss and the
-      # recovery (a new snapshot of the same data). Before dbt, so gold.cdc_slot_lag
-      # records the loss and its warning test fires.
-      - name: Replication slot drill
-        run: make slot-drill
-
-      # make dbt keeps the full build's results in data/dbt_run_results.json for
-      # the reports: later steps run dbt on selections, which overwrite run_results.json.
-      - name: dbt build
-        run: make dbt
+      # With the replication slot drill, before dbt.
+      - uses: ./.github/actions/stack
+        with:
+          state: fhir
 
       - name: SQL on FHIR conformance
         run: make conformance
-
-      - name: Publish to the FHIR servers
-        run: make fhir-publish
 
       # Item 12.5: what each HAPI actually serves, read back through its SMART
       # gateway and checked against gold and the reference contract. Blocking.
@@ -141,44 +121,12 @@ jobs:
       - name: FHIR API checks (searches, Bulk $export)
         run: make fhir-api-check
 
-      - name: Provider Access and Payer-to-Payer API checks (PDex operations)
-        run: make fhir-provider-api-check
-
-      - name: API security checks (SMART on FHIR, Backend Services)
-        run: make fhir-security-check
-
-      # After the other API checks: it writes prior authorization requests to the
-      # legacy source and rebuilds their models (CDC, dbt), then publishes them.
-      - name: Prior authorization checks (Da Vinci CRD, DTR, PAS)
-        run: make fhir-prior-auth-check
-
-      # After the other API checks: it stops and starts the legacy database, and
-      # takes the Provider Access FHIR server off the network and back (item 9.4).
-      - name: Failure checks (expired token, concurrency, duplicates, database and FHIR server down)
-        run: make fhir-failure-check
-
-      # One HL7 validator run for the five samples (CARIN Blue Button, PDex prior
-      # authorizations, Provider Access data, Payer-to-Payer messages, the prior
-      # authorization exchange): loading the packages takes minutes, validating
-      # them seconds. After the API checks, which write the messages; one summary
-      # per sample.
-      - name: FHIR validation (CARIN Blue Button 2.1.0, Da Vinci PDex, CRD, DTR and PAS 2.1.0, tx.fhir.org)
-        run: make fhir-validate-all fhir-reference-profiles
-
-      # Each requirement the project implements, tied to the checks above and their result in
-      # this run; fails when a cited check failed or no longer exists (item 10.5).
-      - name: Traceability matrix
-        run: make traceability RUN_ID=${{ github.run_id }}
-
-      # Last, so the steps above use the data as generated: simulated legacy
+      # After the steps above, which use the data as generated: simulated legacy
       # changes, a CDC sync, the incremental dbt run, parity with a full rebuild
       # and a row-by-row reconciliation with Postgres.
       - name: Incremental CDC current state
-        run: make cdc-check
+        run: make cdc-check change-batch-test
 
-      # This run's quality metrics (data/quality_snapshot.json, uploaded as the
-      # quality-snapshot artifact), the history of main's runs from GitHub with
-      # this one, the dashboard, and the checks of all three.
       # Item 11.2: gold rebuilt after the change batch, then published again: only the
       # changes are sent, a second publish sends nothing, and a HAPI restart keeps the data.
       - name: Incremental publish and HAPI restart
@@ -190,14 +138,175 @@ jobs:
         timeout-minutes: 5
         run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/incremental
 
+      - name: Pack the reports and the lakehouse
+        if: always()
+        run: python scripts/ci_jobs.py pack data data.tar
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: job-data
+          path: data.tar
+          retention-days: 3
+          compression-level: 1
+
+  provider-api:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/stack
+        with:
+          state: fhir
+
+      - name: Provider Access and Payer-to-Payer API checks (PDex operations)
+        run: make fhir-provider-api-check
+
+      # After the checks above: it also looks for tokens in the servers' logs.
+      - name: API security checks (SMART on FHIR, Backend Services)
+        run: make fhir-security-check
+
+      - name: Cache FHIR packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.fhir/packages
+          key: fhir-packages-${{ github.job }}-${{ hashFiles('fhir/validate.py') }}
+
+      - name: FHIR validation of the Payer-to-Payer messages (Da Vinci PDex 2.1.0, tx.fhir.org)
+        run: make fhir-validate-p2p
+
+      - name: Pack the reports
+        if: always()
+        run: python scripts/ci_jobs.py pack provider-api provider-api.tar
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: job-provider-api
+          path: provider-api.tar
+          retention-days: 3
+
+  prior-auth:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/stack
+        with:
+          state: fhir
+
+      # It writes prior authorization requests to the legacy source and rebuilds
+      # their models (CDC, dbt), then publishes them.
+      - name: Prior authorization checks (Da Vinci CRD, DTR, PAS)
+        run: make fhir-prior-auth-check
+
+      # Last on these servers: it stops and starts the legacy database, and
+      # takes the Provider Access FHIR server off the network and back (item 9.4).
+      - name: Failure checks (expired token, concurrency, duplicates, database and FHIR server down)
+        run: make fhir-failure-check
+
+      - name: Cache FHIR packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.fhir/packages
+          key: fhir-packages-${{ github.job }}-${{ hashFiles('fhir/validate.py') }}
+
+      - name: FHIR validation of the prior authorization exchange (Da Vinci CRD, DTR and PAS 2.1.0, tx.fhir.org)
+        run: make fhir-validate-prior-auth
+
+      - name: Pack the reports
+        if: always()
+        run: python scripts/ci_jobs.py pack prior-auth prior-auth.tar
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: job-prior-auth
+          path: prior-auth.tar
+          retention-days: 3
+
+  validation:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/stack
+        with:
+          state: lakehouse
+
+      # Each of the three jobs that validate loads other packages, and has a cache of its own.
+      - name: Cache FHIR packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.fhir/packages
+          key: fhir-packages-${{ github.job }}-${{ hashFiles('fhir/validate.py') }}
+
+      # One HL7 validator run for the samples of gold (CARIN Blue Button, PDex prior
+      # authorizations, Provider Access data): loading the packages takes minutes,
+      # validating them seconds. One summary per sample. The messages of the exchanges
+      # are validated by the jobs that write them.
+      - name: FHIR validation of the gold samples (CARIN Blue Button 2.1.0, Da Vinci PDex 2.1.0, tx.fhir.org)
+        run: make fhir-validate-gold fhir-reference-profiles
+
+      - name: Pack the reports
+        if: always()
+        run: python scripts/ci_jobs.py pack validation validation.tar
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: job-validation
+          path: validation.tar
+          retention-days: 3
+
+  closing:
+    needs: [scope, data, provider-api, prior-auth, validation]
+    # Also after a failure: the run's reports are kept together, and the archive of main reads them.
+    if: ${{ !cancelled() && needs.scope.outputs.full == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/stack
+        with:
+          state: services
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: job-*
+          path: jobs
+
+      # Fails if a job did not hand over a report.
+      - name: Reports of every job, and the lakehouse
+        run: python scripts/ci_jobs.py unpack jobs
+
+      # Each requirement the project implements, tied to the checks above and their result in
+      # this run; fails when a cited check failed or no longer exists (item 10.5).
+      - name: Traceability matrix
+        run: make traceability RUN_ID=${{ github.run_id }}
+
+      # This run's quality metrics (data/quality_snapshot.json, uploaded as the
+      # quality-snapshot artifact), the history of main's runs from GitHub with
+      # this one, the dashboard, and the checks of all three.
       - name: Data quality history and dashboard
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          make dq-archive-test evidence-test fhir-validate-test names-test change-batch-test dq-snapshot dq-history
+          make dq-snapshot dq-history
           make dashboard-up
           make dq-check
 
+      # The names and contents of these two artifacts are what the quality history's archive reads.
       - name: Upload quality snapshot
         if: always()
         uses: actions/upload-artifact@v7
@@ -247,6 +356,17 @@ jobs:
             data/dbt_run_results.json
             dbt/target/run_results.json
 
-      - name: Stop containers
-        if: always()
-        run: docker compose --profile api --profile dashboard down -v
+  # Always runs and always reports, so requiring this check never leaves a pull request waiting for
+  # a job that its changes did not need.
+  pipeline:
+    needs: [scope, offline, data, provider-api, prior-auth, validation, closing]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Every job that had to run succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci_jobs.py result
