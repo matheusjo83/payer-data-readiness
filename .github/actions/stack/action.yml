@@ -60,26 +60,28 @@ runs:
       run: pip install -r requirements.txt
 
     - name: Start legacy database and lakehouse catalog
-      if: inputs.state != 'tools'
+      if: inputs.state == 'services'
       shell: bash
       run: make up
 
-    # Started early: the servers take a while to boot, and publishing waits for them.
-    # Also builds the image of the gateways and the authorization server.
-    - name: Start FHIR servers
-      if: inputs.state == 'fhir'
-      shell: bash
-      run: make fhir-up
-
-    - name: Generate legacy data and the PBM feed
+    # Synthea needs no service, so it generates while the images are built and the servers boot; they
+    # take a while, and publishing waits for them. fhir-up also builds the image of the gateways and
+    # the authorization server.
+    - name: Start the services and generate the data
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
       shell: bash
-      run: make seed pbm
-
-    - name: Generate Synthea data
-      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      shell: bash
-      run: make synthea
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
+        make synthea > "$RUNNER_TEMP/synthea.log" 2>&1 &
+        synthea=$!
+        make up
+        if [ "$STATE" = fhir ]; then
+          make fhir-up
+        fi
+        make seed pbm
+        wait "$synthea" || { cat "$RUNNER_TEMP/synthea.log"; echo "Synthea failed" >&2; exit 1; }
+        tail -n 3 "$RUNNER_TEMP/synthea.log"
 
     - name: Ingest into bronze
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'

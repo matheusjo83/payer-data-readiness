@@ -56,8 +56,13 @@ def steps(job):
 
 def targets(job):
     """The make targets a job runs, in order."""
-    return [t for s in steps(job) for line in s.get("run", "").splitlines() if line.strip().startswith("make ")
-            for t in line.split()[1:] if "=" not in t and not t.startswith("$") and t != "}}" and "github" not in t]
+    found = []
+    for step in steps(job):
+        for line in step.get("run", "").splitlines():
+            # What the action does only for the jobs with servers.
+            if line.strip().startswith("make ") and not (line.startswith("  ") and state(job) != "fhir"):
+                found += [t for t in line.split()[1:] if re.fullmatch(r"[a-z][a-z0-9-]+", t)]
+    return found
 
 
 class WorkflowTests(unittest.TestCase):
@@ -93,6 +98,22 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(positions, sorted(positions))
         self.assertNotIn("slot-drill", targets("provider-api") + targets("prior-auth") + targets("validation"))
         self.assertNotIn("fhir-up", targets("validation"))
+
+    def test_a_failure_of_the_generator_in_the_background_stops_the_job(self):
+        """The step itself, with a stand-in for make."""
+        step = next(s for s in ACTION if s.get("name") == "Start the services and generate the data")
+        for state_, failing, code, called in (
+                ("fhir", "", 0, {"synthea", "up", "fhir-up", "seed pbm"}), ("lakehouse", "", 0, {"synthea", "up", "seed pbm"}),
+                ("fhir", "synthea", 1, {"synthea", "up", "fhir-up", "seed pbm"}), ("fhir", "up", 1, None)):
+            with self.subTest(state=state_, failing=failing), tempfile.TemporaryDirectory() as temp:
+                make = Path(temp) / "make"
+                make.write_text(f'#!/bin/sh\necho "$*" >> {temp}/calls\n[ "$*" != "$FAILING" ]\n')
+                make.chmod(0o755)
+                done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]], capture_output=True,
+                                      env={"PATH": f"{temp}:/usr/bin:/bin", "RUNNER_TEMP": temp, "STATE": state_, "FAILING": failing})
+                self.assertEqual(done.returncode, code, done.stderr)
+                if called:
+                    self.assertEqual(set((Path(temp) / "calls").read_text().splitlines()), called)
 
     def test_no_new_permission_trigger_or_failure_let_through(self):
         self.assertEqual(WORKFLOW["permissions"], {"contents": "read", "actions": "read"})
