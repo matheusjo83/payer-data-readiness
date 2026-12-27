@@ -703,7 +703,8 @@ def commit_facts(commit: str) -> dict:
         out["parameters.synthea"] = fact({"population": int(s["POPULATION"]), "reference_date": s["REFERENCE_DATE"],
                                           "state": s.get("STATE"), "city": s.get("CITY"),
                                           **({"timezone": zone.group(1)} if zone else {})},
-                                         "derived_from_commit", "generate_synthea.sh")
+                                         "derived_from_commit",
+                                         "generate_synthea.sh: of data generated at this commit, not of older data in use")
     compose = show("docker-compose.yml") or ""
     images = dict(re.findall(r"^  ([a-z-]+):\n(?:    (?!image:).*\n)*?    image: (\S+)", compose, re.M))
     if images:

@@ -24,7 +24,8 @@ synthea:   ## Generate synthetic FHIR R4 data with Synthea into a new or empty d
 	bash scripts/generate_synthea.sh
 
 synthea-if-missing: ## Generate data/synthea only if it is missing or empty; otherwise use it as it is
-	@if [ -n "$$(ls -A data/synthea)" ]; then echo "Using the existing data/synthea (its settings.json says how it was generated)"; \
+	@if [ -f data/synthea/settings.json ]; then echo "Using the existing data/synthea, generated with $$(tr -d '\n' < data/synthea/settings.json)"; \
+	elif [ -n "$$(ls -A data/synthea 2>/dev/null)" ]; then echo "Using the existing data/synthea. It has no settings.json: its time zone and other settings are not recorded, and are not assumed"; \
 	else SYNTHEA_OUTPUT_DIR= $(MAKE) synthea; fi
 
 ingest:    ## Snapshot (first run) or sync legacy changes via CDC, and load FHIR NDJSON, the PBM feed and the code system releases into bronze
@@ -144,7 +145,7 @@ security-contract-test: ## Test the security contract offline: schema, policy, a
 security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (about a minute)
 	$(PY) security/contract/mutation_check.py
 
-synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it and never replaces existing data, with a stand-in for the generator (needs Java; no data generated)
+synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it, never replaces existing data and refuses an incomplete run, with a stand-in for the generator (needs Java; no data generated)
 	$(PY) scripts/test_synthea_timezone.py
 
 sql-lambda-test: ## Offline check that no SQL uses the lambda syntax DuckDB 2.0 removed, and that the SQL rewritten for it gives the expected values

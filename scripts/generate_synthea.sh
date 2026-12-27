@@ -108,10 +108,9 @@ chmod 755 "$partial"
 
 java "${JAVA_ZONE[@]}" -jar "$JAR" -c scripts/synthea.properties --exporter.baseDirectory="$partial/" \
   -s "$SEED" -cs "$CLINICIAN_SEED" -r "$REFERENCE_DATE" -e "$END_DATE" -p "$POPULATION" "$STATE" "$CITY"
-if ! compgen -G "$partial/fhir/*.ndjson" > /dev/null; then
-  echo "Synthea ended without writing any NDJSON file." >&2
-  exit 1
-fi
+# An exit code of 0 is not enough: an error in one of its threads does not change it.
+python3 "$ROOT/scripts/check_synthea_output.py" "$partial" --population "$POPULATION" --seed "$SEED" \
+  --clinician-seed "$CLINICIAN_SEED" --reference-date "$REFERENCE_DATE" --end-date "$END_DATE"
 # What this run used, for the quality snapshot and the evidence packages
 # (scripts/evidence.py).
 cat > "$partial/settings.json" <<EOF

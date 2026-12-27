@@ -25,9 +25,27 @@ printf '%s\\n' "TZ=$TZ" "$@" > "$CALL"
 for arg in "$@"; do
   case "$arg" in --exporter.baseDirectory=*) out="${arg#*=}" ;; esac
 done
-mkdir -p "$out/fhir"
+mkdir -p "$out/fhir" "$out/metadata"
 [ "${GENERATOR:-}" = "writes nothing" ] && exit 0
-echo '{"new": true}' > "$out/fhir/Patient.ndjson"
+for type in Patient Claim Location.1 Organization.1 Practitioner.1 PractitionerRole.1; do
+  seq 500 | sed "s/.*/{'resourceType': '${type%.1}', 'id': '&'}/" | tr "'" '"' > "$out/fhir/$type.ndjson"
+done
+echo '{"parameter": [{"name": "input", "part": [{"name": "type", "valueString": "Patient"}]},
+                     {"name": "input", "part": [{"name": "type", "valueString": "Claim"}]}]}' > "$out/fhir/parameters.json"
+echo '{"patientCount": 500, "seed": 42, "clinicianSeed": 42, "referenceTime": "20260928", "endTime": "20260928"}' \
+  > "$out/metadata/run.json"
+case "${GENERATOR:-}" in
+  "cuts a file") truncate -s -5 "$out/fhir/Claim.ndjson" ;;
+  "empties a file") : > "$out/fhir/Claim.ndjson" ;;
+  "loses a type") rm "$out/fhir/Claim.ndjson" ;;
+  "loses the providers") rm "$out/fhir/Practitioner.1.ndjson" ;;
+  "loses patients") sed -i 1d "$out/fhir/Patient.ndjson" ;;
+  "leaves no record") rm "$out/metadata/run.json" ;;
+  "leaves no list") rm "$out/fhir/parameters.json" ;;
+  "mixes types") sed -i '1s/Claim/Patient/' "$out/fhir/Claim.ndjson" ;;
+  "writes garbage") echo '{"resourceType": "Claim"' >> "$out/fhir/Claim.ndjson" ;;
+  "uses another seed") sed -i 's/"seed": 42/"seed": 7/' "$out/metadata/run.json" ;;
+esac
 if [ -n "${FILL_MEANWHILE:-}" ]; then mkdir -p "$FILL_MEANWHILE"; echo other > "$FILL_MEANWHILE/other"; fi
 exit 0
 """
@@ -44,7 +62,7 @@ class SyntheaTimezoneTests(unittest.TestCase):
         self.root, self.call = self.top / "project", self.top / "generator-call.txt"
         for d in ("project/tools", "project/scripts", "bin"):
             (self.top / d).mkdir(parents=True)
-        for name in ("generate_synthea.sh", "reset_data.sh"):
+        for name in ("generate_synthea.sh", "check_synthea_output.py"):
             shutil.copy(ROOT / "scripts" / name, self.root / "scripts" / name)
         (self.root / "tools/synthea-with-dependencies-v4.0.0.jar").write_text("not a JAR")
         java = self.top / "bin/java"
@@ -81,7 +99,7 @@ class SyntheaTimezoneTests(unittest.TestCase):
         self.assertLess(call.index("-Duser.timezone=UTC"), call.index("-jar"))
         # The option has to come after the file, which sets the same key.
         self.assertGreater(next(i for i, a in enumerate(call) if a.startswith("--exporter.baseDirectory=")), call.index("-c"))
-        self.assertEqual((where / "fhir/Patient.ndjson").read_text(), '{"new": true}\n')
+        self.assertEqual(len((where / "fhir/Patient.ndjson").read_text().splitlines()), 500)
         self.assertEqual(list(where.parent.glob("*.partial.*")), [])
         settings = json.loads((where / "settings.json").read_text())
         self.assertEqual(settings["timezone"], "UTC")
@@ -199,6 +217,17 @@ class SyntheaTimezoneTests(unittest.TestCase):
         self.check_refused("without writing", output=new, generator_called=True, GENERATOR="writes nothing")
         self.assertFalse(new.exists())
 
+    def test_output_that_is_not_complete_never_takes_the_name(self):
+        for generator, message in {
+                "cuts a file": "does not end with a complete line", "empties a file": "Claim.ndjson is empty",
+                "loses a type": "no Claim file", "loses the providers": "no Practitioner file",
+                "loses patients": "generated 500 patients, the file has 499", "leaves no record": "0 files in metadata/",
+                "leaves no list": "parameters.json is missing", "mixes types": "resource of another type",
+                "writes garbage": "a line that is not a resource", "uses another seed": "ran with seed 7, not 42"}.items():
+            with self.subTest(generator=generator):
+                self.check_refused(message, output=self.top / "new", generator_called=True, GENERATOR=generator)
+        self.check_refused("at least 501 asked for", output=self.top / "new", generator_called=True, POPULATION="501")
+
     def test_directory_filled_while_generating(self):
         new = self.top / "new"
         done = self.run_script(output=new, FILL_MEANWHILE=str(new))
@@ -221,20 +250,14 @@ class SyntheaTimezoneTests(unittest.TestCase):
         before = self.tree()
         done = make()
         self.assertEqual((done.returncode, self.call.exists(), self.tree() == before), (0, False, True), done.stderr)
-        self.assertIn("Using the existing data/synthea", done.stdout)
-
-    def test_reset_keeps_the_dataset_and_the_evidence(self):
-        self.fill_dataset()
-        for path in ("lakehouse/a", "phase-x-evidence/b", "evidence/c", "report.json"):
-            (self.root / "data" / path).parent.mkdir(exist_ok=True)
-            (self.root / "data" / path).write_text("x")
-        (self.top / "outside").mkdir()
-        (self.top / "outside/file").write_text("x")
-        (self.root / "data/linked").symlink_to(self.top / "outside")
-        subprocess.run(["bash", str(self.root / "scripts/reset_data.sh")], check=True, capture_output=True, cwd=self.top)
-        self.assertEqual({p.name for p in (self.root / "data").iterdir()}, {"synthea", "phase-x-evidence", "evidence"})
-        self.assertEqual((self.data / "fhir/Patient.ndjson").read_text(), '{"historical": true}\n')
-        self.assertTrue((self.top / "outside/file").exists())
+        self.assertIn('"timezone": "UTC"', done.stdout)
+        # Data from before the settings were recorded: nothing is said about its zone, UTC least of all.
+        (self.data / "settings.json").unlink()
+        done = make()
+        self.assertEqual((done.returncode, self.call.exists()), (0, False), done.stderr)
+        self.assertIn("not recorded, and are not assumed", done.stdout)
+        self.assertNotIn("UTC", done.stdout)
+        self.assertFalse((self.data / "settings.json").exists())
 
 
 class EvidenceTests(unittest.TestCase):
@@ -245,6 +268,12 @@ class EvidenceTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text('{"version": "v4.0.0", "seed": 42}')
             self.assertEqual(evidence.generation_params("synthea"), {"version": "v4.0.0", "seed": 42})
+
+    def test_data_without_settings_gets_no_zone(self):
+        import evidence
+        with tempfile.TemporaryDirectory() as temp, patch.object(evidence, "ROOT", Path(temp)):
+            fact = evidence.environment_facts({})["parameters.synthea"]
+        self.assertEqual((fact["value"], fact["provenance"]), (None, "not_recorded"))
 
 
 if __name__ == "__main__":
