@@ -1,6 +1,6 @@
 # Phase 13: design of the next steps
 
-Plans only. Nothing here has run, and each step needs its own approval
+Plans, except section 3. No run described in sections 1 and 2 has been made, and each needs its own approval
 ([backlog](backlog.md#phase-13--candidate-v3110-security-baseline)).
 
 ## 1. Rebuild of Synthea v4.0.0 (13.2, run E2)
@@ -32,7 +32,10 @@ These are candidates, not pins. The starting point is upstream's open
 these changes and whose checks pass on Java 17 and 25; its author reports the same output for three
 patients. It leaves FreeMarker as it is. Another one,
 [1782](https://github.com/synthetichealth/synthea/pull/1782), changes the exporters as well, and is
-not needed for FHIR R4. Neither is merged: the changes are read and applied as a patch of ours, kept in
+not needed for FHIR R4. On 2026-12-27 neither was merged. Upstream's main branch has since received
+two changes that compute the enrollment period and the count of encounters in UTC. They only change the
+result in another time zone: with the JVM in UTC, as here, both versions do the same, so the patch does not
+need them. The changes are read and applied as a patch of ours, kept in
 this repository.
 
 The risk is in HAPI's serializer and in the order of its output, not in the simulation. Hence the test
@@ -69,6 +72,8 @@ E1 and E2 use the same seeds, dates and time zone. For every resource type: the 
 same set of records after sorting the lines. The two types already known to vary between runs
 (`CarePlan`, `AllergyIntolerance`) are first measured with the official JAR run twice. A difference
 only in the form of the JSON is reported as such; one of content stops the work.
+`scripts/compare_synthea.py` makes this comparison and has been checked on the existing dataset against
+itself (611,144 records, about two seconds).
 
 ## 2. Isolation for E1 and the test of the new engine
 
@@ -86,7 +91,15 @@ only in the form of the JSON is reported as such; one of content stops the work.
 The limits are starting values. In this WSL environment, the Docker disk is on the Windows drive:
 its free space is checked first.
 
-**Order for the engine. Each step stops the next.**
+`spikes/synthea/isolated_run.sh` runs the generator as in the first column, with `bwrap` instead of
+Docker: no network, no view of the project's data, only its output writable. It has been tested up to
+the JAR, with a file that is not one.
+
+**Order for the engine. Each step stops the next.** `spikes/engine/check_engine.py` does steps 2 to 5,
+and a first measurement of time and memory. Its answers on 1.5.6 are the reference: two runs differ
+only in time and memory. One of them is worth knowing: after a commit that DuckLake refuses, 1.5.6 does not
+let go of a catalog kept in a file until the process ends. The project's catalog is in PostgreSQL and is
+not reopened in the same process.
 
 1. **Before installing:** digests, signatures and attestations of the exact files, for this
    architecture. What was shown for one architecture is not used for another.
@@ -105,15 +118,35 @@ its free space is checked first.
 6. **Pipeline:** the same dbt nodes, types and results as E2, and the identity decisions compared
    one by one.
 
-## 3. The new tests in CI
+## 3. The CI
 
-Proposal, to be made when the branch is reviewed. No new workflow.
+Implemented on the branch, **not yet run on GitHub**. Before: one job, every step after the other; the
+last run of `main` took 39 minutes, and the median of 14 runs was about 32.
 
-- **In the existing job, next to the FHIR reference fixtures**, before any service starts:
-  `sql-lambda-test`, `synthea-timezone-test` and `security-contract-test`. Together they take about
-  8 seconds on the development machine. They have no network or data, so they can also run first and fail early.
-- **By impact:** `security-contract-mutations` (about 50 seconds with 18 processes, longer on a CI
-  machine) only when `security/contract/` changes.
-- **Once per frozen commit:** the scan, the collection and the evaluation. Not on every push.
-- `make synthea` in CI starts from a clean checkout, so the new protection does not affect it. A
-  self-hosted machine that kept `data/` would be refused, which is intended.
+| Job | What it does |
+|---|---|
+| `scope` | says whether the change needs everything |
+| `offline` | every check without servers or data, with those of this phase and the planted defects of the contract |
+| `data` | lakehouse, slot drill, publication, audits, Patient Access, CDC, incremental publish |
+| `provider-api` | Provider Access, Payer-to-Payer, API security, validation of their messages |
+| `prior-auth` | prior authorization, failures, validation of their messages |
+| `validation` | HL7 validator on the samples of gold |
+| `closing` | reports of all, traceability, quality history, dashboard |
+| `pipeline` | the one result: the check to require, if `main` is protected |
+
+- **Each job builds its own state from the same seeds.** Only reports and the lakehouse of `data` go to
+  `closing`, as artifacts of the same run. A missing report is an error.
+- **A change of documentation, of the contract or of offline tests runs only `offline`.** The list is
+  short, and anything not on it runs everything. Runs of `main` and runs started by hand are always
+  complete and are no longer cancelled by a newer one.
+- **No path filter on the triggers**, so the result is always reported.
+- **Two slow parts were fixed:** the insertion of the history's metrics, one by one, which grew with
+  the history (28 s to 0.1 s locally, for 27 thousand rows); and the audits of the two servers, now at the
+  same time.
+
+**Estimate, from the times of the steps in earlier runs:** 17 to 19 minutes for a complete run, 20 to 22 in
+a slow one such as the last; 2 to 3 for documentation. The
+validator loads the same packages, for about three minutes, in each of the three jobs that use it. The price is about 80% more machine time, on a
+public repository where it is not charged. The first run on GitHub replaces these numbers.
+
+The scan, the collection and the evaluation of the contract run once per frozen commit, not on every push.

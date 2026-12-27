@@ -347,8 +347,19 @@ not to the server image. While a component is pending, the whole solution is not
 - Existing evidence is reused where it is enough. The equivalence with other environments stays
   **NOT SHOWN EQUIVALENT** until there is evidence for another decision.
 
-**CI time.** The last run of `main` (48695913653) took 39m21s. The new offline tests are not in the
-workflow yet. The contract is meant to scan and evaluate once per frozen commit, not on every step.
+**CI time.** The last run of `main` (48695913653) took 39m21s, the longest of 14. The workflow is now
+divided into jobs that run at the same time, with the new offline tests, on the branch only: 17 to 19
+minutes are expected, and 20 to 22 in a slow run ([plan](phase-13-plan.md#3-the-ci)). The goal is 20
+minutes. It has not run on GitHub.
+
+**State on 2026-12-27.**
+
+| ID | Done, locally | Still to do |
+|---|---|---|
+| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the check of an engine, with its reference on 1.5.6 | the new engine, first alone and then on the pipeline (E3); the pins |
+| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run ready | E1, the rebuild, E2 |
+| 13.3 | contract 2.0.0, reviewed; scanner run and read on a real public artifact, for two architectures | the inventory of the whole baseline, the expected identities, decisions on findings, the first evaluation of a release |
+| 13.4 | the CI divided into jobs | its first run on GitHub; the joint validation; the release |
 
 ## Future perspectives (not planned)
 

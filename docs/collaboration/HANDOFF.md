@@ -4,36 +4,35 @@
 
 - Branch `phase-13`, **local only**, from `659ffa0` (v3.10.0). Use `git log main..phase-13`. Nothing was
   pushed; the user reviews the texts first, because the repository is public.
-- The [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline) has the scope, the
-  acceptance and the experimental matrix E0 to E3. The [work log](WORK_LOG.md) has what was run and
-  what was not. The contract is in [ADR 0013](../adr/0013-security-contract.md).
-- Done: the SQL and benchmark change of 13.1; UTC generation that never replaces data (13.2); the
-  contract, its collection of reports and its planted defects (13.3); a static inventory and the
-  provenance of the candidates (kept outside the repository, in the user's local evidence); and
-  the [plan](../phase-13-plan.md) of the rebuild, the isolated runs and the CI integration.
-- Tests: `make sql-lambda-test synthea-timezone-test security-contract-test` (about 8 s), all offline,
-  and `make security-contract-mutations` (about a minute). They are not in the CI workflow.
+- The [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline) has the scope, the acceptance
+  and the state of each item. The [work log](WORK_LOG.md) has what was run and what was not. The contract
+  is in [ADR 0013](../adr/0013-security-contract.md), the next runs and the CI in the
+  [plan](../phase-13-plan.md).
+- The review of the first implementation (R01 to R05) is answered: all five findings were reproduced,
+  fixed and tested.
+- Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
+  all offline, and `make security-contract-mutations` (20 to 45 s). All are in the job `offline` of the CI.
+- **The CI workflow was rewritten and has never run on GitHub.** Watch the first run: the hand-over of
+  the lakehouse to `closing` (a dump of the catalog), the validator in three jobs, and the times. The
+  tests cover the structure and the scripts, not GitHub itself.
+- Evidence is in the user's local evidence directory, outside the repository.
 
-### Next session, in the user's order of priority
+### Next, each with its own approval
 
-The implementation of 2026-12-24 is closed. The user is having the changes reviewed: wait for the
-result of that review. Each item below still needs its own approval.
+1. Push the branch and open the first pull request: it is the first run of the new CI.
+2. E1, isolated (`spikes/synthea/isolated_run.sh`), compared with `scripts/compare_synthea.py`.
+3. DuckDB 2.0.1 alone, with the files already verified (`spikes/engine/check_engine.py`).
+4. The rebuild of Synthea, then E2.
+5. The engine on the pipeline (E3), only after 3.
+6. The inventory of the whole baseline and the expected identities (`security/contract/trust.json`).
 
-1. A pilot of a scanner on a real artifact, read with `collect.py`.
-2. E1, isolated as in the [plan](../phase-13-plan.md#2-isolation-for-e1-and-the-test-of-the-new-engine), in a separate copy.
-3. A minimal, isolated test of DuckDB 2.0.1.
-4. The binary that a dependency of dbt downloads during installation: what it is, where it comes
-   from, and how to pin and inventory it.
-5. An additional native library found only in the arm64 package of psycopg: classify it (details in the
-   user's local evidence).
-6. The controlled rebuild of Synthea.
-7. The engine test on the pipeline (13.1), and the comparison with E2.
-8. The new offline tests in CI, without a new workflow.
+Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
+attestation of its build); the native binary that dbt downloads during installation (keep and register, or pin
+an earlier dbt); whether to protect `main`, which today requires no check.
 
-What stays as it is until the user decides otherwise: the provenance rule is not relaxed, so no
-official binary without an attestation of its build is eligible; the equivalence with other environments
-is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no push, pull request,
-merge or publication; no cloud.
+What stays as it is until the user decides otherwise: the provenance rule is not relaxed; the equivalence
+with other environments is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no
+push, pull request, merge or publication; no cloud.
 
 ## Phase 12 (closed, released as v3.10.0)
 

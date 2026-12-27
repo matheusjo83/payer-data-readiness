@@ -440,7 +440,7 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   profiles the ATR coverage reference allows), and one error from HRex itself (its consent policy
   codes are HTML page anchors the validator cannot resolve; the IG's own example fails the same
   way). They are counted apart with the reason, like the known CARIN warnings.
-- **One validator run in CI.** Loading the packages takes the validator about three minutes (PDex
+- **One validator run for several samples.** Loading the packages takes the validator about three minutes (PDex
   pulls several versions of the HL7 terminology), validating the samples seconds. `make
   fhir-validate-all` passes the five samples (CARIN, PDex, Provider Access, Payer-to-Payer and the
   prior authorization exchange) to one run with the packages loaded, each from its own input
@@ -448,7 +448,9 @@ gold (dbt) ── publish ─► fhir-gateway (:8092) ─► fhir-server-provide
   as from the separate targets. CRD, DTR and PAS 2.1.0 are dependencies of PDex 2.1.0, so the
   prior authorization sample loads no new package.
   Loading PDex next to CARIN changes nothing in the CARIN results (checked: the same summaries).
-  It runs after the API checks, which write the Payer-to-Payer messages.
+  It runs after the API checks, which write the Payer-to-Payer messages. CI did so until v3.10.0. It
+  now validates the samples of gold in a job of their own (`make fhir-validate-gold`) and the messages in
+  the jobs that write them: the packages are loaded three times, but at the same time.
 - **Check.** `fhir/provider_api_check.py` (`make fhir-provider-api-check`) calls the gateway as a
   provider and as a new payer would and compares every answer with gold: counts; claims equal to
   their Basis resource; Group search by NPI; snapshot exports of three attribution lists, whose

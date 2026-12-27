@@ -7,5 +7,5 @@
 - Inspect the Docker project, mounts and host ports before a local test. Isolate experimental Compose services, databases and generated files from the existing environment. Leave existing containers, images, volumes and data intact.
 - The repository is public. Write about security in neutral terms: no list of vulnerabilities by component, no inventory that helps an attacker, no credentials or local paths. Keep such evidence outside the repository.
 - Do not run a component with pending findings, or download, install or load a candidate version, without the approval of that step. DuckDB 1.5 and 2.0 never open the same DuckLake catalog.
-- `make synthea` never replaces existing data and `make reset` keeps the Synthea dataset and the evidence packages. Do not work around either: generate experimental data in a new directory (`SYNTHEA_OUTPUT_DIR`) or a separate working copy.
+- `make synthea` never replaces existing data and `make reset` deletes only the names listed in `scripts/reset_data.sh`. Do not work around either: generate experimental data in a new directory (`SYNTHEA_OUTPUT_DIR`) or a separate working copy.
 - Before handoff, update the backlog status and record the exact branch, tests, evidence and next action in the collaboration files.

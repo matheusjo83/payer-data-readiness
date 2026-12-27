@@ -358,3 +358,34 @@ Times are Brasília time, from the clock read between steps. The four earlier co
 Waiting for tests inside these intervals: about 7 minutes, nearly all in five runs of the planted
 defects (125, 159, 53, 53 and about 53 s). The first two were slow; keeping the result of validating an
 unchanged document and using more processes brought them under a minute.
+
+## 2026-12-27 — Phase 13, consolidated delivery (local only)
+
+- **Review findings.** Each was reproduced on the earlier code before being changed. R01: a record that
+  called its own signature verified was eligible. R02: an inventory without present components, or a
+  failed scan with an inconclusive advisory, counted as complete. R03: `1.1.1a` was ordered before
+  `1.1.1`. R04: `make reset` would have deleted the local snapshots of the quality history, the scale
+  results and any unknown file; found by reading, never run. R05: a finding went to the first of two
+  components with the same name. All five are fixed, with tests. The rules are in ADR 0013.
+- **Scanner pilot, on a public wheel for two architectures.** Nothing in it was executed or installed.
+  Grype 0.124.0 ran without network. On the wheel alone it recognised one component and
+  reported nothing, although the wheel has 15 and 16 native libraries. With an inventory made by
+  reading them, it evaluated 15 of 16 components on amd64 and 17 of 17 on arm64. The contract refused both, as it
+  should: no provenance, findings without a decision, and one library without a version. The details are
+  outside the repository. The verification of an attestation was tried on a real build (`gh`
+  2.108.0) and refused another revision, another repository and an altered file.
+- **Seen on the way.** The scanner finds nothing, and does not fail, for a distribution package that does
+  not name its distribution or its source package. The first set of canaries caught this.
+- **CI measured** on 14 successful runs, read-only. One job, so every step is on the critical path. The
+  quality history's step grew from about 150 s to 350 s; most of the last one was `collect` (287 s, against 101 s
+  five archived runs before). Inserting 27,052 metrics row by row took 27.8 s locally and 0.09 s together,
+  with equal rows. That this is the whole cause in CI was not shown.
+- **CI divided into jobs**, checked with `actionlint` 1.7.12 (checksum of its release; its attestation could
+  not be verified, so it ran without network) and with tests that every earlier check is still there.
+- **Static inventory.** The wheel that dbt's dependency downloads has a digest equal to the one in the package
+  and on the release; the release can be changed, and there is no attestation. DuckDB is still at 2.0.1.
+- **Tests run:** contract (31, 43, 6, 6 and 6), its 194 planted defects (all noticed, 119 of them from before),
+  Synthea (18 and 4), reset (9), CI (17), audits, history, SQL, evidence, archive, names, validator counts.
+  **Not run:** the CI on GitHub, HAPI, dbt, Compose (no Docker in this session), the parallel audits against
+  real servers, the generator, Gradle, the new engine.
+- The 611,144 historical records are unchanged: every file of `data/` has the digest it had at the start.

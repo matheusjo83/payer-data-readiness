@@ -1,10 +1,10 @@
 # ADR 0013: A security contract for the baseline, independent of the cloud
 
-- **Status:** accepted as the initial design (2026-12-24); not in operation. No artifact has been evaluated with it, and it is not a CI gate yet
+- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0, below); not in operation: it is not a CI gate yet
 - **Date:** 2026-12-24
 - **Decided by:** Matheus Julio de Oliveira (the policy and the scope); the design below was prepared by Claude Code
 - **Implements:** item 13.3 of the [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline), its first part
-- **Code:** [`security/contract/`](../../security/contract/): `contract.schema.json`, `policy.py`, `fixtures/`, `test_policy.py`
+- **Code:** [`security/contract/`](../../security/contract/): `contract.schema.json`, `policy.py`, `collect.py`, `scan.py`, `verify.py`, `versions.py`, `trust.json`, `fixtures/` and their tests
 
 ## Context
 
@@ -34,6 +34,9 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 | `result` | the consolidated result, for programs |
 | `approval` | a person's approval of one result |
 
+Apart from these, and never next to them, `trust.json` has the identities expected of each artifact:
+issuer, repository, revision and build process. It is changed only by review, like the rules.
+
 ### Three separate steps
 
 1. **Structure:** the documents follow the schema. Valid documents say nothing about security.
@@ -62,6 +65,14 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 - **"Not loaded in a run" and "the scanner reported nothing" are accepted as evidence only next to
   other evidence.** Alone they release nothing.
 - **A digest shows integrity, not who built the file.** With only a digest, provenance is *absent*.
+- **What a document says of its own provenance is a statement.** If it is consistent, the state is
+  *declared*, which blocks. *Verified* needs two things the documents cannot give: the expected identity,
+  from `trust.json` (a file inside the evaluated directory is refused), and the attestation checked
+  again during the evaluation (`verify.py`, with `gh attestation verify`), whose answer is read from the
+  signed certificate. The result says apart whether the documents are *consistent as declared*.
+- **The signature of the artifact and that of the attestation are two fields.** An artifact without a
+  signature of its own can be verified by a signed attestation of its build. An absent or
+  inconclusive signature of the attestation never passes, nor an inconclusive one of the artifact.
 - **Distribution is not build.** A signature, or an attestation that a file was published or belongs
   to a release, shows who distributed it. Provenance is *verified* only with an attestation of the
   build, with its process and source revision; otherwise it is *inconclusive*, which blocks.
@@ -83,14 +94,31 @@ nothing.
 
 - **Every file has a declared digest, and every report belongs to one artifact digest, architecture
   and SBOM.** A mismatch stops the collection. An architecture never uses the report of another.
-- **Coverage is worked out, not declared.** The scanner has to list the component with its version;
-  a scanner that lists only its matches leaves the coverage *inconclusive*. For a library that the
-  scanner does not recognise, advisories that name it are compared with its version.
+- **Coverage is worked out, not declared, and has stages.** *Identified*: the scanner lists the
+  component with its version. *Queried*: its database has data for that kind of package. *Evaluated*: the
+  scan ended well. A scanner that lists only its matches leaves it *inconclusive*. For a library the
+  scanner does not recognise, advisories that name it are compared with its version, if their source is
+  declared complete for it. A component found only by its CPE needs another check too. Every report
+  that is not complete says why; an empty inventory is never complete.
+- **A package of a Linux distribution counts as queried only if it names the distribution and its source
+  package.** Without them the scanner finds nothing and does not fail.
+- **Two components with the same name are not the same component.** Ecosystem, namespace, version, SBOM
+  entry and place tell them apart. If several still fit a finding, all of them get it, and the
+  report says so.
+- **Versions are compared by the rules of their own ecosystem** (`versions.py`): Python packages, dotted
+  numbers, and OpenSSL's letters. Anything else is inconclusive, and counts as affected.
 - **Comparing CVE numbers with the KEV catalog covers only what was found.** It says nothing about
   a library nobody identified, so that library blocks by itself.
-- A version that cannot be ordered counts as affected. A severity that is not recognised is unknown.
+- A severity that is not recognised is unknown.
 - A local path or a credential in the documents stops the collection. So does a report with findings
   suppressed by the scanner's own settings: decisions are taken in the contract, with evidence.
+
+### Running the scanner
+
+`scan.py` runs Grype on the SBOMs of the inventory, never on the artifacts, without network, with an
+empty environment and a read-only view of what it needs. Before that, it scans four components with known
+findings, one for each way of looking (Python, Java, a distribution package, CPE). If one of them finds
+nothing, there is no scan. In the pilot this caught a way of looking that found nothing.
 
 ### Tests of the tests
 
@@ -114,15 +142,15 @@ equivalence is explained in that file. A program that does not load is not a det
   binaries that others built stays a decision for the owner; no exception is built in.
 - `jsonschema` is needed; it already comes with dbt.
 
-## Limits of this first part
+## Limits
 
-- **The program judges what the documents state.** It does not run the scanner or verify a signature
-  itself: a false "verified" would pass. `collect.py` reads reports, but nothing yet runs the
-  scanner, prepares the advisories or checks signatures and fills `provenance`.
 - A component missing from both the inventory and the SBOM is not noticed.
-- Evidence has a digest, but the file behind it is not opened.
+- The verifier's answer is as good as the program and the trusted keys it uses, which the evaluation
+  does not check. The scanner's digest is checked against the one given by whoever runs it.
+- The time of the KEV snapshot and what the evidence says are stated by the documents. Evidence has a
+  digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
-- The names of the fields were compared with the source of Grype 0.124.0 and Trivy 0.77.0, and tested on synthetic reports
-  only. A real report still has to be read.
-- The fixtures are synthetic. The controls with real tools and planted defects, and the first
-  evaluation of a published release, belong to the next part.
+- Versions of Maven, RPM and Debian packages are not ordered here: for those, only the scanner
+  decides, and advisories by library stay inconclusive.
+- One real artifact has been read, for two architectures, as a pilot. No release of the project has been
+  evaluated, `trust.json` names no identity yet, and the evaluation is not a CI gate.

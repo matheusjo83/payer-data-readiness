@@ -148,7 +148,8 @@ make docs-static  # write the dbt docs as one static page (dbt/static_index.html
 another dataset, set `SYNTHEA_OUTPUT_DIR` to a new directory; the pipeline reads `data/synthea`.
 To go through the Quickstart again with the data already there, use `make synthea-if-missing` in its
 place, as `make all` does.
-`make reset` deletes the rest of `data/` and keeps `data/synthea` and the evidence packages.
+`make reset` deletes only what the pipeline writes again (the list is in `scripts/reset_data.sh`) and
+keeps everything else in `data/`: the Synthea dataset, evidence, scale results, the quality history.
 
 FHIR (Phases 4 and 6):
 
@@ -214,7 +215,7 @@ make terminology-equivalence  # the terminology check against its v3.5.0 version
 The legacy schema gained columns in Phase 6, `pa_req.req_amt` with the FHIR API, the table
 `mbr_cnsnt` with the Provider Access API, and seven `pa_req` columns and the table `pa_doc` with
 the prior authorization exchange. A database created before any of them needs a new legacy
-database (`make reset`, which deletes the local data except Synthea's and the evidence packages, or only the `legacy_data` volume) and the
+database (`make reset`, which deletes what the pipeline writes again, or only the `legacy_data` volume) and the
 Quickstart again.
 
 To watch change data capture at work, run the loader and the activity simulator side by side,
