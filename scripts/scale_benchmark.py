@@ -360,16 +360,21 @@ def blocking_analysis() -> dict:
     its own step (python -c), so its time and memory are measured apart."""
     import duckdb
     import lakehouse
-    from splink import DuckDBAPI
-    from splink.blocking_analysis import count_comparisons_from_blocking_rules
 
     # A relation, not execute(): on DuckDB 2.0 execute().to_arrow_table() makes an extra copy, which
     # would count in the memory measured. to_arrow_table() runs the query and holds the whole result;
-    # the lakehouse connection ends here, as before, so it does not count in the analysis.
-    lake = lakehouse.connect(read_only=True)
-    people = lake.sql("select * from gold.identity_people order by source_dataset, unique_id").to_arrow_table()
-    lake.close()
-    con = duckdb.connect()
+    # the lakehouse connection ends here, also when the query fails, so it does not count in the analysis.
+    with lakehouse.connect(read_only=True) as lake:
+        people = lake.sql("select * from gold.identity_people order by source_dataset, unique_id").to_arrow_table()
+    with duckdb.connect() as con:
+        return count_pairs(con, people)
+
+
+def count_pairs(con, people) -> dict:
+    """blocking_analysis on an open connection, with the people as an Arrow table."""
+    from splink import DuckDBAPI
+    from splink.blocking_analysis import count_comparisons_from_blocking_rules
+
     con.register("people", people)
     for name, source in (("legacy_people", "legacy"), ("pbm_people", "pbm")):
         con.execute(f"CREATE TABLE {name} AS SELECT * EXCLUDE (source_dataset) FROM people "
