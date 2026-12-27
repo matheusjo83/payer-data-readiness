@@ -154,10 +154,9 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("needs.scope.outputs.held == 'false'", JOBS[job]["if"])
         self.assertEqual({t for job in ("scope", "offline", "pipeline") for t in targets(job)} &
                          {"up", "fhir-up", "synthea", "seed", "ingest", "dbt", "fhir-publish", "dashboard-up"}, set())
-        scale = yaml.safe_load((ROOT / ".github/workflows/scale.yml").read_text())["jobs"]
-        self.assertEqual(scale["factors"]["if"], "${{ !github.event.pull_request.draft }}")
-        self.assertEqual(scale["benchmark"]["needs"], "factors")
-        self.assertIn("needs.benchmark.result != 'skipped'", scale["evidence"]["if"])
+        # A run of it that skips its jobs would still be archived.
+        scale = yaml.safe_load((ROOT / ".github/workflows/scale.yml").read_text())
+        self.assertEqual(scale[True]["pull_request"]["types"], ["ready_for_review"])
 
     def test_only_a_pull_requests_runs_are_cancelled(self):
         concurrency = WORKFLOW["concurrency"]

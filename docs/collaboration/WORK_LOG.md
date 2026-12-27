@@ -389,3 +389,21 @@ unchanged document and using more processes brought them under a minute.
   **Not run:** the CI on GitHub, HAPI, dbt, Compose (no Docker in this session), the parallel audits against
   real servers, the generator, Gradle, the new engine.
 - The 611,144 historical records are unchanged: every file of `data/` has the digest it had at the start.
+
+## 2026-12-27 — Phase 13, answers to the second review
+
+- **R06, coverage.** A scanner's report does not say which packages it compared. Each component's line now says
+  whether its evaluation was shown or inferred, and what the report leaves open. A database without the
+  source for a kind of package is inconclusive. The pilot of the same day, collected again, keeps its
+  coverage: of its evaluated components, 10 were shown and 5 inferred on one architecture, 10 and 7
+  on the other.
+- **R07, copies.** One entry used to cover two copies of a library. It no longer does.
+- **R08, the result of the CI.** A job missing from `needs` was not noticed when the workflow ran, only by the
+  offline test. The program now knows the jobs, and refuses any other set.
+- **R09, light files.** The rule accepted everything under `security/` and any new test. The list is now file by
+  file. The trusted identities are also written in a test.
+- **R10, limits.** The isolated Synthea run limited only affinity and Java's heap. `spikes/sandbox/run.py` limits
+  memory, processes, CPU, disk and time with a systemd user scope, and tries each limit before a run.
+- Files between jobs carry their digests, commit and run. Actions are pinned by commit, checkouts keep no
+  token, and a draft pull request runs no server or generator.
+- Planted defects: 215 of 215 noticed (194 before). Nothing was pushed.

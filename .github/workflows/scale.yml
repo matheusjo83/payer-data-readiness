@@ -22,8 +22,8 @@
 # baseline of a release needs; terminology_week reuses an ISO week's code system
 # cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused).
 #
-# Run by hand (Actions > Scale benchmark > Run workflow), and on pull requests
-# that change the benchmark. Not on every push: at 30x it takes far longer than
+# Run by hand (Actions > Scale benchmark > Run workflow), and when a draft pull request
+# that changes the benchmark is marked ready for review. Not on every push: at 30x it takes far longer than
 # the CI. Runs of one ref cancel each other (concurrency): repeated runs of a
 # stage go one after the other.
 name: Scale benchmark
@@ -62,9 +62,11 @@ on:
       api_budget_minutes:
         description: Time allowed for each database's publish (the load stops there and reports how far it got)
         default: "120"
-  # Not in a draft: it runs the pipeline three times, up to six hours each.
+  # Once, when a draft is marked ready: it runs the pipeline three times, up to six hours each. For a
+  # later push, run it by hand. No other event starts it, not even to skip its jobs: every run
+  # of this workflow, whatever it did, goes into the quality history's archive, which only grows.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [ready_for_review]
     paths:
       - scripts/scale_benchmark.py
       - scripts/scale_api.py
@@ -84,7 +86,6 @@ concurrency:
 
 jobs:
   factors:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     outputs:
       list: ${{ steps.list.outputs.list }}
@@ -242,7 +243,7 @@ jobs:
   # (secrets removed), the comparison and SHA256SUMS over all of it.
   evidence:
     needs: benchmark
-    if: ${{ always() && needs.benchmark.result != 'skipped' }}
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

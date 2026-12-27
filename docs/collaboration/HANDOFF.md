@@ -9,7 +9,9 @@
   is in [ADR 0013](../adr/0013-security-contract.md), the next runs and the CI in the
   [plan](../phase-13-plan.md).
 - The review of the first implementation (R01 to R05) is answered: all five findings were reproduced,
-  fixed and tested.
+  fixed and tested. So are those of the second review (R06 to R10): see the work log.
+- Open the pull request as a **draft**: only the offline checks run, and `pipeline` fails on purpose.
+  Marking it ready for review runs everything, with the scale benchmark at 1x, 10x and 30x.
 - Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
   all offline, and `make security-contract-mutations` (20 to 45 s). All are in the job `offline` of the CI.
 - **The CI workflow was rewritten and has never run on GitHub.** Watch the first run: the hand-over of

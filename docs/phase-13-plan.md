@@ -9,8 +9,11 @@ Plans, except section 3. No run described in sections 1 and 2 has been made, and
 
 - The tag `v4.0.0` is commit `0185c09ea9d10a822c6f5f3ef9bdcbcbe960c813`. The official JAR says, in its
   manifest, that it was built from the commit before (`v3.4.0-18-ga07a65555`), on a developer's
-  machine. The two commits differ in one line, the version in `build.gradle`. So the code is the same,
-  but the JAR has no attestation, and a rebuild from the tag cannot equal it byte by byte.
+  machine. The two commits differ in one line, the version in `build.gradle`. But the JAR has more than
+  the tag: 1,437 classes of an X12 exporter, which it loads at every run, and 24 data files under
+  `export/`, code maps and reference tables, that the public source does not have. All
+  426 resource files of the tag are in it unchanged. It has no attestation, and a rebuild from the tag
+  cannot equal it byte by byte.
 - The build uses Gradle 9.2.1 through its wrapper, without the distribution's checksum, and Java 17
   or later. There is no dependency lock and no verification file, and one repository of snapshots is
   declared.
@@ -145,8 +148,10 @@ last run of `main` took 39 minutes, and the median of 14 runs was about 32.
 - **`pipeline` knows which jobs there are.** One that is missing from what it waits for, that was cancelled or
   skipped against the scope, or that ran against it, is a failure; so is a scope it does not understand.
 - **In a draft pull request the heavy jobs are held**, those that run third-party servers and
-  generators, and so is the scale benchmark. `pipeline` fails until the draft is marked ready for review, which
-  starts them: opening a pull request does not run them by itself, and nothing passes without them.
+  generators. `pipeline` fails until the draft is marked ready for review, which starts them: opening
+  a pull request does not run them by itself, and nothing passes without them. The scale benchmark
+  starts only at that moment, too: every run of it, even one that skips its jobs, enters the quality
+  history's archive, which only grows.
 - **Actions are pinned by commit**, with the version in a comment, in the CI, the scale benchmark and the shared
   action; no checkout keeps the token. The other workflows follow when they change: touching
   them would start them.
