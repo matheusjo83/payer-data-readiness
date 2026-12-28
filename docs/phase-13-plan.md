@@ -498,7 +498,7 @@ job `pipeline` accepts no other server.
 
 **The five guides through it (2026-12-28, one run here):** 2,318 resources and messages, none with an error; 158 questions, all answered, none refused, in 266 s. An
 earlier run had refused 8, about value sets that the validator makes itself and names by a UUID: they are allowed now, by that form only. **Not checked:** 38 of
-the 42 questions about CPT, and the 27 about systems the server does not have. On a runner it has not been tried yet.
+the 42 questions about CPT, and the 27 about systems the server does not have. On a runner: [the second complete run](#the-second-complete-run-2026-12-28).
  What is left: the public server can be down, and then the CI is red; and a code or its display text
 that came from a real record would leave with the question. The data here is synthetic.
 
@@ -508,6 +508,32 @@ development machine there is no firewall, and in WSL the gateways do have a way 
 
 **Sequence** (in detail, with the merges and the criteria: [approval](phase-13-approval.md))**:** the draft with the light jobs; a complete CI by hand on the frozen commit, which ends red for the missing
 campaign and shows everything else; the campaign, once; the CI again; and only then ready for review.
+
+### The second complete run (2026-12-28)
+
+Run 52409358842, by hand, on `5210050`, the frozen candidate with DuckDB 2.0.1. **Every functional job passed, `closing` whole for the first time.** Two jobs are red, as
+expected: `campaign`, because there is no campaign of this content, and `pipeline`, because of it.
+
+| | |
+|---|---|
+| Patient Access, Provider Access with Payer-to-Payer, security, prior authorization, failures | 143, 175, 112, 107 and 12, all passed |
+| Traceability | 51 of 51 requirements |
+| Quality snapshot, history and dashboard | 71 of 71 checks |
+| Validation, five guides | 2,318 resources and messages, no error. 22 known errors, with their reasons, in the Payer-to-Payer messages |
+| Questions about codes, in three runs of the validator | 175, all answered, none refused. **Not checked: 39 about CPT and 28 about systems the server does not have**, counting those asked in two runs twice |
+
+| Job | First run | Second run |
+|---|---|---|
+| provider-api, the longest way | 20.9 min | 17.2 min |
+| ... of which the Provider Access check / the validator | 375 s / 352 s | 334 s / 159 s |
+| data | 15.6 | 10.9 |
+| prior-auth | 13.4 | 13.1 |
+| validation | 8.8 | 7.9 |
+| closing | 2.1, stopped | 3.1, whole |
+| **Whole run / machine time** | **26.1 / 69.1 min** | **23.6 / 60.9 min** |
+
+No job waited more than 3 s, and the most memory used was 7.9 GB. It is one run of each, on machines that differ: the load of the claims took 77 s in one job and 128 s in another
+of the same run, so not all of the difference is ours. The goal of 20 minutes is not reached.
 
 ### Protection of `main` (proposal, not applied)
 

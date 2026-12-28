@@ -28,9 +28,9 @@ Priorities the user set for the next session (2026-12-27), in this order:
 
 1. **Done here, not on GitHub:** the codes are checked by tx.fhir.org through `scripts/tx_proxy.py` ([plan](../phase-13-plan.md#preparation-with-network-work-without-it)).
 2. **Done here:** the correction of the Subscriptions Backport package (`b7e6da0`) ran with the validator.
-3. The second complete CI by hand, only when authorized: it is what tries 1 and 2, and the whole of `closing`, on a runner. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
-   check that ran and stopped at one message, for that package. `closing` has not run whole yet.
-4. The longest way of the CI: 26.1 minutes, for a goal of 20.
+3. **Done:** the second complete CI ([result](../phase-13-plan.md#the-second-complete-run-2026-12-28)), on the frozen candidate `5210050`. Only `campaign` and `pipeline` are red, as expected. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
+   check that ran and stopped at one message, for that package.
+4. The longest way of the CI: 23.6 minutes, for a goal of 20.
 5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
    a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
 6. A proposal of a provenance policy for programs of others.
