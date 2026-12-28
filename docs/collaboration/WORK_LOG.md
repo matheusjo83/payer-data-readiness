@@ -465,3 +465,5 @@ component for the pipeline or a release.
 - **The codes are not checked by a terminology server in the CI any more**, because the validator has no network. The run says it and fails.
 - Of 93 Python packages, 51 have a publication attestation, and none a build attestation.
 - The 48 tables that were only counted now have their content compared ([matrix](../equivalence.md)).
+- **The first complete CI on GitHub** took 26.1 minutes: every functional check passed, and three jobs are red, for the missing campaign
+  and for one FHIR package with an empty index, corrected since ([results](../phase-13-plan.md#3-the-ci)). No second run was started.

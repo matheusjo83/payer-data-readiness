@@ -240,10 +240,32 @@ last run of `main` took 39 minutes, and the median of 14 runs was about 32.
   the history (28 s to 0.1 s locally, for 27 thousand rows); and the audits of the two servers, now at the
   same time.
 
-**Estimate, from the times of the steps in earlier runs:** 17 to 19 minutes for a complete run, 20 to 22 in
-a slow one such as the last; 2 to 3 for documentation. The
-validator loads the same packages, for about three minutes, in each of the three jobs that use it. The price is about 80% more machine time, on a
-public repository where it is not charged. The first run on GitHub replaces these numbers.
+**Measured, in the first complete run on GitHub** (2026-12-28, by hand, `d8a973d`,
+[run 52198611803](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52198611803)). One run is one measurement.
+
+| | One job (`main`) | Now |
+|---|---|---|
+| Time | 39.3 min the last, 21 to 39 in 13 runs | **26.1 min**, without the last steps of `closing` (below) |
+| Machine time | the same 39.3 min | 69.1 min |
+
+The longest way is `synthea` (2.4 min), `provider-api` (20.9) and `closing` (2.1). In `provider-api`, 7.6 min are the preparation
+and 5.9 the validator, which loads packages: the same packages took it a third of the time in the job without FHIR servers running.
+The estimate was 17 to 22 minutes: it was too low. **The goal of 20 is not reached.** Next to try: stop the servers before the validator.
+
+| Job | Result |
+|---|---|
+| `scope`, `offline`, `inputs`, `synthea` | passed |
+| `data` | passed: 143 of 143 API checks, both audits, CDC, the second publication, the restart |
+| `provider-api` | passed: 175 of 175, security 112 of 112, messages valid |
+| `validation` | passed: 2,304 samples, none with an error |
+| `prior-auth` | 107 of 107 and the 12 failure checks passed; **the validation failed**, in 1 of 10 messages |
+| `campaign` | failed, as expected: no evidence for this commit |
+| `closing` | failed at the traceability matrix, 50 of 51, for the same message. **The snapshot, the history and the dashboard did not run** |
+| `pipeline` | failed: the three above, and the check of the codes |
+
+**The message:** the published index of one FHIR package, the Subscriptions Backport, is empty. With network the validator had
+made its own. The package was there, and it did not see its definitions. The index is now left out if it does not list the package's
+files. **This correction has not run with the validator yet.**
 
 The scan, the collection and the evaluation of the contract run once per frozen commit, not on every push.
 

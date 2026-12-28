@@ -21,8 +21,8 @@
 
 ### Next, each with its own approval
 
-1. The complete CI by hand on the frozen commit ([plan](../phase-13-plan.md#7-the-first-complete-ci-and-the-scale-campaigns)).
-   It ends red, for the missing campaign and the check of the codes: read the result of each job.
+1. A second complete CI by hand: the [first one](../phase-13-plan.md#3-the-ci) passed every functional check, and
+   stopped at one message for an empty index in a FHIR package, corrected since. `closing` has not run whole yet.
 2. The scale campaign by hand on the candidate; a way to check the codes; the protection of `main`.
 3. DuckDB 2.0.1 with the FHIR servers.
 4. The inventory of the whole baseline and the expected identities (`security/contract/trust.json`).
