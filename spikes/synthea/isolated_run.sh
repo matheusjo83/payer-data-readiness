@@ -7,7 +7,8 @@
 # OUTPUT must not exist and must be outside this repository. The process sees the system's programs, a
 # copy of the scripts and the JAR, read-only, and can write only in OUTPUT and in its own /tmp. No
 # environment, home, credentials or other processes. SEED, CLINICIAN_SEED, POPULATION, REFERENCE_DATE
-# and END_DATE are passed on if set.
+# and END_DATE are passed on if set. THREADS=1 generates with one thread, which is what gives the same
+# records in any conditions; without it Synthea uses the machine's processors.
 #
 # spikes/sandbox/run.py isolates it and limits all of it, not only Java's heap: MEMORY (6G), CPUS (4),
 # 512 processes and threads, 5 GB written, 15 minutes. It tests those limits first; if one does not hold
@@ -34,6 +35,12 @@ cp "$root"/scripts/{generate_synthea.sh,check_synthea_output.py,synthea.properti
 version="${SYNTHEA_VERSION:-v4.0.0}"
 name="synthea-with-dependencies-$version.jar"
 touch "$stage/tools/$name"
+
+if [ -n "${THREADS:-}" ]; then
+  [[ "$THREADS" =~ ^[1-9][0-9]*$ ]] || fail "THREADS=$THREADS is not a number"
+  echo "generate.thread_pool_size = $THREADS" >> "$stage/scripts/synthea.properties"
+fi
+sha256sum "$stage/scripts/synthea.properties" | cut -d' ' -f1 > "$output/properties.sha256"
 
 settings=()
 for v in SEED CLINICIAN_SEED POPULATION REFERENCE_DATE END_DATE; do
