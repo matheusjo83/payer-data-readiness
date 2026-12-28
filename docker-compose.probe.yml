@@ -1,21 +1,73 @@
 # Harmless stand-ins for the services, to try the isolation before the real ones start (scripts/ci_isolation.py
 # probe): the networks, ports, mounts, limits and privileges are those of docker-compose.yml, and in place of each
 # program there is a small server that says its name. PROBE is that server's code.
+# Every service has its own !reset: Compose 2.38, the one of the CI's runners, ignores those that come from an anchor.
 x-stand-in: &stand-in
   image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
-  build: !reset null
-  container_name: !reset null
-  healthcheck: !reset null
-  depends_on: !reset null
   entrypoint: ["python", "-I", "-c", "${PROBE:-}"]
 services:
-  legacy-db: {<<: *stand-in, command: !override ["5432"]}
-  lakehouse-catalog: {<<: *stand-in, command: !override ["5432"]}
-  fhir-db: {<<: *stand-in, command: !override ["5432"]}
-  # The user of the HAPI image.
-  fhir-server: {<<: *stand-in, user: "65532:65532", command: !override ["8080"]}
-  fhir-server-provider: {<<: *stand-in, user: "65532:65532", command: !override ["8080"]}
-  fhir-auth: {<<: *stand-in, command: !override ["8080"]}
-  fhir-gateway-patient: {<<: *stand-in, command: !override ["8080"]}
-  fhir-gateway: {<<: *stand-in, command: !override ["8080"]}
-  fhir-gateway-expiry: {<<: *stand-in, command: !override ["8080"]}
+  legacy-db:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["5432"]
+  lakehouse-catalog:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["5432"]
+  fhir-db:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["5432"]
+  fhir-server:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["8080"]
+    user: "65532:65532"      # the user of the HAPI image
+  fhir-server-provider:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["8080"]
+    user: "65532:65532"      # the user of the HAPI image
+  fhir-auth:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["8080"]
+  fhir-gateway-patient:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["8080"]
+  fhir-gateway:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["8080"]
+  fhir-gateway-expiry:
+    <<: *stand-in
+    build: !reset null
+    container_name: !reset null
+    healthcheck: !reset null
+    depends_on: !reset null
+    command: !override ["8080"]

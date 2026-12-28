@@ -253,6 +253,11 @@ class Isolation(unittest.TestCase):
 
     def test_the_stand_ins_change_only_the_program(self):
         text = (ROOT / "docker-compose.probe.yml").read_text()
+        services = yaml.compose(text).value[-1][1].value
+        self.assertEqual({k.value for k, _ in services}, ci_isolation.SERVICES - {"quality-dashboard"})
+        for name, service in services:      # an anchor's !reset is ignored by the Compose of the runners
+            resets = {k.value for k, v in service.value if v.tag == "!reset"}
+            self.assertEqual(resets, {"build", "container_name", "healthcheck", "depends_on"}, name.value)
         self.assertNotRegex(text, r"(?m)^\s*(networks|ports|volumes|mem_limit|pids_limit|cap_\w+|security_opt|read_only|tmpfs|cpus|privileged):")
 
     def test_after_the_way_out_is_closed(self):

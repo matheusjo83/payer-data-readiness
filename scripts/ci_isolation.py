@@ -46,7 +46,10 @@ socketserver.ThreadingTCPServer(('0.0.0.0', int(sys.argv[1])), H).serve_forever(
 
 
 def docker(*args: str, check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["docker", *args], cwd=ROOT, capture_output=True, text=True, check=check, env={**os.environ, **(env or {})})
+    done = subprocess.run(["docker", *args], cwd=ROOT, capture_output=True, text=True, env={**os.environ, **(env or {})})
+    if check and done.returncode:
+        raise SystemExit(f"docker {' '.join(args[:9])} ...: exit {done.returncode}\n{done.stderr[-3000:]}")
+    return done
 
 
 def described(service: dict) -> dict:
