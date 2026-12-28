@@ -84,7 +84,7 @@ runs:
         STATE: ${{ inputs.state }}
       run: |
         case "$STATE" in fhir) profile=api ;; services) profile=dashboard ;; *) profile= ;; esac
-        echo "COMPOSE_PROFILES=$profile" >> "$GITHUB_ENV"
+        { echo "COMPOSE_PROFILES=$profile"; echo "HOST_UID=$(id -u)"; echo "HOST_GID=$(id -g)"; } >> "$GITHUB_ENV"
         bash scripts/ci_images.sh $profile
 
     - name: Close the way out, and try it with stand-ins

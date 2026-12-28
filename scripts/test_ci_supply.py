@@ -222,7 +222,7 @@ class Isolation(unittest.TestCase):
     on the runner (scripts/ci_isolation.py probe)."""
     def service(self, name="fhir-gateway", **change):
         good = {"cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "mem_limit": 2**30, "memswap_limit": 2**30, "pids_limit": 512,
-                "cpus": 4, "read_only": True, "networks": {"default": None, "fhir-internal": None}, "environment": {"TOKEN_AUDIENCE": "x"},
+                "cpus": 4, "read_only": True, "user": "1001:1001", "networks": {"default": None, "fhir-internal": None}, "environment": {"TOKEN_AUDIENCE": "x"},
                 "ports": [{"host_ip": "127.0.0.1", "published": "8092"}], "volumes": [{"type": "bind", "source": str(ROOT / "fhir"), "target": "/x", "read_only": True}]}
         return ci_isolation.problems_of(name, ci_isolation.described({**good, **change}))
 
@@ -234,7 +234,7 @@ class Isolation(unittest.TestCase):
                        {"ports": [{"published": "1"}]}, {"ports": [{"host_ip": "0.0.0.0", "published": "1"}]},
                        {"volumes": [{**mount, "source": "/var/run/docker.sock"}]}, {"volumes": [{**mount, "read_only": False}]},
                        {"volumes": [{**mount, "source": "/home"}]}, {"volumes": [{**mount, "source": str(ROOT)}]},
-                       {"environment": {"GITHUB_TOKEN": "x"}}, {"environment": {"CLIENT_SECRET": "x"}}, {"networks": {"outside": None}}, {"read_only": False}):
+                       {"environment": {"GITHUB_TOKEN": "x"}}, {"environment": {"CLIENT_SECRET": "x"}}, {"networks": {"outside": None}}, {"read_only": False}, {"user": "0:0"}, {"user": None}):
             with self.subTest(change=change):
                 self.assertTrue(self.service(**change))
         internal = {"networks": {"fhir-internal": None}, "ports": []}
@@ -278,7 +278,7 @@ class Isolation(unittest.TestCase):
 
     def test_the_wrapper(self):
         text = (ROOT / "scripts/ci_offline.sh").read_text()
-        for part in ("IPAddressDeny=any", "IPAddressAllow=127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16", "MemoryMax=", "TasksMax=", "MemorySwapMax=0"):
+        for part in ("IPAddressDeny=any", "IPAddressAllow=127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16", "MemoryMax=", "TasksMax=", "--init-groups --no-new-privs", "MemorySwapMax=0"):
             self.assertIn(part, text)
         done = subprocess.run(["bash", "scripts/ci_offline.sh", "Makefile"], cwd=ROOT, env={"PATH": "/usr/bin:/bin", "GITHUB_TOKEN": "x"}, capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stderr), (1, "Not run: the step would have GITHUB_TOKEN\n"))

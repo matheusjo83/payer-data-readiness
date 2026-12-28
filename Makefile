@@ -1,6 +1,9 @@
 PY ?= python
 # The images: built if something changed. The CI builds them before, and gives --no-build --pull never.
 COMPOSE_UP ?= --build
+# The gateways read the keys that make fhir-clients writes for this user only.
+export HOST_UID ?= $(shell id -u)
+export HOST_GID ?= $(shell id -g)
 # The terminology server of the validations; n/a checks no codes.
 FHIR_TX ?= https://tx.fhir.org
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).

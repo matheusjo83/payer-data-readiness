@@ -58,7 +58,7 @@ def described(service: dict) -> dict:
             "privileged": bool(service.get("privileged")), "no_new_privileges": "no-new-privileges:true" in (service.get("security_opt") or []),
             "memory": int(service.get("mem_limit") or 0), "swap": int(service.get("memswap_limit") or 0),
             "pids": int(service.get("pids_limit") or 0), "cpus": float(service.get("cpus") or 0),
-            "read_only": bool(service.get("read_only")), "networks": set(service.get("networks") or {}),
+            "user": str(service.get("user") or ""), "read_only": bool(service.get("read_only")), "networks": set(service.get("networks") or {}),
             "host_modes": [k for k in ("network_mode", "pid", "ipc", "userns_mode") if service.get(k) == "host"],
             "devices": bool(service.get("devices")),
             "mounts": [(v.get("source", ""), v["target"], bool(v.get("read_only"))) for v in service.get("volumes") or [] if v["type"] == "bind"],
@@ -71,7 +71,7 @@ def described_container(c: dict, project: str) -> dict:
     return {"caps_dropped": {x.removeprefix("CAP_") for x in h["CapDrop"] or []}, "caps": {x.removeprefix("CAP_") for x in h["CapAdd"] or []},
             "privileged": h["Privileged"], "no_new_privileges": "no-new-privileges:true" in (h["SecurityOpt"] or []),
             "memory": h["Memory"], "swap": h["MemorySwap"], "pids": h["PidsLimit"] or 0, "cpus": h["NanoCpus"] / 1e9,
-            "read_only": h["ReadonlyRootfs"], "networks": {n.removeprefix(f"{project}_") for n in c["NetworkSettings"]["Networks"]},
+            "user": c["Config"]["User"], "read_only": h["ReadonlyRootfs"], "networks": {n.removeprefix(f"{project}_") for n in c["NetworkSettings"]["Networks"]},
             "host_modes": [k for k in ("NetworkMode", "PidMode", "IpcMode", "UsernsMode") if h.get(k) == "host"], "devices": bool(h["Devices"]),
             "mounts": [(m["Source"], m["Destination"], not m["RW"]) for m in c["Mounts"] if m["Type"] == "bind"],
             "ports": [(b["HostIp"], b["HostPort"]) for bound in (h["PortBindings"] or {}).values() for b in bound or []],
@@ -102,6 +102,7 @@ def problems_of(name: str, s: dict, root: Path = ROOT) -> list[str]:
         want(s["networks"] <= {"default", INTERNAL}, "is on another network")
     if name in GATEWAYS:
         want(s["read_only"], "can write in its own system")
+        want(s["user"].partition(":")[0] not in ("", "0", "root"), "runs as root")
     return found
 
 
@@ -152,7 +153,7 @@ class Probe:
         self.failed = 0
 
     def compose(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-        return docker(*self.base, *args, check=check, env={"PROBE": SERVER})
+        return docker(*self.base, *args, check=check, env={"PROBE": SERVER, "HOST_UID": str(os.getuid()), "HOST_GID": str(os.getgid())})
 
     def inside(self, service: str, code: str) -> subprocess.CompletedProcess:
         return self.compose("exec", "-T", service, "python", "-I", "-c", code, check=False)
@@ -172,6 +173,8 @@ class Probe:
         for d in ("endpoints", "gateway"):       # mounted: created here, not by Docker as root
             (ROOT / "data/fhir_auth" / d).mkdir(parents=True, exist_ok=True)
         stand_ins = sorted(HAPI | GATEWAYS | DATABASES)
+        key = ROOT / f"data/fhir_auth/gateway/probe-{os.getpid()}"      # as fhir/auth/clients.py writes the keys
+        key.touch(0o600)
         listener = socket.create_server(("0.0.0.0", 0))
         threading.Thread(target=self.accept, args=(listener,), daemon=True).start()
         try:
@@ -196,9 +199,13 @@ class Probe:
             self.say("the published ports do not answer on the host's other address",
                      other is not None and not any(reaches((other, p), 1) for p in (5433, 5434, 5435, 8090, 8092, 8093, 8095)))
             self.privileges(stand_ins)
+            self.say("the gateways read a file that only its owner may read, and are not root", all(
+                self.inside(s, f"import os; open('{at}/{key.name}').read(); print(os.getuid())").stdout.strip() == str(os.getuid()) != "0"
+                for s, at in [("fhir-auth", "/opt/auth-data/gateway"), *((g, "/opt/gateway-keys") for g in sorted(GATEWAYS - {"fhir-auth"}))]))
             self.limits()
         finally:
             listener.close()
+            key.unlink()
             self.compose("down", "-v", "--timeout", "1", check=False)
         return self.failed
 
@@ -260,6 +267,8 @@ def step_problems() -> list[str]:
             found.append(f"no {limit}")
     if os.getuid() == 0:
         found.append("it runs as root")
+    if "NoNewPrivs:\t1" not in Path("/proc/self/status").read_text():
+        found.append("it may gain privileges")
     if docker("version", check=False).returncode:
         found.append("Docker does not answer")
     return found + [f"it is given {n}" for n in ("GITHUB_TOKEN", "GH_TOKEN", "ACTIONS_RUNTIME_TOKEN") if os.environ.get(n)]

@@ -20,6 +20,8 @@ x-hapi: &hapi
   memswap_limit: 4g
 x-gateway: &gateway
   <<: *limited
+  # The user who writes data/fhir_auth: its keys are only for their owner, and without capabilities root is no exception.
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
   read_only: true
   tmpfs: ["/tmp:size=64m"]
   mem_limit: 1g
