@@ -39,7 +39,7 @@ cd "$out"
 finish() { kill "${ports:-}" 2>/dev/null || true; docker compose --profile api logs --no-color > logs/services.log 2>&1 || true; docker compose --profile api down -v --timeout 5; }
 trap finish EXIT
 make up fhir-up COMPOSE_UP="--no-build --pull never"
-python3 "$root/scripts/ci_isolation.py" containers 2>&1 | tail -3 || true
+python3 "$out/scripts/ci_isolation.py" containers
 bridge="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
 python3 "$root/spikes/engine/ports.py" outside "$out/ports" "$bridge" & ports=$!
 python3 "$root/spikes/sandbox/run.py" --name servers --cpus 6 --memory 6G --tasks 2048 --disk 14G --tmp 1G --seconds 3000 \
@@ -47,5 +47,5 @@ python3 "$root/spikes/sandbox/run.py" --name servers --cpus 6 --memory 6G --task
   --rw "$out:$out" --chdir "$out" --report "$out/run.json" \
   --env HOME="$out/home" --env TZ=UTC --env PATH="$out/bin:/usr/bin" --env PYTHONPATH=/work/hook:/env --env PYTHONDONTWRITEBYTECODE=1 \
   --env DBT_SEND_ANONYMOUS_USAGE_STATS=false --env DO_NOT_TRACK=1 --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
-  --env CONNECTIONS_LOG="$out/connections.jsonl" --env CONNECTION_DEFAULTS="{$limits}" \
+  --env DOCKER_HOST=unix:///run/docker.sock --env CONNECTIONS_LOG="$out/connections.jsonl" --env CONNECTION_DEFAULTS="{$limits}" \
   -- /usr/bin/python3 /work/ports.py inside "$out/ports" /usr/bin/python3 /work/servers_run.py
