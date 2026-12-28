@@ -4,7 +4,13 @@ hand to the closing job, and the run's one result.
     python scripts/ci_jobs.py scope                 the jobs this run needs (writes GITHUB_OUTPUT)
     python scripts/ci_jobs.py pack JOB FILE         a job's reports; with the lakehouse, for the job `data`
     python scripts/ci_jobs.py unpack DIR            every job's files, back in their places
-    python scripts/ci_jobs.py result                fails unless every job that had to run succeeded
+    python scripts/ci_jobs.py dataset-check DIR     fails unless DIR is the canonical Synthea data
+    python scripts/ci_jobs.py dataset FILE          the Synthea data of the job `synthea`, checked, into data/synthea
+    python scripts/ci_jobs.py inputs FILE           the NDC directory the job `inputs` took, checked, into data/terminology
+    python scripts/ci_jobs.py result TX             fails unless every job that had to run succeeded, and TX is a terminology server
+
+The digest of what a job hands over is an output of the job, and reaches the others in NEEDS (toJSON(needs)):
+a file with another digest, or without one, is not used.
 
 Only a pull request can need less than everything, and only when every file it changes is on the short
 list below. Whatever the list does not know, and any doubt, runs everything. Runs of main and runs
@@ -22,6 +28,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,7 +59,7 @@ REPORTS = {
     "data": ["data/sof_conformance.json", "data/slot_drill.json", "data/fhir_publish.json",
              "data/fhir_publish_provider.json", "data/fhir_publish_check.json", "data/fhir_publish_check_*.json",
              "data/fhir_reference_integrity_*.json", "data/fhir_reference_integrity", "data/fhir_reference_audit",
-             "data/fhir_api.json", "data/cdc_reconcile.json", "data/dbt_run_results.json", "dbt/target/run_results.json"],
+             "data/ci_inputs/manifest.json", "data/fhir_api.json", "data/cdc_reconcile.json", "data/dbt_run_results.json", "dbt/target/run_results.json"],
     "provider-api": ["data/fhir_provider_api.json", "data/fhir_provider_api/messages", "data/fhir_security.json",
                      "data/fhir_validation_payer-to-payer/summary.json", "data/fhir_validation_payer-to-payer/validator.log"],
     "prior-auth": ["data/fhir_prior_auth.json", "data/fhir_prior_auth", "data/fhir_failure.json",
@@ -67,8 +74,15 @@ OPTIONAL = {"data/fhir_reference_integrity", "data/fhir_publish_check_*.json"}
 CATALOG = "data/lakehouse_catalog.dump"
 STATE = ["data/lakehouse", CATALOG, "data/generation", "data/synthea/settings.json"]
 MANIFEST = "ci-manifest.json"
+# The one job that runs the generator hands its files to the others.
+DATASET = ROOT / "scripts/synthea_dataset.json"
+SYNTHEA = "data/synthea"
+# The one input that changes every day, taken once per run.
+NDC = ["data/terminology/ndctext.zip", "data/terminology/ndctext.modified"]
+# Jobs that must run, or be held, with those of REPORTS.
+HEAVY = {"synthea", "campaign", "closing"}
 # Every job of the workflow but the one that asks for the result.
-ALWAYS = {"scope", "offline"}
+ALWAYS = {"scope", "offline", "inputs"}
 POSTGRES = ["docker", "compose", "exec", "-T", "lakehouse-catalog"]
 
 
@@ -107,6 +121,10 @@ def missing(root: Path, job: str) -> list[str]:
 
 
 def handed_over(job: str) -> list[str]:
+    if job == "synthea":
+        return [f"{SYNTHEA}/fhir", f"{SYNTHEA}/settings.json"]
+    if job == "inputs":
+        return NDC
     return REPORTS[job] + (STATE if job == "data" else [])
 
 
@@ -142,9 +160,26 @@ def pack(job: str, target: Path, root: Path = ROOT) -> list[str]:
     return names
 
 
-def check(job: str, archive: Path) -> str | None:
-    """What is wrong with a job's files; None if they are this run's, whole and only the job's own."""
+def sha256(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def promised(job: str) -> str | None:
+    """The digest the job gave as its output."""
     try:
+        return json.loads(os.environ["NEEDS"])[job]["outputs"]["sha256"]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def check(job: str, archive: Path) -> str | None:
+    """What is wrong with a job's files; None if they are what the job wrote, this run's, whole and only the job's own."""
+    try:
+        if not (said := promised(job)):
+            return "the job did not say their digest"
+        if sha256(archive) != said:
+            return "not the file the job wrote"
         with tarfile.open(archive) as tar:
             head = tar.next()
             if head is None or head.name != MANIFEST:
@@ -192,10 +227,60 @@ def unpack(directory: Path, root: Path = ROOT) -> None:
         raise JobError("; ".join(problems))
 
 
-def result(needs: dict) -> list[str]:
+def dataset_problems(directory: Path, expected: Path = DATASET) -> list[str]:
+    """How a generated dataset differs from the canonical one: settings, files and every byte of them."""
+    want = json.loads(expected.read_text())
+    try:
+        settings = json.loads((directory / "settings.json").read_text())
+    except (OSError, ValueError):
+        return ["no readable settings.json"]
+    problems = [] if settings == want["settings"] else ["other settings"]
+    # parameters.json: Synthea's note of the export's request, which nothing reads and has the time in it.
+    present = {p.name for p in (directory / "fhir").glob("*")} - {"parameters.json"}
+    problems += [f"{n} is missing" for n in sorted(want["files"].keys() - present)]
+    problems += [f"{n} is not one of its files" for n in sorted(present - want["files"].keys())]
+    for name in sorted(present & want["files"].keys()):
+        with (directory / "fhir" / name).open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != want["files"][name]["sha256"]:
+                problems.append(f"{name} has other content")
+    return problems
+
+
+def take_dataset(archive: Path, root: Path = ROOT, expected: Path = DATASET) -> None:
+    """The files of the job `synthea` into data/synthea, which must have none. Nothing is left there if
+    they are not this run's, or not the canonical data."""
+    target = root / SYNTHEA
+    if target.exists() and any(target.iterdir()):
+        raise JobError(f"{SYNTHEA} has files already")
+    if not archive.is_file():
+        raise JobError("nothing from synthea")
+    if problem := check("synthea", archive):
+        raise JobError(f"synthea: {problem}")
+    with tempfile.TemporaryDirectory(dir=root) as temp, tarfile.open(archive) as tar:
+        tar.extractall(temp, members=[m for m in tar if m.name != MANIFEST], filter="data")
+        if problems := dataset_problems(Path(temp) / SYNTHEA, expected):
+            raise JobError("; ".join(problems))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            target.rmdir()
+        (Path(temp) / SYNTHEA).rename(target)
+
+
+def take_inputs(archive: Path, root: Path = ROOT) -> None:
+    if not archive.is_file():
+        raise JobError("nothing from inputs")
+    if problem := check("inputs", archive):
+        raise JobError(f"inputs: {problem}")
+    with tarfile.open(archive) as tar:
+        tar.extractall(root, members=[m for m in tar if m.name != MANIFEST], filter="data")
+    if lost := [n for n in NDC if not (root / n).is_file()]:
+        raise JobError(f"inputs did not hand over {', '.join(lost)}")
+
+
+def result(needs: dict, terminology: str) -> list[str]:
     """What is wrong with the run. Every job has to be here, and a skipped one is right only if the
     scope said so: a job that is not in `needs` was not waited for."""
-    expected = ALWAYS | set(REPORTS) | {"closing"}
+    expected = ALWAYS | set(REPORTS) | HEAVY
     if set(needs) != expected:
         return [f"{job}: not among the jobs waited for" for job in sorted(expected - set(needs))] + \
             [f"{job}: not a job this program knows" for job in sorted(set(needs) - expected)]
@@ -208,6 +293,8 @@ def result(needs: dict) -> list[str]:
                 if n.get("result") != (want := "success" if job in ALWAYS else heavy)]
     if (said["full"], said["held"]) == ("true", "true"):
         problems.append("a draft: the heavy jobs this change needs are held until it is marked ready for review")
+    if heavy == "success" and not terminology.startswith("https://"):
+        problems.append("no terminology server checked the codes of the validated resources: the validator ran without network")
     return problems
 
 
@@ -215,11 +302,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("scope")
-    sub.add_parser("result")
+    sub.add_parser("result").add_argument("terminology")
     p = sub.add_parser("pack")
-    p.add_argument("job", choices=sorted(REPORTS))
+    p.add_argument("job", choices=sorted([*REPORTS, "synthea", "inputs"]))
     p.add_argument("file", type=Path)
     sub.add_parser("unpack").add_argument("directory", type=Path)
+    sub.add_parser("dataset-check").add_argument("directory", type=Path)
+    sub.add_parser("dataset").add_argument("file", type=Path)
+    sub.add_parser("inputs").add_argument("file", type=Path)
     args = ap.parse_args()
     if args.command == "scope":
         event = os.environ.get("GITHUB_EVENT_NAME", "")
@@ -234,14 +324,28 @@ def main() -> int:
             print("Held: this is a draft. They run when it is marked ready for review")
     elif args.command == "pack":
         print("\n".join(pack(args.job, args.file)) or "Nothing to hand over")
+        print(f"sha256 {sha256(args.file)}")
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a") as f:
+                f.write(f"sha256={sha256(args.file)}\n")
     elif args.command == "unpack":
         try:
             unpack(args.directory)
         except JobError as e:
             print(f"Not complete: {e}", file=sys.stderr)
             return 1
+    elif args.command == "dataset-check":
+        problems = dataset_problems(args.directory)
+        print("\n".join(problems) or "The canonical data, byte by byte")
+        return 1 if problems else 0
+    elif args.command in ("dataset", "inputs"):
+        try:
+            (take_dataset if args.command == "dataset" else take_inputs)(args.file)
+        except JobError as e:
+            print(f"Not used: {e}", file=sys.stderr)
+            return 1
     else:
-        problems = result(json.loads(os.environ["NEEDS"]))
+        problems = result(json.loads(os.environ["NEEDS"]), args.terminology)
         print("\n".join(problems) or "Every job that had to run succeeded")
         return 1 if problems else 0
     return 0

@@ -76,7 +76,9 @@ Warnings do not fail the run.
 """
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -92,6 +94,10 @@ VALIDATOR_VERSION = "6.10.4"
 VALIDATOR_URL = ("https://github.com/hapifhir/org.hl7.fhir.core/releases/download/"
                  f"{VALIDATOR_VERSION}/validator_cli.jar")
 VALIDATOR_JAR = Path(f"tools/validator_cli-{VALIDATOR_VERSION}.jar")
+# As GitHub states it for the release's file.
+VALIDATOR_SHA256 = "1106b9d58f9e363e47bea7c4fc065841e5fc91fe9d062775c3bfdd212bd653cc"
+# The system of the container it runs in without network: Java comes from outside it.
+VALIDATOR_SYSTEM = "python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76"
 OUT_DIR = Path("data/fhir_validation")
 MODELS = {
     "Patient": "gold.fhir_patient",
@@ -322,13 +328,23 @@ KNOWN_ERRORS = {
 }
 
 
+def verify_validator(jar: Path = VALIDATOR_JAR) -> None:
+    with jar.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != VALIDATOR_SHA256:
+            raise SystemExit(f"{jar} is not the validator {VALIDATOR_VERSION}: another digest. Remove it to download it again")
+
+
 def download_validator() -> None:
     if VALIDATOR_JAR.exists():
+        verify_validator()
         return
     VALIDATOR_JAR.parent.mkdir(parents=True, exist_ok=True)
+    partial = VALIDATOR_JAR.with_suffix(".tmp")
     print(f"Downloading HL7 FHIR validator {VALIDATOR_VERSION} ...")
-    with urllib.request.urlopen(VALIDATOR_URL) as resp, VALIDATOR_JAR.open("wb") as f:
+    with urllib.request.urlopen(VALIDATOR_URL) as resp, partial.open("wb") as f:
         shutil.copyfileobj(resp, f)
+    verify_validator(partial)
+    partial.rename(VALIDATOR_JAR)
 
 
 def references(node) -> list[str]:
@@ -357,10 +373,10 @@ def bundle_with_references(con, focal: dict) -> tuple[dict, list[str]]:
             rtype, _, rid = ref.partition("/")
             if ref in seen:
                 continue
-            row = (con.execute(f"SELECT resource FROM {MODELS[rtype]} WHERE id = ?", [rid]).fetchone()
+            row = (con.execute(f"SELECT resource FROM {MODELS[rtype]} WHERE id = ?", [rid]).fetchall()
                    if rtype in MODELS else None)
             if row:
-                queue.append(json.loads(row[0]))
+                queue.append(json.loads(row[0][0]))
             else:
                 unresolved.append(f"{key} -> {ref}")
     bundle = {"resourceType": "Bundle", "id": re.sub(r"[^A-Za-z0-9.-]", "-", focal["id"]),
@@ -414,13 +430,33 @@ def copy_messages(files: dict, input_dir: Path, mode: str) -> tuple[dict, dict]:
     return {label: 1 for label in files}, {}
 
 
+def isolation(work_dir: Path, tx: str) -> list[str]:
+    """Java in a container without network: it sees its JAR, data/ and the FHIR packages already in ~/.fhir/packages, and
+    can write only in WORK_DIR and in the packages' own indexes. For the CI (FHIR_VALIDATOR_ISOLATED=1). The image only
+    gives a system: Java is the one of JAVA_HOME."""
+    if tx != "n/a":
+        raise SystemExit("Without network there is no terminology server: use --tx n/a (FHIR_TX=n/a)")
+    java, root, home = Path(os.environ["JAVA_HOME"]).resolve(), Path.cwd(), Path.home() / ".fhir"
+    # The validator's own switch too: a missing package is then an error that says so, not a failed download.
+    (home / "fhir-settings.json").write_text('{"prohibitNetworkAccess": true}\n')
+    mounts = [f"type=bind,src={java},dst=/java,readonly", f"type=bind,src={root / 'tools'},dst=/work/tools,readonly",
+              f"type=bind,src={root / 'data'},dst=/work/data,readonly", f"type=bind,src={(root / work_dir).resolve()},dst=/work/{work_dir}",
+              f"type=bind,src={home},dst=/home/validator/.fhir"]
+    return ["docker", "run", "--rm", "--init", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges", "--user", f"{os.getuid()}:{os.getgid()}", "--cpus", "4", "--memory", "7g",
+            "--memory-swap", "7g", "--pids-limit", "512", "--tmpfs", "/tmp:size=1g", *(a for m in mounts for a in ("--mount", m)),
+            "--env", "HOME=/home/validator", "--workdir", "/work", "--entrypoint", "/java/bin/java", VALIDATOR_SYSTEM,
+            "-Xmx5g", "-Duser.home=/home/validator"]
+
+
 def run_validator(sources: list[Path], work_dir: Path, extra_args: list[str] = (), tx: str = "n/a") -> dict:
     # -clear-tx-cache: the validator caches terminology answers between runs, so
     # without it an offline run would reuse codes checked by an earlier online one,
     # and an online run answers from what the server said last time.
     output = work_dir / "results.json"
     output.unlink(missing_ok=True)
-    cmd = ["java", "-jar", str(VALIDATOR_JAR), *map(str, sources),
+    isolated = os.environ.get("FHIR_VALIDATOR_ISOLATED") == "1"
+    cmd = [*(isolation(work_dir, tx) if isolated else ["java"]), "-jar", str(VALIDATOR_JAR), *map(str, sources),
            "-version", "4.0.1", "-tx", tx, "-clear-tx-cache", *extra_args, "-output", str(output)]
     print("Running:", " ".join(cmd))
     proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -572,7 +608,12 @@ def main() -> None:
                          "several modes are validated in one validator run, with every package they need loaded")
     ap.add_argument("--top", type=int, default=15, help="most frequent messages to report")
     ap.add_argument("--tx", default="n/a", help="terminology server (default n/a: codes not checked)")
+    ap.add_argument("--verify-jar", action="store_true", help="only check the validator already in tools/, if there is one")
     args = ap.parse_args()
+    if args.verify_jar:
+        if VALIDATOR_JAR.exists():
+            verify_validator()
+        return
     download_validator()
     modes = args.ig or [None]
     out_dirs = {m: Path(f"data/fhir_validation_{m}") if m else OUT_DIR for m in modes}

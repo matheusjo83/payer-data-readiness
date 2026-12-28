@@ -1,0 +1,357 @@
+"""Offline tests of what the CI brings in (item 13.4): packages, images, the generator's data and the
+validator are pinned by digest and checked, also when they come from a cache; and how the scripts read
+DuckDB's results, which DuckDB 2.0 made stricter."""
+
+import ast
+import hashlib
+import io
+import json
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import campaign_gate  # noqa: E402
+import ci_inputs  # noqa: E402
+import ci_isolation  # noqa: E402
+import ci_jobs  # noqa: E402
+
+COMPOSE = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+# psycopg's connections and cursors, by the names the scripts give them. Its fetchone() ends nothing early.
+POSTGRES_NAMES = {"pg", "conn", "cur"}
+
+
+class Pins(unittest.TestCase):
+    def test_the_lock_has_what_is_required(self):
+        locked = campaign_gate.locked()
+        lines = [l for l in (ROOT / "requirements.lock").read_text().splitlines() if l and not l.startswith("#")]
+        self.assertEqual(len(lines), len(locked), "a line that is not name==version --hash=sha256:digest, or a package twice")
+        for name, version in re.findall(r"^([\w-]+)(?:\[\w+\])?==(\S+)$", (ROOT / "requirements.txt").read_text(), re.M):
+            self.assertEqual(locked.get(name.lower()), version, name)
+        self.assertIn("psycopg-binary", locked)
+        self.assertFalse([n for n in locked if n.startswith("dbt") and "parser" in n])
+
+    def test_the_ci_installs_only_the_lock(self):
+        action = (ROOT / ".github/actions/stack/action.yml").read_text()
+        self.assertEqual(re.findall(r"pip install.*", action), ["pip install --no-deps --require-hashes -r requirements.lock"])
+
+    def test_images_by_digest(self):
+        for name, service in COMPOSE.items():
+            if "build" not in service:
+                self.assertRegex(service["image"], r"@sha256:[0-9a-f]{64}$", name)
+        for path in subprocess.run(["git", "ls-files", "*Dockerfile"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
+            if not path.startswith("spikes/"):
+                for image in re.findall(r"^FROM (\S+)", (ROOT / path).read_text(), re.M):
+                    self.assertRegex(image, r"@sha256:[0-9a-f]{64}$", path)
+
+    def test_the_fhir_servers_have_no_way_out(self):
+        whole = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+        self.assertIs(whole["networks"]["fhir-internal"]["internal"], True)
+        for name in ("fhir-server", "fhir-server-provider"):
+            self.assertEqual((COMPOSE[name]["networks"], COMPOSE[name].get("ports")), (["fhir-internal"], None), name)
+
+    def test_the_validator(self):
+        sys.path.insert(0, str(ROOT / "fhir"))
+        import validate
+        with tempfile.TemporaryDirectory() as temp:
+            jar = Path(temp) / "validator.jar"
+            jar.write_bytes(b"another program")
+            with self.assertRaises(SystemExit):
+                validate.verify_validator(jar)
+            with patch.object(validate, "VALIDATOR_SHA256", hashlib.sha256(b"another program").hexdigest()):
+                validate.verify_validator(jar)
+
+
+class Dataset(unittest.TestCase):
+    """The generated data handed from the one job that makes it to those that use it."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.made, self.used = self.root / "made", self.root / "used"
+        self.used.mkdir()
+        (self.made / "data/synthea/fhir").mkdir(parents=True)
+        files = {"Patient.ndjson": b'{"id":"1"}\n', "Claim.ndjson": b'{"id":"2"}\n'}
+        for name, content in files.items():
+            (self.made / "data/synthea/fhir" / name).write_bytes(content)
+        (self.made / "data/synthea/settings.json").write_text('{"seed": 42}')
+        self.expected = self.root / "expected.json"
+        self.expected.write_text(json.dumps({"settings": {"seed": 42}, "files": {n: {"sha256": hashlib.sha256(c).hexdigest()} for n, c in files.items()}}))
+        self.archive = self.root / "synthea.tar"
+        given = patch.object(ci_jobs, "promised", lambda job: ci_jobs.sha256(self.archive))
+        given.start()
+        self.addCleanup(given.stop)
+
+    def take(self):
+        ci_jobs.pack("synthea", self.archive, self.made)
+        ci_jobs.take_dataset(self.archive, self.used, self.expected)
+
+    def refused(self, text):
+        with self.assertRaisesRegex(ci_jobs.JobError, text):
+            self.take()
+        self.assertFalse((self.used / "data/synthea").exists())
+
+    def test_it_arrives(self):
+        self.take()
+        self.assertEqual((self.used / "data/synthea/fhir/Claim.ndjson").read_bytes(), b'{"id":"2"}\n')
+        with self.assertRaisesRegex(ci_jobs.JobError, "has files already"):
+            self.take()
+
+    def test_other_data(self):
+        fhir = self.made / "data/synthea/fhir"
+        (fhir / "Claim.ndjson").write_bytes(b'{"id":"3"}\n')
+        self.refused("Claim.ndjson has other content")
+        (fhir / "Claim.ndjson").unlink()
+        self.refused("Claim.ndjson is missing")
+        (fhir / "Claim.ndjson").write_bytes(b'{"id":"2"}\n')
+        (fhir / "New.ndjson").write_bytes(b"")
+        self.refused("New.ndjson is not one of its files")
+        (fhir / "New.ndjson").unlink()
+        (self.made / "data/synthea/settings.json").write_text('{"seed": 7}')
+        self.refused("other settings")
+        (self.made / "data/synthea/settings.json").unlink()
+        self.refused("no readable settings.json")
+
+    def test_an_archive_that_is_missing_of_another_run_or_changed(self):
+        with self.assertRaisesRegex(ci_jobs.JobError, "nothing from synthea"):
+            ci_jobs.take_dataset(self.archive, self.used, self.expected)
+        with patch.object(ci_jobs, "this_run", lambda: {"commit": "other", "run": "1"}):
+            ci_jobs.pack("synthea", self.archive, self.made)
+        with self.assertRaisesRegex(ci_jobs.JobError, "of another job, commit or run"):
+            ci_jobs.take_dataset(self.archive, self.used, self.expected)
+        ci_jobs.pack("synthea", self.archive, self.made)
+        with tarfile.open(self.archive, "a") as tar:
+            tar.add(self.expected, arcname="requirements.txt")
+        with self.assertRaisesRegex(ci_jobs.JobError, "not a file the job hands over"):
+            ci_jobs.take_dataset(self.archive, self.used, self.expected)
+
+    def test_a_digest_that_is_not_the_jobs(self):
+        ci_jobs.pack("synthea", self.archive, self.made)
+        with patch.object(ci_jobs, "promised", lambda job: "0" * 64), self.assertRaisesRegex(ci_jobs.JobError, "not the file the job wrote"):
+            ci_jobs.take_dataset(self.archive, self.used, self.expected)
+        self.assertFalse((self.used / "data/synthea").exists())
+
+    def test_the_canonical_data_is_that_of_the_generator(self):
+        """The settings of the list are the generator's defaults: a change of one needs the other."""
+        settings = json.loads(ci_jobs.DATASET.read_text())["settings"]
+        script = (ROOT / "scripts/generate_synthea.sh").read_text()
+        for name, key in (("SYNTHEA_VERSION", "version"), ("SYNTHEA_SHA256", "jar_sha256"), ("POPULATION", "population"), ("SEED", "seed"),
+                          ("REFERENCE_DATE", "reference_date"), ("STATE", "state"), ("CITY", "city")):
+            self.assertEqual(re.search(rf'^{name}="\$\{{{name}:?-([^}}]*)\}}"', script, re.M)[1], str(settings[key]))
+        self.assertEqual((settings["clinician_seed"], settings["end_date"], settings["timezone"]), (settings["seed"], settings["reference_date"], "UTC"))
+
+
+class Inputs(unittest.TestCase):
+    """What a job brings in before it works without network."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.store = Path(temp.name)
+        self.right = hashlib.sha256(b"right").hexdigest()
+
+    def test_a_pinned_file(self):
+        with patch.object(ci_inputs, "get", side_effect=AssertionError("the network")):
+            with self.assertRaisesRegex(ci_inputs.InputError, "not in the store"):
+                ci_inputs.pinned("a", ["u"], self.right, False, self.store)
+            (self.store / "a").write_bytes(b"right")
+            self.assertEqual(ci_inputs.pinned("a", ["u"], self.right, False, self.store), b"right")
+            (self.store / "a").write_bytes(b"wrong")
+            with self.assertRaisesRegex(ci_inputs.InputError, "another digest"):
+                ci_inputs.pinned("a", ["u"], self.right, False, self.store)
+        self.assertFalse((self.store / "a").exists())
+        with patch.object(ci_inputs, "get", return_value=(b"wrong", None)), self.assertRaisesRegex(ci_inputs.InputError, "another digest"):
+            ci_inputs.pinned("a", ["u"], self.right, True, self.store)
+        self.assertFalse((self.store / "a").exists())
+        (self.store / "a").write_bytes(b"wrong")     # a cache with another content: the source is asked again
+        with patch.object(ci_inputs, "get", return_value=(b"right", None)):
+            self.assertEqual(ci_inputs.pinned("a", ["u"], self.right, True, self.store), b"right")
+
+    def ndc(self, rows=100, columns=None, date="2026-01-02", members=None, now="2026-01-03", reviewed=None, extra=b""):
+        rules = {**ci_inputs.PINS["ndc"], "reviewed": {"published": "2026-01-01T00:00:00+00:00", "sha256": reviewed or "0" * 64, "packages": 100}}
+        columns = columns or rules["columns"]
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for name in members or rules["members"]:
+                z.writestr(zipfile.ZipInfo(name), b"\t".join(c.encode() for c in columns) + b"\r\n" + (b"\t" * (len(columns) - 1) + b"x\r\n") * rows + extra)
+        when = {None: None}.get(date, date and datetime.fromisoformat(f"{date}T00:00:00+00:00"))
+        self.data = out.getvalue()
+        return ci_inputs.ndc_problems(self.data, when, datetime.fromisoformat(f"{now}T00:00:00+00:00"), rules)
+
+    def test_an_update_of_the_ndc_directory_and_what_is_not_one(self):
+        self.assertEqual(self.ndc(), [])
+        self.assertEqual(self.ndc(rows=104), [])
+        same = hashlib.sha256(self.data).hexdigest()
+        self.assertEqual(self.ndc(rows=104, date="2026-01-01", reviewed=same), [])
+        for said, options in (("the date did not", {"date": "2026-01-01"}), ("or the date alone", {"rows": 104, "reviewed": same}), ("older", {"date": "2025-12-31"}),
+                              ("future", {"date": "2026-02-01"}), ("no publication date", {"date": None}), ("120 packages", {"rows": 120}),
+                              ("90 packages", {"rows": 90}), ("other columns", {"columns": ["A", "B"]}), ("other files", {"members": ["package.txt"]}),
+                              ("number of columns", {"extra": b"a\tb\r\n"})):
+            with self.subTest(said):
+                self.assertIn(said, "; ".join(self.ndc(**options)))
+        rules = ci_inputs.PINS["ndc"]
+        self.assertIn("not a readable zip", "; ".join(ci_inputs.ndc_problems(b"<html>", datetime.fromisoformat("2027-01-01T00:00:00+00:00"),
+                                                                             datetime.fromisoformat("2027-01-01T00:00:00+00:00"), rules)))
+
+    def test_the_pins(self):
+        pins, dockerfile = ci_inputs.PINS, (ROOT / "dashboard/Dockerfile").read_text()
+        self.assertEqual(pins["duckdb"]["version"], campaign_gate.locked()["duckdb"])
+        for name, pin in pins["duckdb"]["files"].items():
+            self.assertIn(f"--checksum=sha256:{pin['sha256']} \\\n    {pin['url']} ", dockerfile, name)
+        conformance = (ROOT / "fhir/conformance.py").read_text()
+        self.assertIn(pins["conformance"]["commit"], conformance)
+        sys.path.insert(0, str(ROOT / "fhir"))
+        import validate
+        wanted = {p for packages, _ in validate.IGS.values() for p in packages if "#" in p}
+        self.assertLessEqual(wanted, set(pins["fhir_packages"]))
+        for digest in [*pins["fhir_packages"].values(), pins["conformance"]["tests_sha256"], pins["ndc"]["reviewed"]["sha256"]]:
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+
+class Isolation(unittest.TestCase):
+    """The rules for the services, and that no step that works on data keeps a way out. The isolation itself is tried
+    on the runner (scripts/ci_isolation.py probe)."""
+    def service(self, name="fhir-gateway", **change):
+        good = {"cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "mem_limit": 2**30, "memswap_limit": 2**30, "pids_limit": 512,
+                "cpus": 4, "read_only": True, "networks": {"default": None, "fhir-internal": None}, "environment": {"TOKEN_AUDIENCE": "x"},
+                "ports": [{"host_ip": "127.0.0.1", "published": "8092"}], "volumes": [{"type": "bind", "source": str(ROOT / "fhir"), "target": "/x", "read_only": True}]}
+        return ci_isolation.problems_of(name, ci_isolation.described({**good, **change}))
+
+    def test_each_rule(self):
+        self.assertEqual(self.service(), [])
+        mount = {"type": "bind", "source": str(ROOT / "fhir"), "target": "/x", "read_only": True}
+        for change in ({"cap_drop": []}, {"cap_add": ["CHOWN"]}, {"privileged": True}, {"pid": "host"}, {"network_mode": "host"}, {"devices": ["/dev/kvm"]},
+                       {"security_opt": []}, {"mem_limit": 0}, {"mem_limit": 2**40, "memswap_limit": 2**40}, {"memswap_limit": -1}, {"pids_limit": None}, {"cpus": None},
+                       {"ports": [{"published": "1"}]}, {"ports": [{"host_ip": "0.0.0.0", "published": "1"}]},
+                       {"volumes": [{**mount, "source": "/var/run/docker.sock"}]}, {"volumes": [{**mount, "read_only": False}]},
+                       {"volumes": [{**mount, "source": "/home"}]}, {"volumes": [{**mount, "source": str(ROOT)}]},
+                       {"environment": {"GITHUB_TOKEN": "x"}}, {"environment": {"CLIENT_SECRET": "x"}}, {"networks": {"outside": None}}, {"read_only": False}):
+            with self.subTest(change=change):
+                self.assertTrue(self.service(**change))
+        internal = {"networks": {"fhir-internal": None}, "ports": []}
+        self.assertEqual(self.service("fhir-server", **internal), [])
+        for change in ({"networks": {"default": None}}, {"ports": [{"host_ip": "127.0.0.1", "published": "8080"}]}):
+            self.assertTrue(self.service("fhir-server", **{**internal, **change}))
+        self.assertEqual(self.service("fhir-db", cap_add=["CHOWN", "SETUID"], read_only=False), [])
+        self.assertTrue(self.service("fhir-db", cap_add=["SYS_ADMIN"]))
+
+    def test_the_networks_and_unknown_services(self):
+        good = {"fhir-internal": {"internal": True}, "default": {"driver_opts": {"com.docker.network.bridge.enable_ip_masquerade": "false"}}}
+        self.assertEqual(ci_isolation.networks_problems(good), [])
+        self.assertEqual(len(ci_isolation.networks_problems({})), 2)
+        self.assertEqual(len(ci_isolation.networks_problems({**good, "fhir-internal": {}})), 1)
+        self.assertIn("new: not checked, because this program does not know it", ci_isolation.config_problems({"services": {"new": {}}, "networks": good}))
+
+    def test_the_stand_ins_change_only_the_program(self):
+        text = (ROOT / "docker-compose.probe.yml").read_text()
+        self.assertNotRegex(text, r"(?m)^\s*(networks|ports|volumes|mem_limit|pids_limit|cap_\w+|security_opt|read_only|tmpfs|cpus|privileged):")
+
+    def test_after_the_way_out_is_closed(self):
+        """Every step of the heavy jobs that works on data has the shell without network, but the one named here."""
+        action = yaml.safe_load((ROOT / ".github/actions/stack/action.yml").read_text())["runs"]["steps"]
+        jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+        closed = next(i for i, s in enumerate(action) if s.get("name", "").startswith("Close the way out"))
+        self.assertFalse([s["name"] for s in action[:closed] if "make " in s.get("run", "") or "compose create" in s.get("run", "")])
+        offline = "bash scripts/ci_offline.sh {0}"
+        steps = action[closed + 1:] + [s for j in ("data", "provider-api", "prior-auth", "validation", "closing") for s in jobs[j]["steps"]]
+        network = [s["name"] for s in steps if "make " in s.get("run", "") and s.get("shell") != offline]
+        self.assertEqual(network, ["Data quality history"])
+        self.assertEqual([s["name"] for s in steps if "token" in str(s.get("env", "")).lower()], ["Data quality history"])
+        # The order in both places: rules, firewall and stand-ins before anything starts.
+        for where in (action, jobs["inputs"]["steps"]):
+            text = next(s["run"] for s in where if s.get("name", "").startswith("Close the way out"))
+            self.assertLess(text.index("firewall"), text.index("probe"))
+
+    def test_the_wrapper(self):
+        text = (ROOT / "scripts/ci_offline.sh").read_text()
+        for part in ("IPAddressDeny=any", "MemoryMax=", "TasksMax=", "MemorySwapMax=0"):
+            self.assertIn(part, text)
+        done = subprocess.run(["bash", "scripts/ci_offline.sh", "Makefile"], cwd=ROOT, env={"PATH": "/usr/bin:/bin", "GITHUB_TOKEN": "x"}, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stderr), (1, "Not run: the step would have GITHUB_TOKEN\n"))
+
+    def test_the_validator_has_no_network(self):
+        sys.path.insert(0, str(ROOT / "fhir"))
+        import validate
+        with tempfile.TemporaryDirectory() as temp, patch.dict("os.environ", {"JAVA_HOME": temp, "HOME": temp}):
+            (Path(temp) / ".fhir").mkdir()
+            command = validate.isolation(Path("data/fhir_validation"), "n/a")
+            for a, b in (("--network", "none"), ("--cap-drop", "ALL"), ("--pull", "never"), ("--security-opt", "no-new-privileges")):
+                self.assertEqual(command[command.index(a) + 1], b)
+            self.assertIn("--read-only", command)
+            self.assertIn('"prohibitNetworkAccess": true', (Path(temp) / ".fhir/fhir-settings.json").read_text())
+            with self.assertRaises(SystemExit):
+                validate.isolation(Path("data/x"), "https://tx.example")
+
+    def test_our_images_install_only_locked_packages(self):
+        for path in ("fhir/gateway", "dashboard"):
+            dockerfile = (ROOT / path / "Dockerfile").read_text()
+            self.assertIn("--no-deps --require-hashes", dockerfile)
+            locked = campaign_gate.locked(ROOT / path / "requirements.lock")
+            lines = [l for l in (ROOT / path / "requirements.lock").read_text().splitlines() if l and not l.startswith("#")]
+            self.assertEqual(len(lines), len(locked))
+        wanted = dict(re.findall(r"^([\w-]+)==(\S+)$", (ROOT / "dashboard/requirements.txt").read_text(), re.M))
+        self.assertEqual(wanted, {n: locked[n] for n in wanted})
+        self.assertNotRegex((ROOT / "legacy_db/Dockerfile").read_text(), r"apt-get")
+
+
+class Repeat(unittest.TestCase):
+    """The compiler's fold over the levels of `repeat`: pre-order, the bound on the levels, and nesting that does not grow."""
+    def test_order_and_bound(self):
+        import duckdb
+        sys.path.insert(0, str(ROOT / "fhir"))
+        from sof_duckdb import compiler
+        def chain(depth):
+            return {"linkId": f"d{depth}", **({"item": [chain(depth - 1)]} if depth else {})}
+        trees = [{"item": [{"linkId": "1", "item": [{"linkId": "1.1", "item": [{"linkId": "1.1.1"}]}, {"linkId": "1.2"}],
+                            "answer": [{"item": [{"linkId": "1.a"}]}]}, {"linkId": "2"}]}, {"item": [chain(14)]}, {}]
+        con = duckdb.connect()
+        con.execute("CREATE TABLE r (resource JSON)")
+        for i, tree in enumerate(trees):
+            con.execute("INSERT INTO r VALUES (?)", [json.dumps({"resourceType": "Questionnaire", "id": str(i), **tree})])
+        def ids(paths):
+            sql = compiler.compile_view({"resource": "Questionnaire", "select": [{"repeat": paths, "column": [{"name": "l", "path": "linkId"}]}]}, "r", typed=False)
+            return [json.loads(x) for x, in con.execute(sql).fetchall()], sql
+        deep = [f"d{14 - i}" for i in range(compiler.REPEAT_DEPTH)]
+        self.assertEqual(ids(["item"])[0], ["1", "1.1", "1.1.1", "1.2", "2", *deep])
+        self.assertEqual(ids(["item", "answer.item"])[0], ["1", "1.1", "1.1.1", "1.2", "1.a", "2", *deep])
+        with patch.object(compiler, "REPEAT_DEPTH", 3):
+            self.assertEqual(ids(["item"])[1].count("lambda"), sql_lambdas := ids(["item"])[1].count("lambda"))
+        self.assertEqual(ids(["item"])[1].count("lambda"), sql_lambdas)
+
+
+class Results(unittest.TestCase):
+    """In DuckDB 2.0 a result that was not read to its end blocks the next relation or registration of its
+    connection. fetchone() leaves one like that, so the scripts read all of a DuckDB result."""
+    def offending(self, source: str) -> list[int]:
+        found = []
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "fetchone":
+                call = node.func.value
+                while isinstance(call, (ast.Call, ast.Attribute)):
+                    call = call.func if isinstance(call, ast.Call) else call.value
+                if not (isinstance(call, ast.Name) and call.id in POSTGRES_NAMES):
+                    found.append(node.lineno)
+        return found
+
+    def test_what_is_found(self):
+        self.assertEqual(self.offending("con.execute('x').fetchone()\nself.con.sql('x').fetchone()\npg.execute('x').fetchone()\n"), [1, 2])
+
+    def test_no_script_leaves_a_result_unread(self):
+        for path in subprocess.run(["git", "ls-files", "ingestion/*.py", "scripts/*.py", "fhir/*.py", "perf/*.py", "dashboard/*.py",
+                                    "spikes/inferno/*.py", "dbt/*.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
+            source = (ROOT / path).read_text()
+            if not path.startswith(("fhir/gateway/", "fhir/auth/")) and re.search(r"^\s*(?:import|from) (?:duckdb|lakehouse)\b", source, re.M):
+                self.assertEqual(self.offending(source), [], path)
+
+
+if __name__ == "__main__":
+    unittest.main()

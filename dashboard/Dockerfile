@@ -1,15 +1,19 @@
 # The data quality history dashboard (Streamlit), reading the lakehouse read-only.
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 WORKDIR /app
-COPY dashboard/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt \
-    # The DuckLake and Postgres extensions, so the container needs no download.
-    && python -c "import duckdb; c = duckdb.connect(); c.execute('INSTALL ducklake'); c.execute('INSTALL postgres')"
+COPY dashboard/requirements.lock /tmp/requirements.lock
+RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.lock
+# The DuckLake and Postgres extensions, by digest (scripts/ci_inputs.json has the same), so the container downloads nothing.
+ADD --checksum=sha256:38da09c6a8949ff41fdd711d677d5d877f24d93fca5d33e15590f046a86d1214 \
+    https://extensions.duckdb.org/v1.5.6/linux_amd64/ducklake.duckdb_extension.gz /tmp/extensions/
+ADD --checksum=sha256:f3720b2c67f770b1060f39d01c7b0127ef9135bc045e7f1dbb82de472664e544 \
+    https://extensions.duckdb.org/v1.5.6/linux_amd64/postgres_scanner.duckdb_extension.gz /tmp/extensions/
 COPY ingestion/lakehouse.py dashboard/data.py dashboard/app.py /app/
 
 RUN useradd --uid 1000 --create-home dashboard \
-    && mkdir -p /home/dashboard/.duckdb && cp -r /root/.duckdb/extensions /home/dashboard/.duckdb/ \
+    && mkdir -p /home/dashboard/.duckdb/extensions/v1.5.6/linux_amd64 \
+    && gunzip /tmp/extensions/*.gz && mv /tmp/extensions/* /home/dashboard/.duckdb/extensions/v1.5.6/linux_amd64/ \
     && chown -R dashboard /home/dashboard/.duckdb
 USER dashboard
 

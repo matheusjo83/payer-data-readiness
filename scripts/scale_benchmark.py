@@ -379,8 +379,8 @@ def count_pairs(con, people) -> dict:
     for name, source in (("legacy_people", "legacy"), ("pbm_people", "pbm")):
         con.execute(f"CREATE TABLE {name} AS SELECT * EXCLUDE (source_dataset) FROM people "
                     f"WHERE source_dataset = '{source}' ORDER BY unique_id")
-    counts = {"records": {"legacy": con.execute("select count(*) from legacy_people").fetchone()[0],
-                          "pbm": con.execute("select count(*) from pbm_people").fetchone()[0]}}
+    counts = {"records": {"legacy": con.execute("select count(*) from legacy_people").fetchall()[0][0],
+                          "pbm": con.execute("select count(*) from pbm_people").fetchall()[0][0]}}
     for kind, module, tables, link_type in (
         ("link", "identity_matches_splink", ["legacy_people", "pbm_people"], "link_only"),
         ("dedupe", "identity_pbm_duplicates_splink", ["pbm_people"], "dedupe_only"),
@@ -431,13 +431,13 @@ def blocking_completeness(pairs: dict) -> dict:
             from ({true_pairs[kind]}) p
             join people l on l.unique_id = p.id_l and l.source_dataset = 'pbm'
             join people r on r.unique_id = p.id_r and r.source_dataset = '{"legacy" if kind == "link" else "pbm"}'""")
-        total = con.execute(f"select count(*) from ({true_pairs[kind]})").fetchone()[0]
+        total = con.execute(f"select count(*) from ({true_pairs[kind]})").fetchall()[0][0]
         rows = []
         for i, rule in enumerate(rules):
             any_so_far = " or ".join(f"coalesce(rule_{j}, false)" for j in range(i + 1))
             alone, cumulative = con.execute(
                 f"select count(*) filter (where coalesce(rule_{i}, false)), count(*) filter (where {any_so_far}) "
-                "from covered").fetchone()
+                "from covered").fetchall()[0]
             counted = pairs[kind][i]
             rows.append({"rule": rule_name(rule), "true_pairs_by_rule": alone, "true_pairs_cumulative": cumulative,
                          "pair_completeness": round(cumulative / total, 4) if total else None,
@@ -729,7 +729,7 @@ def snapshot(report: dict, out: Path, seeds: dict | None = None) -> dict:
     # Without the review decisions, splink_reviewed is the model itself: left out.
     metrics = [x for x in qh.from_reports(read) + qh.from_lakehouse(con) if x["dimension"] != "splink_reviewed"]
     for kind, table in (("link", "gold.identity_matches_splink"), ("dedupe", "gold.identity_pbm_duplicates_splink")):
-        metrics.append(qh.metric("scale", "scored_pairs", con.execute(f"select count(*) from {table}").fetchone()[0],
+        metrics.append(qh.metric("scale", "scored_pairs", con.execute(f"select count(*) from {table}").fetchall()[0][0],
                                  kind))
     metrics += scale_metrics(report)
     synthea = evidence.generation_params("synthea") or {}

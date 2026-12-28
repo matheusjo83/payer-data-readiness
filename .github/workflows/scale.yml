@@ -22,9 +22,8 @@
 # baseline of a release needs; terminology_week reuses an ISO week's code system
 # cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused).
 #
-# Run by hand (Actions > Scale benchmark > Run workflow), and when a draft pull request
-# that changes the benchmark is marked ready for review. Not on every push: at 30x it takes far longer than
-# the CI. Runs of one ref cancel each other (concurrency): repeated runs of a
+# Only run by hand (Actions > Scale benchmark > Run workflow), once, on the commit that is the candidate: at 30x it
+# takes hours. The CI then asks for its evidence (scripts/campaign_gate.py) and fails without it. Runs of one ref cancel each other (concurrency): repeated runs of a
 # stage go one after the other.
 name: Scale benchmark
 
@@ -62,18 +61,6 @@ on:
       api_budget_minutes:
         description: Time allowed for each database's publish (the load stops there and reports how far it got)
         default: "120"
-  # Once, when a draft is marked ready: it runs the pipeline three times, up to six hours each. For a
-  # later push, run it by hand. No other event starts it, not even to skip its jobs: every run
-  # of this workflow, whatever it did, goes into the quality history's archive, which only grows.
-  pull_request:
-    types: [ready_for_review]
-    paths:
-      - scripts/scale_benchmark.py
-      - scripts/scale_api.py
-      - scripts/scale_check.py
-      - scripts/evidence.py
-      - legacy_db/seed/simulate_changes.py
-      - .github/workflows/scale.yml
 
 permissions:
   contents: read
@@ -174,7 +161,11 @@ jobs:
           key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        env:
+          REF: ${{ inputs.pipeline_ref }}
+        run: |
+          # Another ref brings its own requirements, for which there may be no lock.
+          if [ -n "$REF" ]; then pip install -r requirements.txt; else pip install --no-deps --require-hashes -r requirements.lock; fi
 
       - name: Runner
         run: |
@@ -184,7 +175,7 @@ jobs:
 
       # Synthea's base population: the benchmark does not scale it.
       - name: Generate Synthea data
-        run: make synthea
+        run: make synthea-isolated
 
       - name: Scale benchmark
         env:

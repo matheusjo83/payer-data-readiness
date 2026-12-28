@@ -1,11 +1,18 @@
 # The tools a job of the CI workflow needs and, if asked, its own copy of the pipeline's state, built
 # from nothing: each job that needs the lakehouse or the FHIR servers has them to itself.
+#
+# In two parts. First, with network: everything from outside is brought in and checked by digest, and the
+# images are built. Then the way out is closed, for the containers and for the steps (scripts/ci_offline.sh is
+# their shell), and that is tried with harmless stand-ins before any service starts.
 name: Pipeline stack
 description: Tools, dependencies and, if asked, the lakehouse and the published FHIR servers
 inputs:
   state:
     description: tools, services (empty databases), lakehouse (up to gold) or fhir (gold published to both HAPI servers)
     default: tools
+  needs:
+    description: toJSON(needs) of the job, with the digest of what each job before it handed over
+    default: "{}"
 
 runs:
   using: composite
@@ -14,78 +21,110 @@ runs:
       with:
         python-version: "3.12"
         cache: pip
+        cache-dependency-path: requirements.lock
 
     - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
         java-version: "17"
 
-    # Synthea and the HL7 validator are pinned in these scripts; the cache key
-    # changes when either version does.
-    # Its own key: the benchmarks cache only Synthea, and a shared key let them save an
-    # entry without the HL7 validator, which CI then downloaded on every run.
-    # Only the job `validation` saves the caches: it is the one that needs all that is in them.
-    - name: Cache tool jars
-      if: inputs.state != 'tools' && github.job == 'validation'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: tools/*.jar
-        key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
-
-    - name: Restore tool jars
-      if: inputs.state != 'tools' && github.job != 'validation'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: tools/*.jar
-        key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
-
-    # Code system releases (CMS ICD-10-CM, pinned by SHA-256; FDA NDC Directory, the
-    # current one). Keyed by the week, so the NDC Directory is at most a week old.
-    - name: Week
-      id: week
-      shell: bash
-      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-    - name: Cache code system releases
-      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          data/terminology/*.zip
-          data/terminology/*.modified
-        key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
-
     - name: Install Python dependencies
       shell: bash
-      run: pip install -r requirements.txt
+      run: pip install --no-deps --require-hashes -r requirements.lock
 
-    - name: Start legacy database and lakehouse catalog
-      if: inputs.state == 'services'
-      shell: bash
-      run: make up
+    # What is pinned (scripts/ci_inputs.json). A cache is not trusted: every file is checked where it is used.
+    - name: Restore the inputs
+      if: inputs.state != 'tools'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: data/ci_inputs/pinned
+        key: ci-inputs-${{ hashFiles('scripts/ci_inputs.json', 'fhir/validate.py', 'ingestion/load_terminology.py') }}
 
-    # Synthea needs no service, so it generates while the images are built and the servers boot; they
-    # take a while, and publishing waits for them. fhir-up also builds the image of the gateways and
-    # the authorization server.
-    - name: Start the services and generate the data
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      with:
+        name: synthea-dataset
+        path: handed-over
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      with:
+        name: ci-inputs
+        path: handed-over
+
+    # The files of the jobs `synthea` and `inputs`, by the digest each job gave as its output.
+    - name: Data of this run
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+      run: |
+        python scripts/ci_jobs.py dataset handed-over/synthea.tar
+        python scripts/ci_jobs.py inputs handed-over/inputs.tar
+        rm -r handed-over
+
+    - name: Inputs from outside, by digest
+      if: inputs.state != 'tools'
       shell: bash
       env:
         STATE: ${{ inputs.state }}
       run: |
-        make synthea > "$RUNNER_TEMP/synthea.log" 2>&1 &
-        synthea=$!
+        case "$STATE/$GITHUB_JOB" in
+          services/*) groups="duckdb" ;;
+          fhir/data) groups="duckdb terminology conformance" ;;
+          *) groups="duckdb terminology validator packages" ;;
+        esac
+        python scripts/ci_inputs.py fetch $groups
+        if [ "$STATE" != services ]; then python scripts/ci_inputs.py place ndc; fi
+
+    - name: Images
+      if: inputs.state != 'tools'
+      shell: bash
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
+        case "$STATE" in fhir) profile=api ;; services) profile=dashboard ;; *) profile= ;; esac
+        echo "COMPOSE_PROFILES=$profile" >> "$GITHUB_ENV"
+        bash scripts/ci_images.sh $profile
+
+    - name: Close the way out, and try it with stand-ins
+      if: inputs.state != 'tools'
+      shell: bash
+      run: |
+        python scripts/ci_isolation.py firewall
+        python scripts/ci_isolation.py config
+        python scripts/ci_isolation.py probe
+        python scripts/ci_watch.py start
+
+    # Created and not started: the rules are checked on the containers themselves.
+    - name: Check the containers before they start
+      if: inputs.state != 'tools'
+      shell: bash scripts/ci_offline.sh {0}
+      run: |
+        mkdir -p data/fhir_auth/endpoints data/fhir_auth/gateway data/lakehouse
+        docker compose create --no-build --pull never
+        python scripts/ci_isolation.py containers
+
+    - name: Start legacy database and lakehouse catalog
+      if: inputs.state == 'services'
+      shell: bash scripts/ci_offline.sh {0}
+      run: make up
+
+    - name: Start the services and generate the data
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash scripts/ci_offline.sh {0}
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
         make up
         if [ "$STATE" = fhir ]; then
           make fhir-up
         fi
         make seed pbm
-        wait "$synthea" || { cat "$RUNNER_TEMP/synthea.log"; echo "Synthea failed" >&2; exit 1; }
-        tail -n 3 "$RUNNER_TEMP/synthea.log"
 
     - name: Ingest into bronze
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      shell: bash
+      shell: bash scripts/ci_offline.sh {0}
       run: make ingest
 
     # Pushes the CDC slot past its WAL cap and checks the alert, the loss and the
@@ -94,17 +133,17 @@ runs:
     # hands its lakehouse to the quality history.
     - name: Replication slot drill
       if: github.job == 'data'
-      shell: bash
+      shell: bash scripts/ci_offline.sh {0}
       run: make slot-drill
 
     # make dbt keeps the full build's results in data/dbt_run_results.json for
     # the reports: later steps run dbt on selections, which overwrite run_results.json.
     - name: dbt build
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      shell: bash
+      shell: bash scripts/ci_offline.sh {0}
       run: make dbt
 
     - name: Publish to the FHIR servers
       if: inputs.state == 'fhir'
-      shell: bash
+      shell: bash scripts/ci_offline.sh {0}
       run: make fhir-publish
