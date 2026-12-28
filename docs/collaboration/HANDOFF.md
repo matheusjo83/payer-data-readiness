@@ -2,8 +2,10 @@
 
 ## Current state: Phase 13
 
-- Branch `phase-13`, **local only**, from `659ffa0` (v3.10.0). Use `git log main..phase-13`. Nothing was
-  pushed; the user reviews the texts first, because the repository is public.
+- Branch `phase-13`, from `659ffa0` (v3.10.0), frozen at `0c84db5`: draft pull request 53. Its light CI passed, and
+  `pipeline` is red on purpose. Nothing else goes to it without a new decision.
+- Branch `phase-13-integration`, from `0c84db5`, for the second draft pull request, **into `phase-13`**: E1 to E3, the
+  rebuild of Synthea and the CI that works without network. It replaces an earlier local branch.
 - The [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline) has the scope, the acceptance
   and the state of each item. The [work log](WORK_LOG.md) has what was run and what was not. The contract
   is in [ADR 0013](../adr/0013-security-contract.md), the next runs and the CI in the
@@ -14,23 +16,20 @@
   Marking it ready for review runs everything, with the scale benchmark at 1x, 10x and 30x.
 - Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
   all offline, and `make security-contract-mutations` (20 to 45 s). All are in the job `offline` of the CI.
-- **The CI workflow was rewritten and has never run on GitHub.** Watch the first run: the hand-over of
-  the lakehouse to `closing` (a dump of the catalog), the validator in three jobs, and the times. The
-  tests cover the structure and the scripts, not GitHub itself.
+- What was compared, how, and what was not: [equivalence matrix](../equivalence.md).
 - Evidence is in the user's local evidence directory, outside the repository.
 
 ### Next, each with its own approval
 
-1. Push the branch and open the first pull request: it is the first run of the new CI.
-2. E1, isolated (`spikes/synthea/isolated_run.sh`), compared with `scripts/compare_synthea.py`.
-3. DuckDB 2.0.1 alone, with the files already verified (`spikes/engine/check_engine.py`).
-4. The rebuild of Synthea, then E2.
-5. The engine on the pipeline (E3), only after 3.
-6. The inventory of the whole baseline and the expected identities (`security/contract/trust.json`).
+1. The complete CI by hand on the frozen commit ([plan](../phase-13-plan.md#7-the-first-complete-ci-and-the-scale-campaigns)).
+   It ends red, for the missing campaign and the check of the codes: read the result of each job.
+2. The scale campaign by hand on the candidate; a way to check the codes; the protection of `main`.
+3. DuckDB 2.0.1 with the FHIR servers.
+4. The inventory of the whole baseline and the expected identities (`security/contract/trust.json`).
 
 Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
-attestation of its build); the native binary that dbt downloads during installation (keep and register, or pin
-an earlier dbt); whether to protect `main`, which today requires no check.
+attestation of its build); the native binary that dbt downloads during installation (the proposal is to stay on 1.12
+and leave it out, [plan](../phase-13-plan.md#6-dbt-and-its-native-parser)); whether to protect `main`, which today requires no check.
 
 What stays as it is until the user decides otherwise: the provenance rule is not relaxed; the equivalence
 with other environments is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no

@@ -336,11 +336,13 @@ not to the server image. While a component is pending, the whole solution is not
 | | Engine | Synthea | Time zone | State |
 |---|---|---|---|---|
 | E0 | DuckDB 1.5.6 | official | Brasília (UTC-3) | the local campaigns up to v3.10.0; historical |
-| E1 | DuckDB 1.5.6 | official | UTC | record counts and digests of the generated files exist; the pipeline's results on them do not |
-| E2 | DuckDB 1.5.6 | rebuilt | UTC | not run |
-| E3 | DuckDB 2.0.x | rebuilt | UTC | not run |
+| E1 | DuckDB 1.5.6 | official | UTC | **done** (2026-12-27): the control, with one thread ([plan](phase-13-plan.md#e1-the-control-2026-12-27)) |
+| E2a | DuckDB 1.5.6 | rebuilt from the public source | UTC | ran, **not accepted**: [other data](phase-13-plan.md#e2a-the-rebuild-from-the-public-source-2026-12-27) |
+| E2b | DuckDB 1.5.6 | rebuilt, with the official simulation resources | UTC | **accepted** for what this project uses ([plan](phase-13-plan.md#e2b-the-rebuild-with-those-resources-2026-12-27)) |
+| E3a | DuckDB 2.0.1 | official, the files of E1 | UTC | [the same decisions](phase-13-plan.md#5-duckdb-201-on-the-pipeline-e3-2026-12-27); scores differ after the 14th digit |
+| E3b | DuckDB 2.0.1 | the files of E2b | UTC | the same as E3a |
 
-- E0 to E1 shows the effect of the time zone, E1 to E2 that of the rebuild, and E2 to E3 that of the
+- E0 to E1 shows the effect of the time zone, E1 to E2b that of the rebuild, and E1 to E3a that of the
   engine. PyArrow, dbt-duckdb and the extensions change with the engine: every other changed
   dependency is recorded, and a difference calls for further runs that isolate its cause.
 - Running a component with pending findings needs its own approval, and isolation.
@@ -356,10 +358,10 @@ minutes. It has not run on GitHub.
 
 | ID | Done, locally | Still to do |
 |---|---|---|
-| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the check of an engine, with its reference on 1.5.6 | the new engine, first alone and then on the pipeline (E3); the pins |
-| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run ready | E1, the rebuild, E2 |
-| 13.3 | contract 2.0.0, reviewed; scanner run and read on a real public artifact, for two architectures | the inventory of the whole baseline, the expected identities, decisions on findings, the first evaluation of a release |
-| 13.4 | the CI divided into jobs | its first run on GitHub; the joint validation; the release |
+| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the new engine tested alone and on the pipeline, with a budget of threads; the memory of nested `repeat`, corrected in the compiler | the FHIR servers; the pins |
+| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run; E1, E2a and E2b | whether the generator stays the official one |
+| 13.3 | contract 2.0.0, reviewed; scanner run and read on a real public artifact, for two architectures; the public attestations of what the CI uses, and the [alternatives](phase-13-plan.md#8-programs-of-others-without-proof-of-their-build) | the inventory of the whole baseline, the expected identities, decisions on findings, the first evaluation of a release |
+| 13.4 | the CI divided into jobs; the campaign's evidence, the pinned inputs, and the work without network, tried with stand-ins | the scale campaign; a check of the codes;  the joint validation; the release |
 
 ## Future perspectives (not planned)
 

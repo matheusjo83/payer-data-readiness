@@ -1,9 +1,14 @@
 # Phase 13: design of the next steps
 
-Plans, except section 3. No run described in sections 1 and 2 has been made, and each needs its own approval
+Plans, and what came of them. The official Synthea ran twice in UTC and the rebuild exists (2026-12-27);
+E1 to E3 have run: sections 1 and 5, and the
+[equivalence matrix](equivalence.md)
 ([backlog](backlog.md#phase-13--candidate-v3110-security-baseline)).
 
 ## 1. Rebuild of Synthea v4.0.0 (13.2, run E2)
+
+**Done on 2026-12-27:** [the rebuild](../spikes/synthea/rebuild/README.md), equal in two builds. What
+follows is the plan it came from; the README has what was used.
 
 ### What the source and the official file show
 
@@ -73,10 +78,85 @@ every bundled library have to be reviewed.
 
 E1 and E2 use the same seeds, dates and time zone. For every resource type: the same count and the
 same set of records after sorting the lines. The two types already known to vary between runs
-(`CarePlan`, `AllergyIntolerance`) are first measured with the official JAR run twice. A difference
+(`CarePlan`, `AllergyIntolerance`) were measured first, below. The narrative of each Patient
+names the version of Synthea, and differs too. A difference
 only in the form of the JSON is reported as such; one of content stops the work.
 `scripts/compare_synthea.py` makes this comparison and has been checked on the existing dataset against
 itself (611,144 records, about two seconds).
+
+### The official JAR in UTC (2026-12-27)
+
+Two runs in the sandbox, with the pinned JAR, OpenJDK 17.0.21.1 and the settings of the dataset: 609,078
+records each, in 24 files, and **equal in all 24**. They took 243 s and 163 s, with 5.7 GB at the most.
+
+Against the seven UTC runs of 2026-12-23, 22 files are equal and two differ. The known variation was
+written down before the runs, but `CarePlan` had never varied in UTC. So the difference was not
+accepted until its content was seen: a run with one thread gave all 24 digests of one of the earlier
+runs, and was compared record by record.
+
+- `CarePlan`: 3 of 1,699 plans have "Allergy education" once or twice. The narrative lists the
+  activities, and changes with them. The rest of each plan is equal.
+- `AllergyIntolerance`: 4 of 700 have or lack the severity of their reactions. Nothing else.
+
+Which of these comes out depends on how the JVM runs: heap and threads. The same conditions gave the same
+bytes every time. Nothing was normalized but the order of the lines.
+
+### E1, the control (2026-12-27)
+
+The canonical data is generated with **one thread** (`THREADS=1`). It gave again the same bytes in all 24 files
+as the earlier runs with one thread, under other limits of memory and processors.
+
+`spikes/engine/isolated_pipeline.sh` then ran the pipeline twice in the sandbox: the generators of the legacy
+and PBM data, the first CDC load, dbt, the SQL on FHIR conformance, the blocking analysis, a batch of changes, the
+next sync, the incremental and the full dbt build, and the reconciliation with PostgreSQL.
+
+- dbt: 402 nodes, none failed, 6 warnings that test the planted quality issues. The same after the changes.
+- The published identity figures again: 97.33% recall, no wrong link, 93 in review; 98.33% after review; dedupe 96.81%.
+- Between the two runs only times and identifiers of a run differ. Every score is equal in all its digits.
+- 92 to 110 s and 3.0 to 3.1 GB of memory (without the page cache), with 4 processors.
+
+Not covered: the FHIR servers and gateways, their validation, the slot drill, Airflow and the dashboard. PostgreSQL's
+locale was C.UTF-8.
+
+### E2a, the rebuild from the public source (2026-12-27)
+
+The first rebuild gave the same bytes twice, and **other data than the official JAR**: 569,749 records, 558 patients
+instead of 556, and other claims, amounts and diagnoses. **E2a is not accepted**, and is kept as it is.
+
+The official distribution has additional simulation resources that the public source does not have. An earlier
+reading of the file missed them. Two diagnostic runs, one that takes them out of the official JAR and one that
+adds them to the rebuild, show that they are the whole difference: nothing else of the official JAR counts for
+what this project uses. They are functional inputs of the simulation, whatever their format.
+
+### E2b, the rebuild with those resources (2026-12-27)
+
+`pdr-synthea-4.0.0-rebuild.2.jar` is the first rebuild plus exactly those resources, taken from the official JAR and
+checked one by one (`spikes/synthea/rebuild/official_resources.py`). It is for local comparison only: neither the
+JAR nor the resources are in this repository or will be published, and their origin and terms are not settled.
+
+| Compared with E1 | Result |
+|---|---|
+| Files | 23 of 24 with the same bytes, in two runs |
+| `Patient` | its 556 records differ only in the version of the generator in the narrative, checked in each |
+| Tables of the pipeline | 246 of 246 equal, with no rounding |
+| dbt | the same nodes and results, before and after the changes |
+
+**E2b is accepted for what this project uses**: FHIR R4 in NDJSON, these settings, one thread. The two JARs are not
+equivalent as a whole.
+
+### The exporter that fails in the rebuild
+
+One of upstream's 628 tests fails in the second rebuild: `BB2RIFExporterTest`. It exports claims in RIF, the format of a
+CMS sandbox, and for a home health stay it draws a code from `export/hha_pps_case_mix_codes.csv`.
+
+- **The table is not public.** Upstream's `.gitignore` names it with the other code maps, and it is in neither the tag nor
+  the main branch. The official JAR has it. Nothing here replaces it.
+- **It is not one of the simulation resources**, but they are why the test fails now: with them the test's 20 people have
+  other stays, and one is in the years that use that table. The first rebuild lacks the table too; nobody needed it.
+- **It has no effect on this project.** The exporter only starts with `exporter.bfd.export`, which is off. With the
+  **49 classes of the RIF exporter taken out** of the JAR, the generator gave the same 24 files, byte by byte.
+
+The test stays as it is, failing, as evidence.
 
 ## 2. Isolation for E1 and the test of the new engine
 
@@ -123,11 +203,13 @@ not reopened in the same process.
 
 ## 3. The CI
 
-Implemented on the branch, **not yet run on GitHub**. Before: one job, every step after the other; the
+Before: one job, every step after the other; the
 last run of `main` took 39 minutes, and the median of 14 runs was about 32.
 
 | Job | What it does |
 |---|---|
+| `inputs` | what comes from outside, and the isolation tried with harmless stand-ins (section 7) |
+| `synthea`, `campaign` | the generated data, once; the evidence of the scale campaign |
 | `scope` | says whether the change needs everything |
 | `offline` | every check without servers or data, with those of this phase and the planted defects of the contract |
 | `data` | lakehouse, slot drill, publication, audits, Patient Access, CDC, incremental publish |
@@ -152,9 +234,7 @@ last run of `main` took 39 minutes, and the median of 14 runs was about 32.
   a pull request does not run them by itself, and nothing passes without them. The scale benchmark
   starts only at that moment, too: every run of it, even one that skips its jobs, enters the quality
   history's archive, which only grows.
-- **Actions are pinned by commit**, with the version in a comment, in the CI, the scale benchmark and the shared
-  action; no checkout keeps the token. The other workflows follow when they change: touching
-  them would start them.
+- **Actions are pinned by commit**, with the version in a comment, in all six workflows; no checkout keeps the token.
 - **No path filter on the triggers**, so the result is always reported.
 - **Two slow parts were fixed:** the insertion of the history's metrics, one by one, which grew with
   the history (28 s to 0.1 s locally, for 27 thousand rows); and the audits of the two servers, now at the
@@ -166,3 +246,202 @@ validator loads the same packages, for about three minutes, in each of the three
 public repository where it is not charged. The first run on GitHub replaces these numbers.
 
 The scan, the collection and the evaluation of the contract run once per frozen commit, not on every push.
+
+## 4. DuckDB 2.0.1 on its own (2026-12-27)
+
+`spikes/engine/check_engine.py` ran on 1.5.6 and on 2.0.1 in the sandbox, with new databases and
+catalogs, the extensions given as files, and no network. It covers the settings, time zones, Arrow both ways, the
+project's lambdas, the blocking analysis, the two Splink models on people made for the test, and DuckLake
+with its catalog in a file and in PostgreSQL 16.
+
+**Every result of a query is equal in both**, the content of the Splink tables (to six decimals) and of the
+DuckLake tables included. What changed, and what E3 needs:
+
+| 2.0.1 | For E3 |
+|---|---|
+| A result of `execute()` read with `fetchone()` stays open, and `sql()` or `register()` on the same connection then fails. `execute()`, `commit()` and a cursor work. | `count_pairs` failed and now reads the whole result, which works on both. So do all the scripts now; `make ci-test` finds a new use. |
+| DuckLake creates new catalogs in format 1.1. A catalog cannot go back. | `DUCKLAKE_VERSION '1.0'` when a catalog is created: tested. A catalog of ours is opened only as a copy. |
+| Each connection opens `async_threads` for files, four per processor, which `threads` does not limit. | A budget, below. Four writers at once had passed the sandbox's limit of 512 tasks and could not connect. |
+| `lambda_syntax` no longer exists. | Nothing: only the offline test of the lambdas sets it, and only where it exists. |
+| A process can open a catalog again after a commit that was refused. | An improvement. |
+
+**Threads.** Measured in a process, on 20 processors. The number is 1 + databases × (`threads` − 1 + `async_threads`);
+1.5.6 has no `async_threads`, and there PyArrow and NumPy add 19 when imported.
+
+| `threads` | `async_threads` | Databases open | 1.5.6 | 2.0.1 |
+|---|---|---|---|---|
+| default (20) | default (80) | 1 | 39 | 100 |
+| 4 | default (80) | 1 | 23 | 84 |
+| 4 | default (80) | 4 | 32 | 333 |
+| 4 | 16 | 1 | | 20 |
+| 4 | 16 | 4 | | 77 |
+
+The AWS extension adds 10. The budget of E1, E2 and E3: 4 processors, `threads` 4, `async_threads` 16 (what a machine of 4
+would have), 3 GB for each connection, 8 GB and 1,024 tasks for the whole. E1 used 100 tasks at the most.
+These are figures of one machine, not of a cloud.
+
+Time and memory on this small workload were about the same. This does not cover the pipeline, dbt-duckdb,
+larger data, arm64, or the provenance of the binaries, for which nothing changed.
+
+## 5. DuckDB 2.0.1 on the pipeline (E3, 2026-12-27)
+
+The same pipeline, limits and code as E1, with DuckDB 2.0.1, PyArrow 26.0.1 and the extensions given as files. **E3a**
+reads the frozen files of E1, so only the engine changes; **E3b** those of E2b. A new catalog each time, in format 1.0.
+
+- Every step passed, and dbt gave the same 402 nodes and results, the 6 warnings included.
+- **238 of 246 tables are equal**, E3a to E1 and E3b to E2b. The other 8 have Splink's scores, which differ after the 14th digit
+  (1.8e-14 in the weight and 3.1e-15 in the probability, at the most).
+- **No identity decision changes.** The score nearest to a threshold is 0.0047 away, about 10¹² times the difference. Three
+  cardholders have two best candidates with the same score, exactly and in both engines: the member ID decides.
+- The sequence number of a change (`_lsn`) also varies between two runs of one engine: it is PostgreSQL's position.
+- SQL on FHIR: the same report, 133 of 133 of the shareable tests. The DuckDB queries of the FHIR scripts, run without
+  servers on what both runs left, give the same answers. Transactions, conflicts, time zones and Arrow: as in section 4.
+
+**Why the scores differ.** Two causes of rounding, found by elimination:
+
+1. A `GROUP BY` or a join gives its rows in another order, and a sum of `DOUBLE` depends on the order.
+2. 1.5.6 converts a decimal literal of 16 or more digits to a `DOUBLE` that is often not the nearest one (1,061 of 4,000 with
+   17 digits). 2.0.1 always gives the nearest. Splink writes its parameters as such literals.
+
+With every intermediate table sorted and the literals written as `DOUBLE`, **all scores are equal in every bit**. Either
+change alone is not enough. The models keep their code: this was a diagnosis.
+
+**Time and memory**, two runs of each, alternated, one at a time, with the budget of section 4:
+
+| | 1.5.6 | 2.0.1 |
+|---|---|---|
+| Whole pipeline | 93 and 88 s | 91 and 89 s |
+| dbt build | 27 and 26 s | 22 and 23 s |
+| Memory, without the page cache | 3.0 and 3.1 GB | 2.5 and 2.5 GB |
+| Conformance suite | 2 s, 93 MB | 10 s, 2.5 GB |
+
+Too few runs, and too small a volume, to claim a gain. The conformance suite is that of before the correction below.
+
+### The memory of nested `repeat`
+
+- **Where:** three `repeat` elements of SQL on FHIR, one inside another, a case of the official suite. The compiler wrote
+  each of the 10 levels as a lambda inside the last.
+- **When:** while the engine binds the query, before the optimizer: `DESCRIBE` alone takes it, `memory_limit` does not hold
+  it, and 1.5.6 takes 2 MB. In 2.0.1 each level of nesting takes twice as much: 155 MB for 6 levels, 608 MB
+  for 8, 2.4 GB for 10.
+- **Reach:** no view of the project uses `repeat`. Its 6 views have at most 4 lambdas nested, and take up to 10 MB. The FHIR
+  servers use PostgreSQL, not DuckDB.
+- **Official correction:** none in a release: 2.0.1 is the last one. The builds of 2.0.2 in development still have it, and those of
+  2.1.0 do not (11 MB).
+- **Ours:** the compiler now goes down the levels with one fold (`list_reduce`), so the nesting does not grow with them.
+  The rows and their order are the same on both engines, in 57 comparisons with the suite's cases and random trees (10,748
+  rows). In 2.0.1 the case takes 23 MB, and the whole suite 0.1 GB instead of 2.5; its report is the same, byte by byte.
+
+The memory of a process still has to be limited from outside, as in the sandbox and in the CI, since the engine's own limit
+does not cover this phase.
+
+**Recommendation: go to 2.0.1 when the FHIR servers have been run on it, not before.** It gives the same decisions, reads
+decimals right, and the one regression found has a correction here. 1.5.6 stays the control. A 2.1 is not needed for this.
+
+**Not shown:** a lost answer to a `COMMIT`, S3, large volumes, ARM64, and everything that needs the FHIR servers. The pinned
+version stays 1.5.6.
+
+## 6. dbt and its native parser
+
+dbt 1.12 depends on `dbt-core-experimental-parser`, whose source package downloads a native program of
+174 MB when it is installed. The proposal, still to be decided: **stay on 1.12, and leave the program out.**
+
+| | 1.12 | 1.11.17, the last line without the download |
+|---|---|---|
+| Support | active until 2027-07 | ended for this line on 2026-12-18 |
+| Python 3.14 | works | does not load: its `mashumaro` fails |
+| dbt-duckdb 1.11.0 | accepts it | accepts it |
+| Proof of who built the package on PyPI | none | none |
+
+- The parser is used only with `--use-v2-parser`, which the project does not set. Without the program
+  installed, 1.12.5 parsed the project and built all of it, 402 nodes, in the sandbox (2026-12-27).
+- The last versions of the parser published as wheels are alphas, outside what dbt-core asks for. So an offline
+  installation has to skip this dependency, and install every other package from a list with digests.
+- If the parser is ever wanted: its wheel, obtained and checked beforehand, with its own entry in the inventory.
+
+## 7. The first complete CI, and the scale campaigns
+
+**The campaign (1x, 10x, 30x) is run by hand, once, on the candidate.** No event starts it. The job `campaign` of the CI then
+asks for its evidence (`scripts/campaign_gate.py`), and the run fails without it:
+
+- a run of the benchmark started by hand, in which every job passed, with its files whole;
+- the three factors, of that commit, with the standard seeds, volumes and names, and no other ref's pipeline;
+- the packages of `requirements.lock`, the canonical Synthea files, this commit's dbt rules;
+- each of these recorded by the run itself. What is missing or unknown is a failure, and no option skips it.
+
+It counts for another commit only if every file that differs is on the CI's list of files the pipeline does not
+read. So prose does not repeat a campaign, and any other change does.
+
+### Preparation with network, work without it
+
+Each job has two parts. In the first it brings in what it needs, and in the second it has no way out.
+
+| What comes in | How it is accepted |
+|---|---|
+| Python packages, also inside our images | lock files, by digest, and nothing else |
+| Images | by digest. Ours are built from files by digest, and never while the job works |
+| DuckDB's extensions, HL7 validator, 54 FHIR packages, ICD-10-CM, SQL on FHIR tests | `scripts/ci_inputs.json`, by digest, also when they come from a cache |
+| NDC directory | the FDA replaces it every day and keeps no old ones. The digest and date of a reviewed one are recorded; another is taken as an **update** if it is later, with other content, the same files and columns, and a number of packages within 5%. Anything else is an **unexpected change**, and stops the run. One copy per run |
+| Synthea's data | generated once per run, with one thread, in a container without network; compared with `scripts/synthea_dataset.json` |
+| Files of another job | by the digest that job gave as its output, then file by file |
+
+`data/ci_inputs/manifest.json` has the source, version and digest of each, and goes with the reports.
+
+| Then | How it is shown, on the runner itself |
+|---|---|
+| The steps that work on data reach only the runner and Docker's networks, with limits (`scripts/ci_offline.sh`) | each step first tries three addresses outside, and does not start if one answers |
+| The containers cannot reach the outside: a firewall, and an internal network for HAPI | harmless stand-ins with the real networks, mounts and limits try it before any service starts (`scripts/ci_isolation.py probe`) |
+| No capabilities, no new privileges, limits of memory, processes and processors, ports only on the loopback address, no Docker socket, no credentials | the same stand-ins; then the containers themselves, created and not yet started |
+| The validator has no network at all, and is told not to use it | its container |
+| Storage | the gateways can write 64 MB in memory; for the others, the job stops the containers if the disk is almost full |
+
+The job `inputs` does all this, without the real services, in every run, drafts included.
+
+**What this costs: the codes.** The validator used to ask tx.fhir.org about each code. Without network it checks structure,
+profiles and the value sets it has, and not those. The lakehouse still checks ICD-10-CM and NDC, all of them. So the
+job `pipeline` says that this check is missing, **and fails**, until there is an approved way: for example, only that address through a
+proxy, or a terminology server of our own.
+
+**Known limits:** a step can still look a name up, through the runner's resolver; the steps can use Docker, which is
+outside their scope; Java comes from the runner's action, by version and not by digest; everything is for x86-64. On a
+development machine there is no firewall, and in WSL the gateways do have a way out: the stand-ins show it.
+
+**Sequence:** the draft with the light jobs; a complete CI by hand on the frozen commit, which ends red for the missing
+campaign and codes and shows everything else; the campaign, once; the CI again; and only then ready for review.
+
+### Protection of `main` (proposal, not applied)
+
+| Rule of the ruleset | Value |
+|---|---|
+| Target | `main`, with nobody on the bypass list |
+| Pull request | required, with 0 approvals: there is one maintainer, who cannot approve their own. Conversations resolved |
+| Required check | `pipeline`, of GitHub Actions only, on a branch that is up to date |
+| Force push, deletion | forbidden |
+| Merge | by hand, with a merge commit: the hashes of the commits are in the evidence. No automatic merge |
+
+A draft cannot pass, as its `pipeline` fails. **Dependent branches:** the second pull request goes into the branch of the first. The rule is only
+for `main`, so what counts is the last step: the first one is merged last, with everything in it, or the second one changes its base
+to `main` after the first is merged. Changing the base starts no run, so one more commit, or closing and opening it, is needed for a
+new `pipeline`. Nothing goes to `main` on a check that ran on another base.
+
+## 8. Programs of others without proof of their build
+
+Of the 93 Python packages in the three lock files, 51 have a publication attestation on PyPI: it says which repository's workflow
+published the file. **None has an attestation of its build.** No attestation was found for the HL7 validator, Synthea's JAR or DuckDB's
+extensions, which DuckDB signs. The `python` and `postgres` images carry a build statement for each platform; HAPI's has attestation
+manifests, without a readable build statement. Nothing of this was found to be wrong: it is what cannot be shown.
+
+SBSCL, the one library in Synthea's source that comes as a file, is the file of its authors' release 1.5.0, by digest. That says where it comes from,
+and not whether it has known defects: no scanner knows it by a coordinate. **In a whole
+generation with this project's settings, none of its classes was loaded.**
+
+| Alternative | What it gives | What it costs | Where it fits |
+|---|---|---|---|
+| 1. Keep blocking | nothing unproven is approved | no program without a build attestation can be in the approved baseline, which today is nearly all of them | the state now |
+| 2. Rebuild it ourselves, twice, offline | who built it, and from what source | days for each, again for each version; a rebuild may differ from the official one, as Synthea's did | few, small, and with a lock of their own |
+| 3. An official alternative with a build statement | proof by its authors | a change of program or version, with its own comparison | images, first of all; dbt's dependencies as they publish one |
+| 4. A specific policy | a rule for this case: for example, an authenticated publication, a digest fixed after a review, no network and no credentials when it runs, and a date to review it | a risk that is accepted and written down, for each program | the rest, **only if the user approves it** |
+
+**Recommendation:** 3 where it exists, 2 only for what decides the data, and a proposal of 4 for the others. The contract was not changed, and until
+then it blocks. The additional simulation resources of Synthea need no policy while the **official JAR** stays the generator: the rebuild is
+then only a comparison, and is not distributed.

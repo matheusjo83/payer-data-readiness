@@ -407,3 +407,61 @@ unchanged document and using more processes brought them under a minute.
 - Files between jobs carry their digests, commit and run. Actions are pinned by commit, checkouts keep no
   token, and a draft pull request runs no server or generator.
 - Planted defects: 215 of 215 noticed (194 before). Nothing was pushed.
+
+## 2026-12-27 — Phase 13, experiments (branch `phase-13-experiments`)
+
+Every program below ran in the sandbox, without network, after its self-test. None of this approves a
+component for the pipeline or a release.
+
+- **E1, generation only.** The official Synthea ran twice in UTC: 609,078 records each, equal in all 24
+  files. Two files differ from the UTC runs of 2026-12-23, by the two variations already known; one of
+  them had not been seen in UTC, so its cause was looked for before accepting it
+  ([plan](../phase-13-plan.md#the-official-jar-in-utc-2026-12-27)). The pipeline has not run on them.
+- **Rebuild of Synthea.** Two builds with the same digest, upstream's suite without failures, 170
+  components inventoried ([README](../../spikes/synthea/rebuild/README.md)). A preparation from an empty
+  directory showed that the first list of digests, made with a warm cache, lacked 41 files; it was made again,
+  and no digest had changed.
+- **dbt.** The native parser is optional: the project parses without it
+  ([plan](../phase-13-plan.md#6-dbt-and-its-native-parser)).
+- The 3,516 files of `data/` have the digests they had before Phase 13's work.
+- **DuckDB 2.0.1**, alone: the same query results as 1.5.6, and four differences in how it behaves
+  ([plan](../phase-13-plan.md#4-duckdb-201-on-its-own-2026-12-27)). The first run failed four checks: one
+  expected ICU to come from a file, two met the open result, one met the sandbox's own limit of tasks.
+
+## 2026-12-27 — Phase 13, E1 and E2 (branch `phase-13-experiments`)
+
+- **E1** complete: the pipeline twice on the canonical UTC data, equal, with the published identity figures.
+- **E2** ran and was not accepted. **Correction:** the earlier entry and the plan said that the official JAR had, beyond
+  the public source, an X12 exporter and 24 data files. It also has simulation resources, and they change every
+  patient. The rebuild's comparison had looked at the public resources and the classes, not at all the rest.
+- **E3** has not run: it was approved only after an accepted E2.
+- DuckDB 2.0's extra threads come from `async_threads`; the runs now have a budget for them. `fetchone()` on a lakehouse
+  connection was replaced where another relation can follow. The checks of the FHIR API still use it.
+- The first pipeline run stopped at its first step: the sandbox had no name for `localhost`.
+- Tools: `spikes/engine/isolated_pipeline.sh`, `pipeline_run.py`, `compare_tables.py`.
+
+## 2026-12-27 — Phase 13, E2b, E3 and the safe CI
+
+- Draft pull request 53 opened from `phase-13` at `0c84db5`. The push alone started nothing. CI run 52188956128: `scope` 9 s
+  and `offline` 3 min 25 s passed, five jobs held, `pipeline` red because it is a draft.
+- **E2b** accepted for what this project uses; **E3a** and **E3b** ran on DuckDB 2.0.1 with the same identity decisions
+  ([plan](../phase-13-plan.md#5-duckdb-201-on-the-pipeline-e3-2026-12-27)).
+- A first idea was wrong and is kept here: the decimal literals alone do not explain the scores; the order of the sums does most
+  of it, and only both together explain all.
+- **The safe CI**, on the experiments branch, tested offline. The isolated generator ran here in a container and gave the canonical
+  files. Its first run was refused by its own check, which did not know Synthea's `parameters.json`.
+- The scripts of the FHIR API no longer use `fetchone()` on DuckDB, and a test keeps it so.
+- Upstream's suite on the second rebuild: 628 tests, **one fails** (the RIF exporter, for a table the public source
+  lacks), 6 skipped by upstream. It passed on the first rebuild only because no simulated person needed that table.
+
+## 2026-12-28 — Phase 13, integration, isolation of the CI
+
+- **Nested `repeat`:** the memory is taken when DuckDB 2.0 binds the query, and doubles with each level of lambdas. The compiler
+  now folds the levels: same rows and order on both engines, 23 MB instead of 2.4 GB. It is corrected upstream in the builds of 2.1.0
+  in development, and not in those of 2.0.2.
+- **The failing upstream test:** the generator gave the same 24 files with the 49 classes of that exporter taken out.
+- **The CI:** preparation with network, then work without it. The stand-ins found that a Docker network without address translation
+  still had a way out in WSL: the CI uses a firewall, and tries it.
+- **The codes are not checked by a terminology server in the CI any more**, because the validator has no network. The run says it and fails.
+- Of 93 Python packages, 51 have a publication attestation, and none a build attestation.
+- The 48 tables that were only counted now have their content compared ([matrix](../equivalence.md)).
