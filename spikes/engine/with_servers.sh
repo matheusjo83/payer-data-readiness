@@ -36,7 +36,15 @@ echo "user:x:$(id -u):$(id -g)::$out/home:/bin/false" > "$out/passwd"
 echo "127.0.0.1 localhost" > "$out/hosts"
 export COMPOSE_PROJECT_NAME=pdr-e3-servers
 cd "$out"
-finish() { kill "${ports:-}" 2>/dev/null || true; docker compose --profile api logs --no-color > logs/services.log 2>&1 || true; docker compose --profile api down -v --timeout 5; }
+finish() {
+  kill "${ports:-}" 2>/dev/null || true
+  # Docker Desktop, when it starts, takes the socket: the containers are then out of reach, and what answers is not ours to clean.
+  if [ "$(docker info --format '{{.Name}}' 2>/dev/null)" != "$engine" ]; then
+    echo "NOT CLEANED: another Docker engine answers now. The project $COMPOSE_PROJECT_NAME is still in $engine" >&2; return
+  fi
+  docker compose --profile api logs --no-color > logs/services.log 2>&1 || true
+  docker compose --profile api down -v --timeout 5
+}
 trap finish EXIT
 make up fhir-up COMPOSE_UP="--no-build --pull never"
 python3 "$out/scripts/ci_isolation.py" containers
