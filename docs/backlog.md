@@ -358,8 +358,8 @@ minutes. It has not run on GitHub.
 
 | ID | Done, locally | Still to do |
 |---|---|---|
-| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the new engine tested alone and on the pipeline, with a budget of threads; the memory of nested `repeat`, corrected in the compiler | the FHIR servers; the pins |
-| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run; E1, E2a and E2b | whether the generator stays the official one |
+| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the new engine tested alone and on the pipeline, with a budget of threads; the memory of nested `repeat`, corrected in the compiler; the FHIR servers; the pins, as a candidate | the campaign at 10x and 30x |
+| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run; E1, E2a and E2b; the official JAR accepted as the external generator, in isolation (2026-12-28) | nothing that blocks; it is not distributed |
 | 13.3 | contract 2.0.0, reviewed; scanner run and read on a real public artifact, for two architectures; the public attestations of what the CI uses, and the [alternatives](phase-13-plan.md#8-programs-of-others-without-proof-of-their-build) | the inventory of the whole baseline, the expected identities, decisions on findings, the first evaluation of a release |
 | 13.4 | the CI divided into jobs; the campaign's evidence, the pinned inputs, and the work without network, tried with stand-ins; a first complete run on GitHub, not all green | the scale campaign; a check of the codes;  the joint validation; the release |
 

@@ -45,6 +45,18 @@ For each artifact, by name, version, platform and digest. One record is one file
 4. Its results are compared with an independent reference: for an engine or a generator, table by table.
 5. The record states why neither P1 nor P2 is possible, the residual risk, the person who accepts it and a date: 90 days, or the next version if earlier.
 
+### What each level would permit
+
+"Run" is on a computer of the project or in the CI, without network. "Distribute" is to give the file to others, inside an image or a release; the
+repository distributes none of these today, only their digests, and everybody downloads them from their authors.
+
+| Level | Run in an authorized, isolated experiment | Be part of an approved baseline | Be distributed by the project |
+|---|---|---|---|
+| **P1** | yes | yes | yes, if its licence allows it |
+| **P2** | yes | yes | yes, if its licence allows it |
+| **P3** | yes | only with the five conditions, for as long as the record lasts | no: named by digest and place, and not copied |
+| **P4** | yes, each one authorized | no | no |
+
 ### What does not change
 
 - A **critical** vulnerability that applies blocks. An **unknown** one that is inconclusive blocks. One **known to be exploited** (KEV) blocks at any severity, as today.
@@ -78,6 +90,40 @@ Counts from the public records read on 2026-12-28, by distinct package, version 
 | Keep it blocked | none | none | — | no baseline with it |
 
 The effort is an estimate, not a measurement. The local rebuild of Synthea is the one case that was measured: it differed from the official file, and it is not to be distributed.
+
+## With P3, without P3, and as today
+
+By distinct package of the three lock files, 93 in all, with DuckDB 2.0.1 and PyArrow 26.0.1. **Could**, not does: no evaluation has been made, and each number is the most that
+the evidence can give.
+
+| | Today's rule | P1 and P2 only | P1, P2 and P3 |
+|---|---|---|---|
+| Pure Python (71) | 0 | up to 71, each compared file by file | up to 71; 37 of them without waiting for the comparison |
+| Native code with a publication attestation (14, with DuckDB) | 0 | 0, but for a rebuild of ours | up to 14 |
+| Native code without it (8, with PyArrow) | 0 | 0, but for a rebuild of ours | 0, but for a rebuild or another version |
+| **Total** | **0** | **up to 71** | **up to 85** |
+| DuckDB's two extensions | blocked | blocked | possible, with DuckDB's signature |
+| An approved baseline | impossible | impossible without building DuckDB, its extensions, NumPy and 20 other packages | possible, once the eight are solved |
+
+So taking P3 out does not make the baseline safer by itself: it makes it one that we build, with the upkeep that this means. Leaving it in accepts a known residual risk, by name and
+for 90 days at the most: that the file of a verified publisher was not made from the source it names.
+
+**The eight stay blocked in every alternative.** One has moved: the current `pandas` is published with an attestation, but the version pinned here is not, and the dashboard's
+Streamlit asks for an older line. For the other seven the latest version has none either (2026-12-28).
+
+| | Role | Level | What it means |
+|---|---|---|---|
+| Synthea, official JAR | makes the experimental input, only in isolation. It is not in the pipeline, and its output is checked by digest | P4 | does not run in the baseline and is not distributed. Its known defects stay recorded as its own: being outside does not release them |
+| DuckDB 2.0.1 | the engine | P3 | with an independent reference: every table compared with 1.5.6 |
+| DuckDB's extensions | the catalog and PostgreSQL | P3 | signature verified when loaded; the contents still have to be inventoried |
+
+### Effect on the criteria for v3.11.0
+
+| Criterion | Today's rule | P1 and P2 | P1, P2 and P3 |
+|---|---|---|---|
+| The contract evaluated, provenance by the rule that was adopted | cannot be met | only after building the native packages | can be met, once the eight are solved |
+| The approval that names the result's digest | cannot be asked for | after that | after that |
+| The other seven | no effect | a rebuild is another program: the comparison, the CI and the campaign again | no effect |
 
 ## Recommendation
 

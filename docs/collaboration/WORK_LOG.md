@@ -483,3 +483,13 @@ component for the pipeline or a release.
   digests, the data as an artifact of the first complete CI; Java is the same release, from an image by digest. **Nothing was generated again.** The rebuilt Synthea JARs are gone. No pending step needs them, and `rebuild.sh` makes them again: their
   digests are in its README.
 - Offline tests: 222, all passed.
+
+## 2026-12-28 — Phase 13, round 9: the FHIR servers on DuckDB 2.0.1, and the pins
+
+- Ran the project with its servers on the native Docker engine and DuckDB 2.0.1: 18 of 18 steps. Two earlier runs were not valid, for faults of the test's set-up.
+- Pinned DuckDB 2.0.1, PyArrow 26.0.1 and the two extensions by digest. The lock was installed under Python 3.12 in a container: the offline tests passed there, but
+  for nine cases of `test_campaign_gate.py` that need `git`, which that image does not have; they pass on Python 3.14. The dashboard's image was built and loads the engine offline.
+- One test had 2.0.1 as its example of a wrong version. It now takes a version that differs from the lock.
+- The three snapshot exports of the Provider Access check run together: the step took 328 s, and 364 s before. The comparisons are the same 175.
+- Docker Desktop started as the last run ended and took the socket, so the run's containers were not removed. The script now sees this, says so and touches nothing.
+- Recorded the user's decisions on dbt and on the generator, and completed the provenance proposal. The rule in force is unchanged.

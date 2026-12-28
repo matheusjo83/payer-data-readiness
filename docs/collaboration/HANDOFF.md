@@ -31,15 +31,14 @@ Priorities the user set for the next session (2026-12-27), in this order:
 3. The second complete CI by hand, only when authorized: it is what tries 1 and 2, and the whole of `closing`, on a runner. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
    check that ran and stopped at one message, for that package. `closing` has not run whole yet.
 4. The longest way of the CI: 26.1 minutes, for a goal of 20.
-5. The FHIR servers with DuckDB 2.0.1: `spikes/engine/with_servers.sh`. Its inputs are ready. It needs this system's own Docker engine, not Docker Desktop, and
-   refuses another. The first try (2026-12-28) stopped for a defect of `ports.py`, corrected since; it says nothing about the engine.
+5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
+   a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
 6. A proposal of a provenance policy for programs of others.
 7. Prepare the scale campaign, the protection of `main` and the conclusion of both pull requests. Also open: the inventory of
    the whole baseline and the expected identities (`security/contract/trust.json`).
 
 Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
-attestation of its build); the native binary that dbt downloads during installation (the proposal is to stay on 1.12
-and leave it out, [plan](../phase-13-plan.md#6-dbt-and-its-native-parser)); whether to protect `main`, which today requires no check.
+attestation of its build); whether to protect `main`, which today requires no check.
 
 What stays as it is until the user decides otherwise: the provenance rule is not relaxed; the equivalence
 with other environments is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no

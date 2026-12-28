@@ -158,6 +158,21 @@ CMS sandbox, and for a home health stay it draws a code from `export/hha_pps_cas
 
 The test stays as it is, failing, as evidence.
 
+### What generates the data, and what computes with it (decided, 2026-12-28)
+
+The official JAR is accepted as the **external generator of the experimental inputs**, and only in isolation. It is not part of the computational baseline.
+
+| | Generation | Computational baseline |
+|---|---|---|
+| Program | Synthea v4.0.0, the official JAR, and its Java | DuckDB, dbt, Splink, PostgreSQL, the gateways and the rest of the solution |
+| When | before, once per run, in a container without network | after, on the files |
+| What crosses | 24 NDJSON files, compared byte by byte with `scripts/synthea_dataset.json` | nothing goes back |
+| What is approved | the use, not the program. It is not distributed, nor is the rebuild | each component, by the contract |
+
+**What the separation does not do.** The generator's libraries, their known defects and the missing proof of its build stay in the inventory and in the reports, as the
+generator's own. A finding is not closed because the program is outside. What can be said is narrower: the files are the same as the reviewed ones, so a changed generator would be noticed
+in them; and it cannot be said that the generator is free of defects.
+
 ## 2. Isolation for E1 and the test of the new engine
 
 | | E1: official Synthea, UTC | Engine 2.0.x (13.1) |
@@ -388,13 +403,30 @@ decimals right, and the one regression found has a correction here. 1.5.6 stays 
 - It is not a difference between the engines, so it does not decide between them. It matters more where the catalog is far away, as in a cloud. The pipeline does not
   detect it by itself yet: that is an improvement to be decided. On S3 it was not tried.
 
-**Not shown:** S3, large volumes, ARM64, and everything that needs the FHIR servers. The pinned
-version stays 1.5.6.
+### With the FHIR servers, and the pins (2026-12-28)
+
+`spikes/engine/with_servers.sh`, on the commit that pins DuckDB 2.0.1 and PyArrow 26.0.1: the project's own services, images by digest, a new catalog in format 1.0, and
+everything that uses DuckDB in the sandbox, in UTC, with 4 threads, 16 for files and 3 GB. The 18 steps passed, in 18.5 minutes on this machine.
+
+| Check | Result |
+|---|---|
+| Publication, first and incremental, and a restart of HAPI | passed, the same totals after the restart |
+| Audit of references, both servers, before and after | passed |
+| Patient Access / Provider Access and Payer-to-Payer / security | 143 of 143 / 175 of 175 / 112 of 112 |
+| Prior authorization / failures | 107 of 107 / 12 of 12 |
+| CDC and its reconciliation; repeatable change batch; SQL on FHIR | passed |
+| 77 tables of silver and gold | the names, columns, types and numbers of rows of E1 and E3a. Between two of these runs, the content is equal but for times, load identifiers and log positions |
+
+- The content of the 77 tables was not compared again with 1.5.6: that was done in E3, for 246 tables.
+- Two runs before it were not valid, for faults of the test's own set-up: the sandbox did not have Docker's address, so two checks could not kill a container. The checks were not changed.
+- **A limit:** the lock files leave dbt's native parser out. An installation from `requirements.txt`, as the Airflow image and a local one do, still brings it, and the project does not use it.
+
+**Not shown:** S3, 10 and 30 times the volume, ARM64. The pins are a candidate's, not an approval.
 
 ## 6. dbt and its native parser
 
 dbt 1.12 depends on `dbt-core-experimental-parser`, whose source package downloads a native program of
-174 MB when it is installed. The proposal, still to be decided: **stay on 1.12, and leave the program out.**
+174 MB when it is installed. **Decided (2026-12-28): stay on 1.12, and leave the program out.**
 
 | | 1.12 | 1.11.17, the last line without the download |
 |---|---|---|

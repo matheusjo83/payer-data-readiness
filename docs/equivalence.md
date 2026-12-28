@@ -30,6 +30,8 @@ each run: 609,078 rows by digest, without the load's own time and identifier.
 **Metadata that varies, and is left out or explained:** the time and the identifier of each load; and `_lsn`, the position in
 PostgreSQL's log, which also differs between two runs of one engine.
 
+**FHIR servers and gateways on DuckDB 2.0.1:** every check of the project passed, with the pinned versions ([plan](phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)).
+
 ## Differences of number
 
 | | |
@@ -49,9 +51,8 @@ side, and by how much the nearest one is away; a small difference is not enough.
 | Left out | Why |
 |---|---|
 | The two JARs as a whole | only FHIR R4 in NDJSON with these settings was compared; the RIF exporter of the rebuild fails ([plan](phase-13-plan.md#the-exporter-that-fails-in-the-rebuild)) |
-| FHIR servers and gateways on DuckDB 2.0.1 | not run: the queries of their scripts gave the same answers without them |
 | 10 and 30 times the volume | the campaign has not been run |
 | ARM64 | every pinned package, extension and tool is for x86-64 |
-| S3, and a lost answer to a `COMMIT` | not tried |
-| Codes against a terminology server | the CI's validator has no network |
+| S3 | not tried. A lost answer to a `COMMIT`, on local files, does the same on both engines ([plan](phase-13-plan.md#a-lost-answer-to-a-commit-2026-12-28)) |
+| 38 questions about CPT, and 27 about systems the server does not have | asked and **not checked**: they are not counted as valid ([plan](phase-13-plan.md#preparation-with-network-work-without-it)) |
 | Who built the third-party programs | [section 8 of the plan](phase-13-plan.md#8-programs-of-others-without-proof-of-their-build) |
