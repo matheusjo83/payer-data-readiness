@@ -17,7 +17,7 @@ for name in GITHUB_TOKEN GH_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST
 done
 mapfile -d '' -t environment < <(env -0)
 exec sudo systemd-run --scope --quiet --collect --uid="$(id -u)" --gid="$(id -g)" \
-  -p IPAddressDeny=any -p "IPAddressAllow=localhost 172.16.0.0/12 192.168.0.0/16" \
+  -p IPAddressDeny=any -p "IPAddressAllow=127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16" \
   -p MemoryMax=14G -p MemorySwapMax=0 -p TasksMax=4096 \
   env -i "${environment[@]}" bash --noprofile --norc -eo pipefail -c '
     for address in 1.1.1.1/443 140.82.112.3/443 169.254.169.254/80; do

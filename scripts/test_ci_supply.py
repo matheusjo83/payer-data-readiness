@@ -278,7 +278,7 @@ class Isolation(unittest.TestCase):
 
     def test_the_wrapper(self):
         text = (ROOT / "scripts/ci_offline.sh").read_text()
-        for part in ("IPAddressDeny=any", "MemoryMax=", "TasksMax=", "MemorySwapMax=0"):
+        for part in ("IPAddressDeny=any", "IPAddressAllow=127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16", "MemoryMax=", "TasksMax=", "MemorySwapMax=0"):
             self.assertIn(part, text)
         done = subprocess.run(["bash", "scripts/ci_offline.sh", "Makefile"], cwd=ROOT, env={"PATH": "/usr/bin:/bin", "GITHUB_TOKEN": "x"}, capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stderr), (1, "Not run: the step would have GITHUB_TOKEN\n"))
