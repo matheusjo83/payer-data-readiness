@@ -202,6 +202,18 @@ class Inputs(unittest.TestCase):
         self.assertIn("not a readable zip", "; ".join(ci_inputs.ndc_problems(b"<html>", datetime.fromisoformat("2027-01-01T00:00:00+00:00"),
                                                                              datetime.fromisoformat("2027-01-01T00:00:00+00:00"), rules)))
 
+    def test_a_package_with_an_index_that_leaves_files_out(self):
+        for listed, kept in ((["a.json"], True), ([], False)):
+            archive, target = self.store / "p.tgz", self.store / f"cache-{kept}"
+            with tarfile.open(archive, "w:gz") as tar:
+                for name, data in (("package.json", {}), ("a.json", {}), (".index.json", {"index-version": 2, "files": [{"filename": f} for f in listed]})):
+                    info, body = tarfile.TarInfo(f"package/{name}"), json.dumps(data).encode()
+                    info.size = len(body)
+                    tar.addfile(info, io.BytesIO(body))
+            ci_inputs.unpack_package(archive, target)
+            self.assertEqual((target / "package/.index.json").exists(), kept)
+            self.assertTrue((target / "package/a.json").exists())
+
     def test_the_pins(self):
         pins, dockerfile = ci_inputs.PINS, (ROOT / "dashboard/Dockerfile").read_text()
         self.assertEqual(pins["duckdb"]["version"], campaign_gate.locked()["duckdb"])

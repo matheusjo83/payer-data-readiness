@@ -204,8 +204,16 @@ def take_validator(network: bool, seen: list) -> None:
 
 
 def unpack_package(archive: Path, target: Path) -> None:
+    """As published, but for an index that does not list the package's files: the validator would believe it and not see
+    them. (That of hl7.fhir.uv.subscriptions-backport.r4 1.1.0 is empty.) Without one, the validator makes its own, as it
+    does when it installs a package itself."""
     with tarfile.open(archive) as tar:
         tar.extractall(target, filter="data")
+    index = target / "package/.index.json"
+    if index.exists():
+        listed = {f.get("filename") for f in json.loads(index.read_text()).get("files", [])}
+        if {p.name for p in index.parent.glob("*.json")} - {"package.json", ".index.json"} - listed:
+            index.unlink()
 
 
 def take_packages(network: bool, seen: list, home: Path | None = None) -> None:
