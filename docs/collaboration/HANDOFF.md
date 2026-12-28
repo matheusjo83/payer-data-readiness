@@ -19,13 +19,23 @@
 - What was compared, how, and what was not: [equivalence matrix](../equivalence.md).
 - Evidence is in the user's local evidence directory, outside the repository.
 
+Local branch `storage-management`, from `c6ae145`: a report of local files, a check of the room and a clean-up by name. It is apart from Phase 13 on
+purpose, and does not block it.
+
 ### Next, each with its own approval
 
-1. A second complete CI by hand: the [first one](../phase-13-plan.md#3-the-ci) passed every functional check, and
-   stopped at one message for an empty index in a FHIR package, corrected since. `closing` has not run whole yet.
-2. The scale campaign by hand on the candidate; a way to check the codes; the protection of `main`.
-3. DuckDB 2.0.1 with the FHIR servers.
-4. The inventory of the whole baseline and the expected identities (`security/contract/trust.json`).
+Priorities the user set for the next session (2026-12-27), in this order:
+
+1. **Done here, not on GitHub:** the codes are checked by tx.fhir.org through `scripts/tx_proxy.py` ([plan](../phase-13-plan.md#preparation-with-network-work-without-it)).
+2. **Done here:** the correction of the Subscriptions Backport package (`b7e6da0`) ran with the validator.
+3. The second complete CI by hand, only when authorized: it is what tries 1 and 2, and the whole of `closing`, on a runner. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
+   check that ran and stopped at one message, for that package. `closing` has not run whole yet.
+4. The longest way of the CI: 26.1 minutes, for a goal of 20.
+5. The FHIR servers with DuckDB 2.0.1: `spikes/engine/with_servers.sh`. Its inputs are ready. It needs this system's own Docker engine, not Docker Desktop, and
+   refuses another. The first try (2026-12-28) stopped for a defect of `ports.py`, corrected since; it says nothing about the engine.
+6. A proposal of a provenance policy for programs of others.
+7. Prepare the scale campaign, the protection of `main` and the conclusion of both pull requests. Also open: the inventory of
+   the whole baseline and the expected identities (`security/contract/trust.json`).
 
 Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
 attestation of its build); the native binary that dbt downloads during installation (the proposal is to stay on 1.12

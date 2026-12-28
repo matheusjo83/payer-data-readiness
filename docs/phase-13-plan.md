@@ -250,7 +250,13 @@ last run of `main` took 39 minutes, and the median of 14 runs was about 32.
 
 The longest way is `synthea` (2.4 min), `provider-api` (20.9) and `closing` (2.1). In `provider-api`, 7.6 min are the preparation
 and 5.9 the validator, which loads packages: the same packages took it a third of the time in the job without FHIR servers running.
-The estimate was 17 to 22 minutes: it was too low. **The goal of 20 is not reached.** Next to try: stop the servers before the validator.
+The estimate was 17 to 22 minutes: it was too low. **The goal of 20 is not reached.**
+
+**Why the validator is slow (2026-12-28, measured here).** For each definition of the terminology packages it goes through all of those it
+has loaded, in one thread: what counts is the speed of the memory. Without any server it was slow here too, so the servers
+are at most a part of it. The order of the guides and the collector's pauses do not matter. With large pages of memory and the parallel collector the
+same 32 packages loaded in 49.7 s instead of 68.4 s (one pair of runs at the same time). The CI now uses both, and stops the
+servers before the validator, once their checks are over.
 
 | Job | Result |
 |---|---|
@@ -265,7 +271,11 @@ The estimate was 17 to 22 minutes: it was too low. **The goal of 20 is not reach
 
 **The message:** the published index of one FHIR package, the Subscriptions Backport, is empty. With network the validator had
 made its own. The package was there, and it did not see its definitions. The index is now left out if it does not list the package's
-files. **This correction has not run with the validator yet.**
+files. **The correction ran with the validator on 2026-12-28:** the package gives 24 definitions instead of 1, and the 10 messages have no error.
+
+**A second defect, found before it could show:** the last check of `closing` compares the history with the runs on GitHub, and the new CI ran it
+without network and token. It would have failed. It now has both, read-only, like the step that collects the history. The rest of `closing` was
+rehearsed with the files that the jobs of this run had handed over.
 
 The scan, the collection and the evaluation of the contract run once per frozen commit, not on every push.
 
@@ -360,7 +370,25 @@ does not cover this phase.
 **Recommendation: go to 2.0.1 when the FHIR servers have been run on it, not before.** It gives the same decisions, reads
 decimals right, and the one regression found has a correction here. 1.5.6 stays the control. A 2.1 is not needed for this.
 
-**Not shown:** a lost answer to a `COMMIT`, S3, large volumes, ARM64, and everything that needs the FHIR servers. The pinned
+### A lost answer to a `COMMIT` (2026-12-28)
+
+`spikes/engine/lost_commit.py`, with a disposable PostgreSQL and local files: the connection to the catalog is cut before the database gets the
+`COMMIT`, or after it has committed and before its answer comes back. **1.5.6 and 2.0.1 do the same:**
+
+| Cut | The writer is told | A new connection finds |
+|---|---|---|
+| before | the commit failed | nothing of the write: true, and it can be done again |
+| after | **the same error** | **a snapshot that names files that are gone.** DuckLake took the commit for a failure and deleted them. The table cannot be read |
+
+- It is loud, not silent: every read of the table fails. But doing the write again does not repair it.
+- **What repairs it:** the table is made again from the snapshot before the write (`AT (VERSION => …)`), whose files are whole, and the write is done again. It gave
+  the exact rows, twice, on both engines. A key in the snapshot's message (`set_commit_message`) tells the two cases apart.
+- **In this project** (from its code, not tried) the loads and dbt replace whole tables, so running them again repairs them. The change tables of the CDC are the exception: their position is
+  committed with them, so a later sync goes on after the lost changes. There a new snapshot is needed (`python ingestion/cdc_legacy.py snapshot`).
+- It is not a difference between the engines, so it does not decide between them. It matters more where the catalog is far away, as in a cloud. The pipeline does not
+  detect it by itself yet: that is an improvement to be decided. On S3 it was not tried.
+
+**Not shown:** S3, large volumes, ARM64, and everything that needs the FHIR servers. The pinned
 version stays 1.5.6.
 
 ## 6. dbt and its native parser
@@ -414,22 +442,40 @@ Each job has two parts. In the first it brings in what it needs, and in the seco
 | The steps that work on data reach only the runner and Docker's networks, with limits (`scripts/ci_offline.sh`) | each step first tries three addresses outside, and does not start if one answers |
 | The containers cannot reach the outside: a firewall, and an internal network for HAPI | harmless stand-ins with the real networks, mounts and limits try it before any service starts (`scripts/ci_isolation.py probe`) |
 | No capabilities, no new privileges, limits of memory, processes and processors, ports only on the loopback address, no Docker socket, no credentials | the same stand-ins; then the containers themselves, created and not yet started |
-| The validator has no network at all, and is told not to use it | its container |
+| The validator has no network at all, but for its questions about codes (below) | its container |
 | Storage | the gateways can write 64 MB in memory; for the others, the job stops the containers if the disk is almost full |
 
 The job `inputs` does all this, without the real services, in every run, drafts included.
 
-**What this costs: the codes.** The validator used to ask tx.fhir.org about each code. Without network it checks structure,
-profiles and the value sets it has, and not those. The lakehouse still checks ICD-10-CM and NDC, all of them. So the
-job `pipeline` says that this check is missing, **and fails**, until there is an approved way: for example, only that address through a
-proxy, or a terminology server of our own.
+**The codes.** The validator used to ask tx.fhir.org about each code. In the first complete run it had no network, and did not check them.
+
+*Without any server* was looked at first. ICD-10-CM and NDC are public, and the lakehouse checks every one of their codes. CPT, LOINC, SNOMED CT, the
+NUBC codes and X12 are licensed: a copy of ours would need those licences, and an update for each release. A server of our own has the same
+problem. So the validator asks the official server through `scripts/tx_proxy.py`, and nothing else can:
+
+| Rule | How |
+|---|---|
+| One destination | `tx.fhir.org`, fixed in the program, with its certificate verified. Redirects are not followed. On a runner the program's scope reaches only that server's addresses |
+| No general proxy | it listens on a socket that only the validator's container is given; an address, another path or another method is refused |
+| Only questions about codes | each request is written again from lists of operations, parameters and forms of value. Another resource, an identifier, narrative or free text is refused or left out, and so are the validator's own headers |
+| No silent gap | no answer, a refusal or an error of the server is recorded, and **the validation fails**. It is never counted as valid |
+| What was checked | `terminology_coverage`, in each summary: questions, answers, and codes by system. Apart, as **not checked**: codes of systems the server does not have (X12, NUBC), and `not_in_fragment`, those of CPT that are not in the small part of it that the server has, for which it answers "true" with a warning |
+
+It is tried in each job before it is used, with a code that exists and one that does not; `scripts/test_tx_proxy.py` tries the refusals offline. The
+job `pipeline` accepts no other server.
+
+**The five guides through it (2026-12-28, one run here):** 2,318 resources and messages, none with an error; 158 questions, all answered, none refused, in 266 s. An
+earlier run had refused 8, about value sets that the validator makes itself and names by a UUID: they are allowed now, by that form only. **Not checked:** 38 of
+the 42 questions about CPT, and the 27 about systems the server does not have. On a runner it has not been tried yet.
+ What is left: the public server can be down, and then the CI is red; and a code or its display text
+that came from a real record would leave with the question. The data here is synthetic.
 
 **Known limits:** a step can still look a name up, through the runner's resolver; the steps can use Docker, which is
 outside their scope; Java comes from the runner's action, by version and not by digest; everything is for x86-64. On a
 development machine there is no firewall, and in WSL the gateways do have a way out: the stand-ins show it.
 
-**Sequence:** the draft with the light jobs; a complete CI by hand on the frozen commit, which ends red for the missing
-campaign and codes and shows everything else; the campaign, once; the CI again; and only then ready for review.
+**Sequence** (in detail, with the merges and the criteria: [approval](phase-13-approval.md))**:** the draft with the light jobs; a complete CI by hand on the frozen commit, which ends red for the missing
+campaign and shows everything else; the campaign, once; the CI again; and only then ready for review.
 
 ### Protection of `main` (proposal, not applied)
 
@@ -463,6 +509,8 @@ generation with this project's settings, none of its classes was loaded.**
 | 2. Rebuild it ourselves, twice, offline | who built it, and from what source | days for each, again for each version; a rebuild may differ from the official one, as Synthea's did | few, small, and with a lock of their own |
 | 3. An official alternative with a build statement | proof by its authors | a change of program or version, with its own comparison | images, first of all; dbt's dependencies as they publish one |
 | 4. A specific policy | a rule for this case: for example, an authenticated publication, a digest fixed after a review, no network and no credentials when it runs, and a date to review it | a risk that is accepted and written down, for each program | the rest, **only if the user approves it** |
+
+In detail, with levels and conditions: [proposal](provenance-policy-proposal.md).
 
 **Recommendation:** 3 where it exists, 2 only for what decides the data, and a proposal of 4 for the others. The contract was not changed, and until
 then it blocks. The additional simulation resources of Synthea need no policy while the **official JAR** stays the generator: the rebuild is

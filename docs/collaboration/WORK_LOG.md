@@ -467,3 +467,19 @@ component for the pipeline or a release.
 - The 48 tables that were only counted now have their content compared ([matrix](../equivalence.md)).
 - **The first complete CI on GitHub** took 26.1 minutes: every functional check passed, and three jobs are red, for the missing campaign
   and for one FHIR package with an empty index, corrected since ([results](../phase-13-plan.md#3-the-ci)). No second run was started.
+
+## 2026-12-28 — Phase 13, integration, the codes and what was lost in a clean-up
+
+- **The check of the codes:** `scripts/tx_proxy.py`. All five guides through it: 2,318 resources and messages without an error, 158 of 158 questions answered.
+  38 questions about CPT and 27 about systems the server lacks are *not checked*, and the summaries say so.
+- **The Subscriptions Backport package:** its correction ran, 24 definitions instead of 1, and the 10 messages have no error.
+- **`closing`**, step by step on the files of the first complete CI: it ends, after its last check was given network and a read-only token.
+- **A lost answer to a `COMMIT`:** the same on both engines ([plan](../phase-13-plan.md#a-lost-answer-to-a-commit-2026-12-28)).
+- **DuckDB 2.0.1 with the FHIR servers: not done.** The first try stopped for a defect of the port forwarder. The next needs this system's own Docker engine:
+  Docker Desktop had taken its socket. `with_servers.sh` now refuses another engine by its name; a first version of that check compared the bridge's
+  address, and was useless, because both have the same.
+- **The directories of three earlier rounds were deleted to free the disk.** Their reports, digests and SBOMs are kept. The next steps needed four things from
+  them: Java, the packages and extensions of 2.0.1, and the canonical data. The packages, the extensions and the data were found again with their recorded
+  digests, the data as an artifact of the first complete CI; Java is the same release, from an image by digest. **Nothing was generated again.** The rebuilt Synthea JARs are gone. No pending step needs them, and `rebuild.sh` makes them again: their
+  digests are in its README.
+- Offline tests: 222, all passed.
