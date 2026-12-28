@@ -280,6 +280,7 @@ class ResultTests(unittest.TestCase):
             self.assertEqual(ci_jobs.result(self.needs(), tx), [
                 "no terminology server checked the codes of the validated resources: the validator ran without network"])
             self.assertEqual(ci_jobs.result(self.needs("false", "false"), tx), [])     # nothing was validated
+        self.assertEqual(WORKFLOW["env"]["DO_NOT_TRACK"], "1")
         self.assertIn('ci_jobs.py result "$FHIR_TX"', JOBS["pipeline"]["steps"][-1]["run"])
         self.assertEqual((WORKFLOW["env"]["FHIR_VALIDATOR_ISOLATED"], WORKFLOW["env"]["FHIR_TX"]), ("1", "n/a"))
 

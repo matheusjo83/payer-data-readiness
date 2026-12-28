@@ -67,6 +67,8 @@ env:
   # missing, and fails, until there is an approved way to do it.
   FHIR_VALIDATOR_ISOLATED: "1"
   FHIR_TX: "n/a"
+  # dbt would report its use to its authors, and wait for an answer that cannot come.
+  DO_NOT_TRACK: "1"
 
 jobs:
   scope:
@@ -399,7 +401,6 @@ jobs:
           state: lakehouse
           needs: ${{ toJSON(needs) }}
 
-      # Each of the three jobs that validate loads other packages, and has a cache of its own.
       # One HL7 validator run for the samples of gold (CARIN Blue Button, PDex prior
       # authorizations, Provider Access data): loading the packages takes minutes,
       # validating them seconds. One summary per sample. The messages of the exchanges
