@@ -87,5 +87,5 @@ def logged_load(con, run_id: str, source: str, target: str):
         finished = time.time()
         row_count = None
         if status == "success":
-            row_count = con.execute(f"SELECT count(*) FROM {target}").fetchone()[0]
+            row_count = con.execute(f"SELECT count(*) FROM {target}").fetchall()[0][0]
         log_load(con, run_id, source, target, row_count, started, finished, status)

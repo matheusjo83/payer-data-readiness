@@ -10,8 +10,8 @@ Everything is a scalar expression over the resource, so no joins are needed
 (DuckDB does not allow subqueries inside lambdas).
 
 Not supported: lowBoundary()/highBoundary() and FHIRPath functions outside the
-set used by the specification's shareable tests. `repeat` is unrolled to a
-fixed depth (REPEAT_DEPTH, 10 levels).
+set used by the specification's shareable tests. `repeat` goes down
+a fixed number of levels (REPEAT_DEPTH, 10).
 """
 
 import itertools
@@ -329,16 +329,24 @@ def body_rows(node, ctx: Ctx) -> str:
 
 def repeat_closure(paths: list[str], ctx: Ctx) -> str:
     """Nodes reached by applying the paths repeatedly, in depth-first pre-order
-    (each node, then its descendants). Unrolled to REPEAT_DEPTH levels."""
-    def expand(node: str, depth: int) -> str:
-        if depth == 0:
-            return EMPTY
-        inner = replace(ctx, this=node)
-        children = "flatten([" + ", ".join(fhirpath(p, inner) for p in paths) + "])"
-        c = fresh("c")
-        return f"flatten(list_transform({children}, lambda {c}: list_concat([{c}], {expand(c, depth - 1)})))"
+    (each node, then its descendants), up to REPEAT_DEPTH levels.
 
-    return expand(ctx.this, REPEAT_DEPTH)
+    A fold over the levels: each step takes the nodes of the last level and adds their children, with
+    the position of each under its parent. Those positions, compared in order, are the pre-order. One
+    lambda inside another per level gives the same, but DuckDB 2.0 takes twice the memory to bind each
+    level more: 2.4 GB for the suite's three nested repeats, and 23 MB this way."""
+    acc, level, node, child, place, row = (fresh(p) for p in ("a", "l", "n", "c", "p", "r"))
+    nodes = "STRUCT(k INTEGER[], v JSON)[]"
+    state = f"STRUCT(l {nodes}, a {nodes})"          # the last level, and all of them
+    inner = replace(ctx, this=f"{node}.v")
+    children = "flatten([" + ", ".join(fhirpath(p, inner) for p in paths) + "])"
+    found = (f"flatten(list_transform({acc}.l, lambda {node}: list_transform({children}, lambda {child}, {place}: "
+             f"{{'k': list_append({node}.k, {place}::INTEGER), 'v': {child}}})))")
+    step = bind(found, lambda new: f"{{'l': {new}, 'a': list_concat({acc}.a, {new})}}")
+    start = f"{{'l': [{{'k': []::INTEGER[], 'v': {ctx.this}}}], 'a': []}}::{state}"
+    levels = ", ".join([start] + [f"{{'l': [], 'a': []}}::{state}"] * REPEAT_DEPTH)
+    return (f"list_transform(list_sort(list_reduce([{levels}], lambda {acc}, {level}: {step}).a), "
+            f"lambda {row}: {row}.v)")
 
 
 def select_rows(node, ctx: Ctx) -> str:

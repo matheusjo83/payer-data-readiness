@@ -275,7 +275,7 @@ def read_zip(data: bytes):
 
 def has_table(con, schema, table):
     return con.execute("select count(*) from information_schema.tables where table_schema = ? and table_name = ?",
-                       [schema, table]).fetchone()[0] > 0
+                       [schema, table]).fetchall()[0][0] > 0
 
 
 def rows(con, sql):
@@ -346,7 +346,7 @@ def from_lakehouse(con) -> list[dict]:
         out.append(metric("fhir", "terminology_codes", r["n"], r["status"]))
 
     for name, table in VOLUME.items():
-        out.append(metric("volume", name, con.execute(f"select count(*) from {table}").fetchone()[0]))
+        out.append(metric("volume", name, con.execute(f"select count(*) from {table}").fetchall()[0][0]))
     return out
 
 

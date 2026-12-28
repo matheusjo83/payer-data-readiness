@@ -67,20 +67,20 @@ def subjects() -> dict:
         provider = con.execute(
             "SELECT provider_id FROM gold.provider_attribution a WHERE NOT is_opted_out AND EXISTS (SELECT 1 FROM "
             "gold.fhir_explanation_of_benefit e WHERE e.resource->>'$.patient.reference' = 'Patient/' || a.member_id) "
-            "GROUP BY provider_id ORDER BY count(*), md5('42:' || provider_id) LIMIT 1").fetchone()[0]
+            "GROUP BY provider_id ORDER BY count(*), md5('42:' || provider_id) LIMIT 1").fetchall()[0][0]
         member = con.execute(
             "SELECT a.member_id FROM gold.provider_attribution a WHERE a.provider_id = ? AND NOT a.is_opted_out "
             "AND EXISTS (SELECT 1 FROM gold.fhir_explanation_of_benefit e "
             "            WHERE e.resource->>'$.patient.reference' = 'Patient/' || a.member_id) "
-            "ORDER BY md5('42:' || a.member_id) LIMIT 1", [provider]).fetchone()[0]
+            "ORDER BY md5('42:' || a.member_id) LIMIT 1", [provider]).fetchall()[0][0]
         birth = json.loads(con.execute("SELECT resource FROM gold.fhir_patient WHERE id = ?",
-                                       [member]).fetchone()[0])["birthDate"]
+                                       [member]).fetchall()[0][0])["birthDate"]
         claims = [r for (r,) in con.execute(
             "SELECT id FROM gold.fhir_explanation_of_benefit WHERE resource->>'$.patient.reference' = ? "
             "ORDER BY id LIMIT 3", [f"Patient/{member}"]).fetchall()]
         coverage = con.execute("SELECT id FROM gold.fhir_coverage WHERE resource->>'$.beneficiary.reference' = ? "
-                               "LIMIT 1", [f"Patient/{member}"]).fetchone()[0]
-        organization = con.execute("SELECT id FROM gold.fhir_organization ORDER BY id LIMIT 1").fetchone()[0]
+                               "LIMIT 1", [f"Patient/{member}"]).fetchall()[0][0]
+        organization = con.execute("SELECT id FROM gold.fhir_organization ORDER BY id LIMIT 1").fetchall()[0][0]
         # A former member no other member shares demographics with, for $member-match (as the
         # Payer-to-Payer check picks them).
         former = con.execute(
@@ -88,7 +88,7 @@ def subjects() -> dict:
             "FROM gold.dim_member) SELECT member_id, first_name, last_name, strftime(birth_date, '%Y-%m-%d'), "
             "gender FROM m WHERE same = 1 AND NOT is_currently_covered AND birth_date IS NOT NULL "
             "AND gender IN ('male', 'female') AND first_name IS NOT NULL AND last_name IS NOT NULL "
-            "ORDER BY md5('42:' || member_id) LIMIT 1").fetchone()
+            "ORDER BY md5('42:' || member_id) LIMIT 1").fetchall()[0]
     finally:
         con.close()
     mid, first, last, born, gender = former

@@ -146,13 +146,13 @@ def check_snapshot(checks, con, snap):
 
     # The CDC changes in bronze now: the snapshot must have read marts rebuilt
     # after the last sync, not the ones the full dbt build left.
-    changes = sum(con.execute(f"select count(*) from bronze.legacy_{t}_changes where _op <> 'S'").fetchone()[0]
+    changes = sum(con.execute(f"select count(*) from bronze.legacy_{t}_changes where _op <> 'S'").fetchall()[0][0]
                   for t in LEGACY_TABLES)
     checks.check("CDC changes equal bronze now", float(changes), v.get(("cdc", "cdc_changes", "")))
     checks.check("CDC latency recorded", True, v.get(("cdc", "cdc_p95_latency_seconds", "")) is not None)
-    members = con.execute("select count(*) from silver.stg_legacy__members").fetchone()[0]
+    members = con.execute("select count(*) from silver.stg_legacy__members").fetchall()[0][0]
     checks.check("volume: legacy members", float(members), v.get(("volume", "legacy_members", "")))
-    loads = con.execute("select count(*), count(*) filter (where status = 'success') from bronze._load_log").fetchone()
+    loads = con.execute("select count(*), count(*) filter (where status = 'success') from bronze._load_log").fetchall()[0]
     checks.check("load steps", [float(loads[0]), round(100.0 * loads[1] / loads[0], 1)],
                  [v.get(("load", "load_runs", "")), v.get(("load", "load_success_rate_pct", ""))])
 
@@ -337,11 +337,11 @@ def check_archive(checks, con, snap):
 
 def check_gold(checks, con):
     checks.group = "gold"
-    bronze = con.execute("select count(*) from bronze._quality_metrics").fetchone()[0]
-    gold = con.execute("select count(*) from gold.quality_history").fetchone()[0]
+    bronze = con.execute("select count(*) from bronze._quality_metrics").fetchall()[0][0]
+    gold = con.execute("select count(*) from gold.quality_history").fetchall()[0][0]
     checks.check("every metric in gold.quality_history", bronze, gold)
-    runs = con.execute("select count(*) from bronze._quality_runs").fetchone()[0]
-    checks.check("every run in gold.quality_runs", runs, con.execute("select count(*) from gold.quality_runs").fetchone()[0])
+    runs = con.execute("select count(*) from bronze._quality_runs").fetchall()[0][0]
+    checks.check("every run in gold.quality_runs", runs, con.execute("select count(*) from gold.quality_runs").fetchall()[0][0])
 
     # The two latest runs of main, ordered here from bronze.
     main = [k for (k,) in con.execute(
@@ -389,8 +389,8 @@ def app_test(series=None):
 def expected_headline(con, run_key):
     """The headline numbers the dashboard should show for a run, from gold."""
     def one(sql):
-        r = con.execute(sql, [run_key]).fetchone()
-        return None if r is None or r[0] is None else float(r[0])
+        r = con.execute(sql, [run_key]).fetchall()
+        return None if not r or r[0][0] is None else float(r[0][0])
     failed = one("select sum(value) filter (where metric = 'api_checks_total') - "
                  "sum(value) filter (where metric = 'api_checks_passed') from gold.quality_history "
                  "where run_key = ? and area = 'fhir'")
@@ -412,7 +412,7 @@ def check_dashboard(checks, con, snap):
     checks.check("health check", "ok", health)
 
     series = con.execute("select source || ' · ' || coalesce(branch, '?') || ' · ' || scenario "
-                         "from gold.quality_runs where run_key = ?", [snap["run_key"]]).fetchone()[0]
+                         "from gold.quality_runs where run_key = ?", [snap["run_key"]]).fetchall()[0][0]
     result = app_test(series)
     if not checks.check("the app runs headless", True, result is not None):
         return
@@ -423,14 +423,14 @@ def check_dashboard(checks, con, snap):
     checks.check("every series offered", every, sorted(result["series"]))
 
     latest_main = con.execute("select run_key from gold.quality_runs where source = 'ci' and branch = 'main' "
-                              "and scenario = 'base' order by run_at desc limit 1").fetchone()
+                              "and scenario = 'base' order by run_at desc limit 1").fetchall()
     if latest_main:
         checks.check("main selected first", "ci · main · base", result["selected"])
-        expected = expected_headline(con, latest_main[0])
-        checks.check(f"headline numbers of {latest_main[0]}", expected,
+        expected = expected_headline(con, latest_main[0][0])
+        checks.check(f"headline numbers of {latest_main[0][0]}", expected,
                      {k: result["metrics"].get(k) for k in expected})
     latest_here = con.execute("select run_key from gold.quality_runs where source || ' · ' || coalesce(branch, '?') "
-                              "|| ' · ' || scenario = ? order by run_at desc limit 1", [series]).fetchone()[0]
+                              "|| ' · ' || scenario = ? order by run_at desc limit 1", [series]).fetchall()[0][0]
     expected = expected_headline(con, latest_here)
     checks.check(f"headline numbers of {latest_here}", expected,
                  {k: result["other"]["metrics"].get(k) for k in expected})

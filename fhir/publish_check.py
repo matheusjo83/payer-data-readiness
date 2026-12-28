@@ -64,10 +64,10 @@ def main() -> None:
     bases = {name: spec[0].rstrip("/") for name, spec in publish.SERVERS.items()}
     con = lakehouse.connect(read_only=True)
     try:
-        gold = {t: con.execute(f"SELECT count(*) FROM {m}").fetchone()[0] for t, m in STABLE.items()}
+        gold = {t: con.execute(f"SELECT count(*) FROM {m}").fetchall()[0][0] for t, m in STABLE.items()}
 
         def gold_resource(model: str, rid: str) -> dict:
-            return json.loads(con.execute(f"SELECT resource FROM {model} WHERE id = ?", [rid]).fetchone()[0])
+            return json.loads(con.execute(f"SELECT resource FROM {model} WHERE id = ?", [rid]).fetchall()[0][0])
 
         started = time.time()
         first = run_publish("incremental")

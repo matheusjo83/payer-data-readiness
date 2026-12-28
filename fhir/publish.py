@@ -259,8 +259,8 @@ def _publish(name: str, base: str, models: list, report_path: Path, client_id: s
     started_all = time.time()
     try:
         types = ["SearchParameter"] + list(dict.fromkeys(
-            con.execute(f"SELECT resource->>'$.resourceType' FROM {model} LIMIT 1").fetchone()[0]
-            for _, model in models if con.execute(f"SELECT count(*) FROM {model}").fetchone()[0]))
+            con.execute(f"SELECT resource->>'$.resourceType' FROM {model} LIMIT 1").fetchall()[0][0]
+            for _, model in models if con.execute(f"SELECT count(*) FROM {model}").fetchall()[0][0]))
         # Also the types the state still holds (a model now empty: its resources are deleted).
         types += [t for (t,) in state.con.execute("SELECT DISTINCT resource_type FROM published WHERE server = %s "
                                                   "ORDER BY 1", (name,)).fetchall() if t not in types]

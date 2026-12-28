@@ -518,8 +518,8 @@ JWT_RE = re.compile(rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]
 def server_signing_key():
     """The authorization server's current signing key (kid, private key), read from its database:
     tokens signed with it isolate each claim the gateway must check."""
-    with psycopg.connect(LEGACY_PG_DSN) as con:
-        kid, pem = con.execute("SELECT kid, private_pem FROM smart_auth.signing_key WHERE retired IS NULL "
+    with psycopg.connect(LEGACY_PG_DSN) as conn:
+        kid, pem = conn.execute("SELECT kid, private_pem FROM smart_auth.signing_key WHERE retired IS NULL "
                                "ORDER BY created DESC LIMIT 1").fetchone()
     return kid, serialization.load_pem_private_key(pem.encode(), password=None)
 

@@ -17,6 +17,9 @@ Airflow container see the repository at different places).
     LAKEHOUSE_DATA_PATH   directory of the Parquet files (default: data/lakehouse/)
     PDR_DUCKDB_MEMORY_LIMIT, PDR_DUCKDB_THREADS, PDR_DUCKDB_TEMP_DIRECTORY
                          optional connection limits for isolated scale processes
+    PDR_DUCKDB_ASYNC_THREADS
+                         the same, from DuckDB 2.0: threads for reading and writing files, which
+                         `threads` does not limit (the default is four per processor)
 """
 
 import os
@@ -37,6 +40,10 @@ def attach(con: duckdb.DuckDBPyConnection, read_only: bool = False) -> None:
         con.execute(f"INSTALL {extension}")
         con.execute(f"LOAD {extension}")
     options = [f"DATA_PATH '{DATA_PATH.as_posix()}/'", "OVERRIDE_DATA_PATH true"]
+    # From 2.0 a new catalog would be created in format 1.1, which older versions cannot read and
+    # which cannot go back. An existing 1.0 catalog is left as it is by an attach without this.
+    if int(duckdb.__version__.split(".")[0]) >= 2:
+        options.append("DUCKLAKE_VERSION '1.0'")
     if read_only:
         options.append("READ_ONLY")
     con.execute(f"ATTACH 'ducklake:postgres:{CATALOG}' AS {ALIAS} ({', '.join(options)})")
@@ -47,7 +54,7 @@ def connect(read_only: bool = False) -> duckdb.DuckDBPyConnection:
     if not read_only:
         DATA_PATH.mkdir(parents=True, exist_ok=True)
     config = {setting: os.environ[f"PDR_DUCKDB_{setting.upper()}"]
-              for setting in ("memory_limit", "threads", "temp_directory")
+              for setting in ("memory_limit", "threads", "temp_directory", "async_threads")
               if f"PDR_DUCKDB_{setting.upper()}" in os.environ}
     con = duckdb.connect(config=config)
     attach(con, read_only)
