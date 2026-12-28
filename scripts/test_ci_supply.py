@@ -273,16 +273,17 @@ class Isolation(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*(networks|ports|volumes|mem_limit|pids_limit|cap_\w+|security_opt|read_only|tmpfs|cpus|privileged):")
 
     def test_after_the_way_out_is_closed(self):
-        """Every step of the heavy jobs that works on data has the shell without network, but the one named here."""
+        """Every step of the heavy jobs that works on data has the shell without network, but the two named here, which read GitHub."""
         action = yaml.safe_load((ROOT / ".github/actions/stack/action.yml").read_text())["runs"]["steps"]
         jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
         closed = next(i for i, s in enumerate(action) if s.get("name", "").startswith("Close the way out"))
         self.assertFalse([s["name"] for s in action[:closed] if "make " in s.get("run", "") or "compose create" in s.get("run", "")])
         offline = "bash scripts/ci_offline.sh {0}"
         steps = action[closed + 1:] + [s for j in ("data", "provider-api", "prior-auth", "validation", "closing") for s in jobs[j]["steps"]]
+        online = ["Data quality history", "Quality snapshot, history and dashboard against their sources"]
         network = [s["name"] for s in steps if "make " in s.get("run", "") and s.get("shell") != offline]
-        self.assertEqual(network, ["Data quality history"])
-        self.assertEqual([s["name"] for s in steps if "token" in str(s.get("env", "")).lower()], ["Data quality history"])
+        self.assertEqual(network, online)
+        self.assertEqual([s["name"] for s in steps if "token" in str(s.get("env", "")).lower()], online)
         # The order in both places: rules, firewall and stand-ins before anything starts.
         for where in (action, jobs["inputs"]["steps"]):
             text = next(s["run"] for s in where if s.get("name", "").startswith("Close the way out"))
@@ -307,6 +308,22 @@ class Isolation(unittest.TestCase):
             self.assertIn('"prohibitNetworkAccess": true', (Path(temp) / ".fhir/fhir-settings.json").read_text())
             with self.assertRaises(SystemExit):
                 validate.isolation(Path("data/x"), "https://tx.example")
+            with self.assertRaises(SystemExit):     # the right server, and no proxy to reach it
+                validate.isolation(Path("data/x"), "https://tx.fhir.org")
+            with patch.dict("os.environ", {"FHIR_TX_PROXY": temp}):
+                asked = validate.isolation(Path("data/fhir_validation"), "https://tx.fhir.org")
+            self.assertEqual(asked[asked.index("--network") + 1], "none")
+            settings = json.loads((Path(temp) / ".fhir/fhir-settings.json").read_text())
+            self.assertEqual([s["url"] for s in settings["servers"]], ["http://127.0.0.1:8080/r4"])
+
+    def test_the_terminology_proxy(self):
+        """Started after the way out is closed, tried, and only in the jobs that validate."""
+        action = yaml.safe_load((ROOT / ".github/actions/stack/action.yml").read_text())["runs"]["steps"]
+        names = [s.get("name", "") for s in action]
+        step = action[names.index("Terminology proxy")]
+        self.assertEqual(names.index("Terminology proxy"), names.index("Close the way out, and try it with stand-ins") + 1)
+        self.assertEqual(set(re.findall(r"github\.job == '([a-z-]+)'", step["if"])), {"provider-api", "prior-auth", "validation"})
+        self.assertLess(step["run"].index("start"), step["run"].index("check"))
 
     def test_our_images_install_only_locked_packages(self):
         for path in ("fhir/gateway", "dashboard"):

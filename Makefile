@@ -167,6 +167,7 @@ ci-test: ## Offline check of the CI workflow: every check runs in some job, what
 	$(PY) scripts/test_ci_jobs.py
 	$(PY) scripts/test_campaign_gate.py
 	$(PY) scripts/test_ci_supply.py
+	$(PY) scripts/test_tx_proxy.py
 
 reset-test: ## Offline check of what make reset deletes and what it keeps, in a temporary project
 	$(PY) scripts/test_reset_data.py

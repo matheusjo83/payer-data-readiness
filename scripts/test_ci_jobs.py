@@ -34,7 +34,7 @@ dq-check""".split()
 VALIDATED = {"carin-bb", "pdex", "provider-access", "payer-to-payer", "prior-auth"}
 HEAVY = {"data", "provider-api", "prior-auth", "validation"}
 HELD = HEAVY | {"synthea", "campaign", "closing"}
-TX = "https://tx.example"
+TX = "https://tx.fhir.org"
 CONDITION = "needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'"
 
 
@@ -275,14 +275,14 @@ class ResultTests(unittest.TestCase):
             self.assertEqual(ci_jobs.result(self.needs(full, held), TX), [])
 
     def test_a_run_without_a_terminology_server_does_not_pass(self):
-        """The workflow says itself, in FHIR_TX, whether the codes are checked. Now they are not."""
-        for tx in ("n/a", "", "http://localhost:1"):
+        """The workflow says itself, in FHIR_TX, whether the codes are checked. """
+        for tx in ("n/a", "", "http://localhost:1", "http://tx.fhir.org", "https://tx.example"):
             self.assertEqual(ci_jobs.result(self.needs(), tx), [
                 "no terminology server checked the codes of the validated resources: the validator ran without network"])
             self.assertEqual(ci_jobs.result(self.needs("false", "false"), tx), [])     # nothing was validated
         self.assertEqual(WORKFLOW["env"]["DO_NOT_TRACK"], "1")
         self.assertIn('ci_jobs.py result "$FHIR_TX"', JOBS["pipeline"]["steps"][-1]["run"])
-        self.assertEqual((WORKFLOW["env"]["FHIR_VALIDATOR_ISOLATED"], WORKFLOW["env"]["FHIR_TX"]), ("1", "n/a"))
+        self.assertEqual((WORKFLOW["env"]["FHIR_VALIDATOR_ISOLATED"], WORKFLOW["env"]["FHIR_TX"]), ("1", TX))
 
     def test_a_draft_that_needs_the_heavy_jobs(self):
         self.assertIn("a draft", ci_jobs.result(self.needs("true", "true"), "n/a")[0])

@@ -87,8 +87,9 @@ import urllib.request
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingestion"))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / d) for d in ("ingestion", "scripts")]
 import lakehouse  # noqa: E402
+import tx_proxy  # noqa: E402
 
 VALIDATOR_VERSION = "6.10.4"
 VALIDATOR_URL = ("https://github.com/hapifhir/org.hl7.fhir.core/releases/download/"
@@ -433,20 +434,30 @@ def copy_messages(files: dict, input_dir: Path, mode: str) -> tuple[dict, dict]:
 def isolation(work_dir: Path, tx: str) -> list[str]:
     """Java in a container without network: it sees its JAR, data/ and the FHIR packages already in ~/.fhir/packages, and
     can write only in WORK_DIR and in the packages' own indexes. For the CI (FHIR_VALIDATOR_ISOLATED=1). The image only
-    gives a system: Java is the one of JAVA_HOME."""
-    if tx != "n/a":
-        raise SystemExit("Without network there is no terminology server: use --tx n/a (FHIR_TX=n/a)")
+    gives a system: Java is the one of JAVA_HOME. With tx.fhir.org, it reaches the socket of scripts/tx_proxy.py
+    (FHIR_TX_PROXY, its directory), which takes questions about codes and nothing else."""
+    proxy = os.environ.get("FHIR_TX_PROXY")
+    if tx != "n/a" and (tx != tx_proxy.SERVER or not proxy):
+        raise SystemExit(f"Without network there is no terminology server but {tx_proxy.SERVER}, through FHIR_TX_PROXY: or use --tx n/a (FHIR_TX=n/a)")
     java, root, home = Path(os.environ["JAVA_HOME"]).resolve(), Path.cwd(), Path.home() / ".fhir"
-    # The validator's own switch too: a missing package is then an error that says so, not a failed download.
-    (home / "fhir-settings.json").write_text('{"prohibitNetworkAccess": true}\n')
+    # The validator's own switch too: a missing package is then an error that says so, not a failed download. The switch
+    # covers the container's own address as well, so for the questions about codes it is that one address that is allowed.
+    settings = {"prohibitNetworkAccess": True} if tx == "n/a" else {"ignoreDefaultPackageServers": True, "servers": [
+        {"url": tx_proxy.LOCAL, "type": "fhir", "authenticationType": "none", "allowHttp": True, "allowPrivateNetwork": True}]}
+    (home / "fhir-settings.json").write_text(json.dumps(settings) + "\n")
     mounts = [f"type=bind,src={java},dst=/java,readonly", f"type=bind,src={root / 'tools'},dst=/work/tools,readonly",
               f"type=bind,src={root / 'data'},dst=/work/data,readonly", f"type=bind,src={(root / work_dir).resolve()},dst=/work/{work_dir}",
               f"type=bind,src={home},dst=/home/validator/.fhir"]
+    # Loading the packages is one thread that reads all of what is loaded, again and again: large pages make that faster.
+    program = ["/java/bin/java"]
+    if tx != "n/a":
+        mounts += [f"type=bind,src={Path(proxy).resolve() / 'tx.sock'},dst=/tx/tx.sock", f"type=bind,src={Path(tx_proxy.__file__).resolve()},dst=/tx/tx_proxy.py,readonly"]
+        program = ["python", "-I", "/tx/tx_proxy.py", "relay", "/tx/tx.sock", *program]
     return ["docker", "run", "--rm", "--init", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--user", f"{os.getuid()}:{os.getgid()}", "--cpus", "4", "--memory", "7g",
             "--memory-swap", "7g", "--pids-limit", "512", "--tmpfs", "/tmp:size=1g", *(a for m in mounts for a in ("--mount", m)),
-            "--env", "HOME=/home/validator", "--workdir", "/work", "--entrypoint", "/java/bin/java", VALIDATOR_SYSTEM,
-            "-Xmx5g", "-Duser.home=/home/validator"]
+            "--env", "HOME=/home/validator", "--workdir", "/work", "--entrypoint", program[0], VALIDATOR_SYSTEM,
+            *program[1:], "-Xmx5g", "-XX:+UseParallelGC", "-XX:+UseTransparentHugePages", "-Duser.home=/home/validator"]
 
 
 def run_validator(sources: list[Path], work_dir: Path, extra_args: list[str] = (), tx: str = "n/a") -> dict:
@@ -457,7 +468,7 @@ def run_validator(sources: list[Path], work_dir: Path, extra_args: list[str] = (
     output.unlink(missing_ok=True)
     isolated = os.environ.get("FHIR_VALIDATOR_ISOLATED") == "1"
     cmd = [*(isolation(work_dir, tx) if isolated else ["java"]), "-jar", str(VALIDATOR_JAR), *map(str, sources),
-           "-version", "4.0.1", "-tx", tx, "-clear-tx-cache", *extra_args, "-output", str(output)]
+           "-version", "4.0.1", "-tx", tx_proxy.LOCAL if isolated and tx != "n/a" else tx, "-clear-tx-cache", *extra_args, "-output", str(output)]
     print("Running:", " ".join(cmd))
     proc = subprocess.run(cmd, capture_output=True, text=True)
     (work_dir / "validator.log").write_text(proc.stdout + proc.stderr)
@@ -479,7 +490,7 @@ def source_file(oo: dict) -> Path:
 
 
 def summarize(outcomes: list[dict], counts: dict, unresolved: dict, out_dir: Path, ig: str | None = None,
-              top: int = 15, tx: str = "n/a", packages_loaded: list[str] = ()) -> dict:
+              top: int = 15, tx: str = "n/a", packages_loaded: list[str] = (), coverage: dict | None = None) -> dict:
     per_type = {t: Counter() for t in counts}
     messages = Counter()
     known_counts = Counter()
@@ -520,8 +531,10 @@ def summarize(outcomes: list[dict], counts: dict, unresolved: dict, out_dir: Pat
         "fhir_version": "4.0.1",
         "implementation_guide": ig,
         "packages_loaded": list(packages_loaded),
-        "terminology_checked": tx != "n/a",
+        # Of the whole validator run. An answer that did not come is not a code that was checked.
+        "terminology_checked": tx != "n/a" and (coverage is None or coverage["complete"]),
         "terminology_server": None if tx == "n/a" else tx,
+        "terminology_coverage": coverage,
         "by_resource": {t: {"validated": counts.get(t, 0),
                             "resources_with_errors": per_type[t]["resources_with_errors"],
                             "errors": per_type[t]["error"],
@@ -558,13 +571,21 @@ def report(summary: dict, out_dir: Path) -> list[str]:
     for m in summary["top_messages"]:
         print(f"  [{m['severity']}] {m['resource']} x{m['count']}: {m['message']}")
     print(f"\nSummary written to {out_dir / 'summary.json'}")
+    if coverage := summary["terminology_coverage"]:
+        print(f"Terminology: {coverage['requests']} requests, {coverage['answered']} answered, {coverage['unavailable']} without an answer, "
+              f"{coverage['refused']} refused, {coverage['server_errors']} errors of the server")
+        for system, n in coverage["codes_by_system"].items():
+            print(f"  {system}: {', '.join(f'{v} {k}' for k, v in n.items())}")
+        if not coverage["complete"]:
+            print(f"  Not complete: {coverage['why']}")
 
     empty = [t for t, s in summary["by_resource"].items() if s["validated"] == 0]
     failing = [t for t, s in summary["by_resource"].items() if s["resources_with_errors"]]
     dangling = [t for t, s in summary["by_resource"].items() if s["unresolved_references"]]
-    if empty or failing or dangling:
-        return [f"no resources for {empty or '-'}; errors in {failing or '-'}; unresolved references in {dangling or '-'}"]
-    return []
+    problems = [f"no resources for {empty or '-'}; errors in {failing or '-'}; unresolved references in {dangling or '-'}"] if empty or failing or dangling else []
+    if coverage and not coverage["complete"]:
+        problems.append("the codes were not all checked by the terminology server")
+    return problems
 
 
 def selftest() -> None:
@@ -638,7 +659,10 @@ def main() -> None:
     # The base mode loads the CARIN package too, but only as definitions (its code
     # systems): the exported copies carry no meta.profile, so no profile applies.
     extra = [arg for package in packages for arg in ("-ig", package)]
+    log = Path(os.environ["FHIR_TX_PROXY"]) / "requests.jsonl" if args.tx != "n/a" and os.environ.get("FHIR_VALIDATOR_ISOLATED") == "1" and os.environ.get("FHIR_TX_PROXY") else None
+    before = len(tx_proxy.lines(log)) if log else 0
     outcomes = outcomes_of(run_validator(list(inputs.values()), work_dir, extra, args.tx))
+    coverage = tx_proxy.coverage(tx_proxy.lines(log)[before:]) if log else None
 
     failures = []
     for m in modes:
@@ -651,7 +675,7 @@ def main() -> None:
         if m:
             print(f"\n=== {m} ===")
         summary = summarize(mine, counts[m], unresolved[m], out_dir, ", ".join(IGS[m][0]) if m else None,
-                            args.top, args.tx, packages)
+                            args.top, args.tx, packages, coverage)
         failures += [f"{m or 'base'}: {f}" for f in report(summary, out_dir)]
     if failures:
         raise SystemExit("Validation failed: " + " | ".join(failures))

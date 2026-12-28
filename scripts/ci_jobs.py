@@ -48,6 +48,7 @@ TESTED_OFFLINE = {
     "scripts/reset_data.sh": ("reset-test",), "scripts/test_reset_data.py": ("reset-test",),
     "scripts/test_ci_jobs.py": ("ci-test",), "scripts/test_sql_lambdas.py": ("sql-lambda-test",),
     "scripts/test_synthea_timezone.py": ("synthea-timezone-test",), "scripts/test_compare_synthea.py": ("synthea-timezone-test",),
+    "scripts/test_tx_proxy.py": ("ci-test",),
     "scripts/test_reference_history.py": ("fhir-reference-history-test",),
     "fhir/test_reference_integrity.py": ("fhir-reference-test",), "fhir/test_reference_audit.py": ("fhir-reference-audit-test",),
     "fhir/test_reference_regression.py": ("fhir-reference-regression-test",),
@@ -74,6 +75,8 @@ OPTIONAL = {"data/fhir_reference_integrity", "data/fhir_publish_check_*.json"}
 CATALOG = "data/lakehouse_catalog.dump"
 STATE = ["data/lakehouse", CATALOG, "data/generation", "data/synthea/settings.json"]
 MANIFEST = "ci-manifest.json"
+# The server that checks the codes, through scripts/tx_proxy.py: no other one counts.
+TERMINOLOGY = "https://tx.fhir.org"
 # The one job that runs the generator hands its files to the others.
 DATASET = ROOT / "scripts/synthea_dataset.json"
 SYNTHEA = "data/synthea"
@@ -293,7 +296,7 @@ def result(needs: dict, terminology: str) -> list[str]:
                 if n.get("result") != (want := "success" if job in ALWAYS else heavy)]
     if (said["full"], said["held"]) == ("true", "true"):
         problems.append("a draft: the heavy jobs this change needs are held until it is marked ready for review")
-    if heavy == "success" and not terminology.startswith("https://"):
+    if heavy == "success" and terminology != TERMINOLOGY:
         problems.append("no terminology server checked the codes of the validated resources: the validator ran without network")
     return problems
 
