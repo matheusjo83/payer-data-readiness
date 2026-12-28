@@ -5,15 +5,15 @@ WORKDIR /app
 COPY dashboard/requirements.lock /tmp/requirements.lock
 RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.lock
 # The DuckLake and Postgres extensions, by digest (scripts/ci_inputs.json has the same), so the container downloads nothing.
-ADD --checksum=sha256:38da09c6a8949ff41fdd711d677d5d877f24d93fca5d33e15590f046a86d1214 \
-    https://extensions.duckdb.org/v1.5.6/linux_amd64/ducklake.duckdb_extension.gz /tmp/extensions/
-ADD --checksum=sha256:f3720b2c67f770b1060f39d01c7b0127ef9135bc045e7f1dbb82de472664e544 \
-    https://extensions.duckdb.org/v1.5.6/linux_amd64/postgres_scanner.duckdb_extension.gz /tmp/extensions/
+ADD --checksum=sha256:3c8d4b154527efd2ccf07e2f0294003cfcfd7087543ba667faafd9ae41c3f704 \
+    https://extensions.duckdb.org/v2.0.1/linux_amd64/ducklake.duckdb_extension.gz /tmp/extensions/
+ADD --checksum=sha256:e8ebe5b4ea5c0cda59a58bf2cf7109d0cb1ead256b29df6e4832a79ae5456dbc \
+    https://extensions.duckdb.org/v2.0.1/linux_amd64/postgres_scanner.duckdb_extension.gz /tmp/extensions/
 COPY ingestion/lakehouse.py dashboard/data.py dashboard/app.py /app/
 
 RUN useradd --uid 1000 --create-home dashboard \
-    && mkdir -p /home/dashboard/.duckdb/extensions/v1.5.6/linux_amd64 \
-    && gunzip /tmp/extensions/*.gz && mv /tmp/extensions/* /home/dashboard/.duckdb/extensions/v1.5.6/linux_amd64/ \
+    && mkdir -p /home/dashboard/.duckdb/extensions/v2.0.1/linux_amd64 \
+    && gunzip /tmp/extensions/*.gz && mv /tmp/extensions/* /home/dashboard/.duckdb/extensions/v2.0.1/linux_amd64/ \
     && chown -R dashboard /home/dashboard/.duckdb
 USER dashboard
 

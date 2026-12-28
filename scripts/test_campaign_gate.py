@@ -80,7 +80,7 @@ class Campaign(unittest.TestCase):
                 ("git.commit", "b" * 40), ("git.pipeline_commit", "b" * 40), ("git.dirty", True), ("run.event", "pull_request"),
                 ("run.ci_run_id", 78), ("parameters.names", "public"), ("seeds.legacy", 7), ("seeds.pbm", 7), ("seeds.change_batch", 7),
                 ("parameters.volumes", gate.BASE), ("rules_version", "sha256:other"), ("versions.synthea", "v3.0.0"),
-                ("versions.packages", packages | {"duckdb": "2.0.1"}), ("versions.packages", {k: v for k, v in packages.items() if k != "splink"}),
+                ("versions.packages", packages | {"duckdb": packages["duckdb"] + "0"}), ("versions.packages", {k: v for k, v in packages.items() if k != "splink"}),
                 ("parameters.synthea", settings | {"timezone": "America/Sao_Paulo"}),
                 ("parameters.synthea", settings | {"jar_sha256": "0" * 64}), ("dataset.synthea_ndjson", {k: v for k, v in files.items() if k != first}),
                 ("dataset.synthea_ndjson", files | {first: files[first] | {"sorted_lines_sha256": "0" * 64}}),

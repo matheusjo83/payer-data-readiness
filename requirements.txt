@@ -1,12 +1,12 @@
 # Pinned: the host and the Airflow container write the same DuckLake lakehouse,
 # so they must use the same DuckDB version (and with it the same DuckLake extension).
-duckdb==1.5.6
+duckdb==2.0.1
 dbt-core==1.12.5
 dbt-duckdb==1.11.0
 psycopg[binary]==3.3.6
 # Identity resolution (dbt Python model gold.identity_matches_splink).
 splink==5.0.0
-pyarrow==25.0.1
+pyarrow==26.0.1
 # SMART on FHIR clients (fhir/smart_client.py, fhir/auth/clients.py): signed JWT assertions.
 pyjwt==2.15.1
 cryptography==50.0.2
