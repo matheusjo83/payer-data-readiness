@@ -77,7 +77,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(set(BEFORE) - everything, {"synthea"})
         self.assertEqual([j for j in JOBS for t in targets(j) if t == "synthea-isolated"], ["synthea"])
         for target in ("security-contract-test", "security-contract-mutations", "synthea-timezone-test", "reset-test",
-                       "sql-lambda-test", "ci-test"):
+                       "sql-lambda-test", "ci-test", "dq-report-test"):
             self.assertIn(target, targets("offline"))
         # Twice each, as before: the first build and after the change batch.
         self.assertEqual([targets("data").count(t) for t in ("dbt", "fhir-reference-audit")], [2, 2])
@@ -98,7 +98,7 @@ class WorkflowTests(unittest.TestCase):
                 "provider-api": ["dbt", "fhir-publish", "fhir-provider-api-check", "fhir-security-check", "fhir-validate-p2p"],
                 "prior-auth": ["dbt", "fhir-publish", "fhir-prior-auth-check", "fhir-failure-check", "fhir-validate-prior-auth"],
                 "validation": ["dbt", "fhir-validate-gold"],
-                "closing": ["up", "traceability", "dq-snapshot", "dq-history", "dashboard-up", "dq-check"]}.items():
+                "closing": ["up", "traceability", "dq-snapshot", "dq-history", "dq-report", "dashboard-up", "dq-check"]}.items():
             with self.subTest(job=job):
                 found = targets(job)
                 positions = [found.index(t) for t in order]
@@ -192,7 +192,7 @@ class WorkflowTests(unittest.TestCase):
     def test_the_reports_of_the_run(self):
         """The final artifact has what the jobs hand over, and each report comes from one job."""
         final = next(s for s in JOBS["closing"]["steps"] if s.get("with", {}).get("name") == "reports")["with"]["path"].split()
-        own = {"data/traceability.md", "data/traceability.json", "data/quality_snapshot.json", "data/quality_check.json"}
+        own = {"data/traceability.md", "data/traceability.json", "data/quality_snapshot.json", "data/quality_check.json", "data/quality_report.html"}
         given = [p for patterns in ci_jobs.REPORTS.values() for p in patterns]
         self.assertEqual(len(given), len(set(given)))
         merged = {p.replace("publish_check_*", "publish_check*") for p in given} - {"data/fhir_publish_check.json"}

@@ -1,0 +1,79 @@
+"""Whether what is installed is what was built: every file of each package built here (manifest.json), byte by byte.
+
+    python security/rebuilds/installed.py                  this Python's packages
+    python security/rebuilds/installed.py image NAME...    the packages inside images: read, not run
+
+pip checks the digest of a package when it installs it. This looks at what is there afterwards, which is what runs, and prints
+the digest of each native library: a decision about a library names that digest. A package that a place does not have is not
+an error there, but a place with none of them is."""
+
+import hashlib
+import io
+import json
+import subprocess
+import sys
+import sysconfig
+import tarfile
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WHEELS = HERE.parents[1] / "data/wheels"
+SITE = "/usr/local/lib/python3.12/site-packages"
+# pip writes these itself.
+OWN = {"RECORD", "INSTALLER", "REQUESTED", "direct_url.json"}
+
+
+def built() -> dict[str, dict[str, str]]:
+    """The files of each package, from the wheel that has the digest of the manifest."""
+    out = {}
+    for name, wheel in json.loads((HERE / "manifest.json").read_text())["wheels"].items():
+        data = (WHEELS / wheel["file"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != wheel["sha256"]:
+            raise SystemExit(f"{wheel['file']} is not the file of the manifest")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            out[name] = {i.filename: hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist()
+                         if not i.is_dir() and i.filename.rsplit("/", 1)[-1] not in OWN and ".data/" not in i.filename}
+    return out
+
+
+def of_directory(root: Path, names: set[str]) -> dict[str, str]:
+    return {n: hashlib.sha256((root / n).read_bytes()).hexdigest() for n in names if (root / n).is_file()}
+
+
+def of_image(image: str, names: set[str]) -> dict[str, str]:
+    container = subprocess.run(["docker", "create", "--network", "none", image], capture_output=True, text=True, check=True).stdout.strip()
+    try:
+        files = subprocess.run(["docker", "cp", f"{container}:{SITE}/.", "-"], capture_output=True, check=True).stdout
+    finally:
+        subprocess.run(["docker", "rm", container], capture_output=True, check=True)
+    with tarfile.open(fileobj=io.BytesIO(files)) as tar:
+        return {n: hashlib.sha256(tar.extractfile(m).read()).hexdigest() for m in tar if m.isfile() and (n := m.name.removeprefix("./")) in names}
+
+
+def compare(packages: dict[str, dict[str, str]], found: dict[str, str]) -> tuple[list[str], list[str]]:
+    """The packages that are there, and what is wrong with their files."""
+    present = [name for name, files in packages.items() if any(f in found for f in files)]
+    problems = [f"{name}: {f} is {'missing' if f not in found else 'another file'}" for name in present
+                for f, digest in sorted(packages[name].items()) if found.get(f) != digest]
+    return present, problems or ([] if present else ["none of the packages built here is there"])
+
+
+def main() -> int:
+    packages = built()
+    names = {f for files in packages.values() for f in files}
+    places = {i: of_image(i, names) for i in sys.argv[2:]} if sys.argv[1:2] == ["image"] else {"this Python": of_directory(Path(sysconfig.get_paths()["platlib"]), names)}
+    failed = False
+    for place, found in places.items():
+        present, problems = compare(packages, found)
+        failed |= bool(problems)
+        print(f"{place}: {len(present)} packages, {sum(len(packages[n]) for n in present)} files: {'; '.join(problems[:20]) or 'every one is the file that was built'}")
+        for name in present:
+            for f in sorted(packages[name]):
+                if ".so" in f.rsplit("/", 1)[-1] and f in found:
+                    print(f"  {found[f]}  {f}")
+    return int(failed or not places)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

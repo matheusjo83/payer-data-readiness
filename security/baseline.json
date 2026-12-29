@@ -1,9 +1,27 @@
 {
- "about": "What the baseline is made of, and what is left out of it on purpose. What is left out is still here, and still inventoried: being outside releases nothing.",
+ "about": "What the computational baseline is made of, and what is kept apart from it. Nothing here approves anything, and being kept apart releases nothing: what is apart is still here, still tested and still inventoried, with its findings.",
  "locks": ["requirements.lock", "fhir/gateway/requirements.lock", "dashboard/requirements.lock"],
- "services": ["legacy-db", "lakehouse-catalog", "fhir-db", "fhir-server", "fhir-server-provider", "fhir-auth", "fhir-gateway-patient", "fhir-gateway",
-  "fhir-gateway-expiry", "quality-dashboard"],
- "extensions": [],
+ "baseline": {
+  "what": "The data pipeline: ingestion, CDC, dbt, identity linkage, DuckLake, the SQL on FHIR views, the FHIR resources in gold and their reference contract, the evidence, and the static quality report.",
+  "locks": ["requirements.lock"],
+  "services": ["legacy-db", "lakehouse-catalog"],
+  "extensions": []
+ },
+ "optional": [
+  {"name": "fhir-access", "services": ["fhir-db", "fhir-auth", "fhir-gateway-patient", "fhir-gateway", "fhir-gateway-expiry"], "locks": ["fhir/gateway/requirements.lock"], "profile": "api",
+   "reason": "This project's authorization server and gateways, and the database of the FHIR servers. They are held to the same rules as the baseline and their findings block them in the same way, but they serve nothing without the experimental servers behind them.",
+   "to_enter": "an approved FHIR server behind them, and the evaluation of the contract"}
+ ],
+ "experimental": [
+  {"name": "hapi", "services": ["fhir-server", "fhir-server-provider"], "locks": [], "profile": "api",
+   "reason": "The FHIR servers. Only their publishers vouch for the libraries inside HAPI's package, they serve on the network, and findings of theirs wait for a person's decision.",
+   "tested_by": ["fhir-publish", "fhir-reference-audit", "fhir-api-check", "fhir-provider-api-check", "fhir-security-check", "fhir-prior-auth-check", "fhir-failure-check", "fhir-publish-check"],
+   "to_enter": "its libraries built from source or shown to be, or another server, and the decisions on its findings"},
+  {"name": "dashboard", "services": ["quality-dashboard"], "locks": ["dashboard/requirements.lock"], "profile": "dashboard",
+   "reason": "The Streamlit page of the quality history, which the static report replaces as the way results are shown. Four of its packages have only their publisher's word, and it serves on the network.",
+   "tested_by": ["dashboard-up", "dq-check"],
+   "to_enter": "those packages built from source or shown to be, and the evaluation of the contract"}
+ ],
  "left_out": [
   {"name": "airflow", "services": ["airflow-db", "airflow"], "profile": "airflow",
    "reason": "An optional way to run the same steps. Its base image has findings that block and that nobody has decided on, its provenance is not shown, and that it loads this project's DAGs was not checked. Its system is older than this project's builds of cffi and DuckDB need, so it takes the published files, and DuckDB's extensions with them.",

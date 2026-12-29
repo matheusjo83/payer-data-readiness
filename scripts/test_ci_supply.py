@@ -296,7 +296,7 @@ class Isolation(unittest.TestCase):
         self.assertFalse([s["name"] for s in action[:closed] if "make " in s.get("run", "") or "compose create" in s.get("run", "")])
         offline = "bash scripts/ci_offline.sh {0}"
         steps = action[closed + 1:] + [s for j in ("data", "provider-api", "prior-auth", "validation", "closing") for s in jobs[j]["steps"]]
-        online = ["Data quality history", "Quality snapshot, history and dashboard against their sources"]
+        online = ["Data quality history", "Quality snapshot, history, report and dashboard against their sources"]
         network = [s["name"] for s in steps if "make " in s.get("run", "") and s.get("shell") != offline]
         self.assertEqual(network, online)
         self.assertEqual([s["name"] for s in steps if "token" in str(s.get("env", "")).lower()], online)
@@ -383,7 +383,7 @@ class Isolation(unittest.TestCase):
                                    cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
             if Path(path).name != "test_ci_supply.py":
                 self.assertNotRegex((ROOT / path).read_text(), r"\bINSTALL (ducklake|postgres|\{)|(?m:^\s+extensions:)", path)
-        self.assertEqual(json.loads((ROOT / "security/baseline.json").read_text())["extensions"], [])
+        self.assertEqual(json.loads((ROOT / "security/baseline.json").read_text())["baseline"]["extensions"], [])
 
     def test_our_images_take_files_only_by_digest(self):
         """What a Dockerfile brings in: a download with its checksum, another image by digest or one of its own stages."""
@@ -482,24 +482,47 @@ class Isolation(unittest.TestCase):
 
 
 class Baseline(unittest.TestCase):
-    """security/baseline.json: what is in, what is left out, and that what is left out does not come in by another door."""
+    """security/baseline.json: what is in, what is apart and what is left out, and that nothing gets in by another door."""
     def setUp(self):
         self.scope = json.loads((ROOT / "security/baseline.json").read_text())
+        self.core, self.apart = self.scope["baseline"], self.scope["optional"] + self.scope["experimental"]
         self.out = [s for o in self.scope["left_out"] for s in o["services"]]
 
-    def test_every_service_is_in_or_out(self):
-        self.assertEqual(sorted(self.scope["services"] + self.out), sorted(COMPOSE))
+    def test_every_service_and_lock_has_one_place(self):
+        self.assertEqual(sorted(self.core["services"] + [s for a in self.apart for s in a["services"]] + self.out), sorted(COMPOSE))
         self.assertEqual(sorted(self.scope["locks"]), sorted(str(p.relative_to(ROOT)) for p in ROOT.glob("**/requirements.lock")
                                                              if not {"data", ".venv"} & set(p.relative_to(ROOT).parts)))
+        self.assertEqual(sorted(self.core["locks"] + [l for a in self.apart for l in a["locks"]]), sorted(self.scope["locks"]))
 
-    def test_what_is_left_out_starts_only_by_its_own_profile(self):
-        for left in self.scope["left_out"]:
-            for name in left["services"]:
-                self.assertEqual(COMPOSE[name].get("profiles"), [left["profile"]], name)
-        for name in self.scope["services"]:
-            needs = COMPOSE[name].get("depends_on", [])
-            self.assertFalse(set(needs) & set(self.out), f"{name} needs something left out")
-            self.assertNotIn("airflow", COMPOSE[name].get("profiles", []))
+    def test_the_baseline_needs_nothing_that_is_apart(self):
+        for name in self.core["services"]:
+            self.assertNotIn("profiles", COMPOSE[name], name)
+            self.assertLessEqual(set(COMPOSE[name].get("depends_on", [])), set(self.core["services"]), name)
+        for part in [*self.apart, *self.scope["left_out"]]:
+            for name in part["services"]:
+                self.assertEqual(COMPOSE[name].get("profiles"), [part["profile"]], name)
+        for part in self.apart:
+            for name in part["services"]:
+                self.assertFalse(set(COMPOSE[name].get("depends_on", [])) & set(self.out), f"{name} needs something left out")
+
+    def test_the_pipeline_does_not_need_the_dashboards_packages(self):
+        """Not in its lock, and imported by none of its programs: the dashboard's own are the exception."""
+        only = campaign_gate.locked(ROOT / "dashboard/requirements.lock").keys() - campaign_gate.locked().keys()
+        self.assertLessEqual({"numpy", "pandas", "streamlit"}, only)
+        files = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        for path in files:
+            if not path.startswith("dashboard/"):
+                tree = ast.parse((ROOT / path).read_text())
+                names = {n.split(".")[0] for x in ast.walk(tree) for n in ([a.name for a in x.names] if isinstance(x, ast.Import) else
+                                                                           [x.module or ""] if isinstance(x, ast.ImportFrom) and not x.level else [])}
+                self.assertFalse(names & {"numpy", "pandas", "streamlit", "altair"}, path)
+
+    def test_what_is_experimental_is_still_tested(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text() + (ROOT / ".github/actions/stack/action.yml").read_text()
+        for part in self.scope["experimental"]:
+            self.assertTrue(part["tested_by"] and part["reason"] and part["to_enter"])
+            for target in part["tested_by"]:
+                self.assertRegex(workflow, rf"(?m)make (?:[\w-]+ )*{target}\b", target)
 
     def test_nothing_automatic_builds_or_starts_it(self):
         for path in [*(ROOT / ".github").rglob("*.yml"), ROOT / "scripts/ci_images.sh", ROOT / "scripts/scale_benchmark.py"]:
@@ -525,6 +548,18 @@ class Rebuilds(unittest.TestCase):
         for name, wheel in self.wheels.items():
             self.assertEqual(wheel["file"].split("-")[1], campaign_gate.locked()[name])
             self.assertTrue(wheel["license"])
+
+    def test_what_is_installed_is_compared_with_what_was_built(self):
+        import installed
+        packages = {"a": {"a/x.py": "1", "a/_a.so": "2"}, "b": {"b.py": "3"}}
+        self.assertEqual(installed.compare(packages, {"a/x.py": "1", "a/_a.so": "2"}), (["a"], []))
+        self.assertEqual(installed.compare(packages, {"a/x.py": "1", "a/_a.so": "9"}), (["a"], ["a: a/_a.so is another file"]))
+        self.assertEqual(installed.compare(packages, {"a/x.py": "1"}), (["a"], ["a: a/_a.so is missing"]))
+        self.assertEqual(installed.compare(packages, {}), ([], ["none of the packages built here is there"]))
+        text = [(ROOT / p).read_text() for p in (".github/actions/stack/action.yml", ".github/workflows/ci.yml")]
+        self.assertLess(text[0].index("pip install --no-deps"), text[0].index("security/rebuilds/installed.py"))
+        for image in ("payer-fhir-python:local", "payer-quality-dashboard"):
+            self.assertRegex(text[1], rf"installed\.py image .*{image}")
 
     def test_every_input_has_a_digest_and_an_origin(self):
         self.assertRegex(self.rebuild.INPUTS["image"], r"@sha256:[0-9a-f]{64}$")

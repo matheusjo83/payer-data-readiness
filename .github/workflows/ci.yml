@@ -16,7 +16,8 @@
 # current state is checked against a full rebuild and against Postgres. The
 # lakehouse is DuckLake: a catalog in Postgres (lakehouse-catalog), Parquet data.
 # Last, the run's quality metrics are recorded and collected with those of main's
-# earlier runs into the data quality history, and its dashboard is checked.
+# earlier runs into the data quality history, and the static report made of it is checked, with
+# the optional dashboard.
 #
 # The jobs do not share state: each builds its own from the same seeds
 # (.github/actions/stack), so they run at the same time and one's changes to the
@@ -33,7 +34,7 @@
 #   provider-api  Provider Access, Payer-to-Payer, API security
 #   prior-auth    prior authorization, failures
 #   validation    HL7 validator on the gold samples
-#   closing       traceability, quality history, dashboard
+#   closing       traceability, quality history, the static report, dashboard
 #   pipeline      the run's one result: the check to require
 name: CI
 
@@ -118,7 +119,7 @@ jobs:
         run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test fhir-reference-history-test
 
       - name: Scripts, evidence packages and the workflow itself
-        run: make ci-test sql-lambda-test synthea-timezone-test reset-test dq-archive-test evidence-test fhir-validate-test names-test
+        run: make ci-test sql-lambda-test synthea-timezone-test reset-test dq-archive-test dq-report-test evidence-test fhir-validate-test names-test
 
       - name: Security contract
         run: make security-contract-test
@@ -154,6 +155,9 @@ jobs:
 
       - name: Images
         run: bash scripts/ci_images.sh api dashboard
+
+      - name: The packages built here, inside the images
+        run: python security/rebuilds/installed.py image payer-fhir-python:local payer-quality-dashboard
 
       - name: Close the way out, and try it with stand-ins
         run: |
@@ -488,7 +492,7 @@ jobs:
 
       # This run's quality metrics (data/quality_snapshot.json, uploaded as the
       # quality-snapshot artifact), the history of main's runs from GitHub with
-      # this one, the dashboard, and the checks of all three.
+      # this one, the static report, the dashboard, and the checks of all four.
       - name: Data quality snapshot
         shell: bash scripts/ci_offline.sh {0}
         run: make dq-snapshot
@@ -500,12 +504,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: make dq-history
 
+      # The run's results as one page: it has no script and asks for nothing outside itself.
+      - name: Quality report
+        shell: bash scripts/ci_offline.sh {0}
+        run: make dq-report
+
+      # Optional and experimental (security/baseline.json). It is checked while it is here.
       - name: Dashboard
         shell: bash scripts/ci_offline.sh {0}
         run: make dashboard-up
 
       # The history is compared with the runs on GitHub, listed and downloaded again.
-      - name: Quality snapshot, history and dashboard against their sources
+      - name: Quality snapshot, history, report and dashboard against their sources
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: make dq-check
@@ -562,6 +572,7 @@ jobs:
             data/cdc_reconcile.json
             data/quality_snapshot.json
             data/quality_check.json
+            data/quality_report.html
             data/dbt_run_results.json
             dbt/target/run_results.json
 

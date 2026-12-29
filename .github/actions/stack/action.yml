@@ -36,6 +36,8 @@ runs:
         pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock
         # The runner's own libpq, of its PostgreSQL packages: without it psycopg does not load.
         python -c "import psycopg; print('psycopg', psycopg.__version__, psycopg.pq.__impl__, 'libpq', psycopg.pq.version())"
+        # What is installed, against what was built: a decision about a library names the digest of its file.
+        python security/rebuilds/installed.py
 
     # What is pinned (scripts/ci_inputs.json). A cache is not trusted: every file is checked where it is used.
     - name: Restore the inputs
