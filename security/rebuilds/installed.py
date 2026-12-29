@@ -2,6 +2,7 @@
 
     python security/rebuilds/installed.py                  this Python's packages, and which Python it is
     python security/rebuilds/installed.py image NAME...    the packages inside images: read, not run
+    python security/rebuilds/installed.py extensions       that DuckDB has its extensions inside, with nothing to download or read
 
 pip checks the digest of a package when it installs it. This looks at what is there afterwards, which is what runs, and prints
 the digest of each native library: a decision about a library names that digest. A package that a place does not have is not
@@ -62,6 +63,16 @@ def interpreter() -> list[str]:
             *(f"  {hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}" for f in files)]
 
 
+def extensions() -> dict[str, str]:
+    """How each extension that the lakehouse needs came, in a DuckDB that may neither download nor look for one."""
+    import duckdb
+    con = duckdb.connect(config={"autoinstall_known_extensions": "false", "autoload_known_extensions": "false"})
+    for name in ("ducklake", "postgres_scanner"):
+        con.execute(f"LOAD {name}")
+    return dict(con.execute("SELECT extension_name, install_mode FROM duckdb_extensions() "
+                            "WHERE loaded AND extension_name IN ('ducklake', 'postgres_scanner')").fetchall())
+
+
 def compare(packages: dict[str, dict[str, str]], found: dict[str, str]) -> tuple[list[str], list[str]]:
     """The packages that are there, and what is wrong with their files."""
     present = [name for name, files in packages.items() if any(f in found for f in files)]
@@ -71,6 +82,10 @@ def compare(packages: dict[str, dict[str, str]], found: dict[str, str]) -> tuple
 
 
 def main() -> int:
+    if sys.argv[1:] == ["extensions"]:
+        found = extensions()
+        print(f"DuckDB's extensions: {found}")
+        return int(found != {"ducklake": "STATICALLY_LINKED", "postgres_scanner": "STATICALLY_LINKED"})
     packages = built()
     names = {f for files in packages.values() for f in files}
     places = {i: of_image(i, names) for i in sys.argv[2:]} if sys.argv[1:2] == ["image"] else {"this Python": of_directory(Path(sysconfig.get_paths()["platlib"]), names)}

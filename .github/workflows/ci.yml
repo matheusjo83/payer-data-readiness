@@ -170,7 +170,7 @@ jobs:
         run: |
           python scripts/ci_isolation.py step
           python scripts/ci_inputs.py place conformance ndc
-          python -c "import duckdb; c = duckdb.connect(); [c.execute(f'{v} {e}') for e in ('ducklake', 'postgres') for v in ('INSTALL', 'LOAD')]"
+          python security/rebuilds/installed.py extensions
           make conformance
 
       - name: Pack the NDC directory

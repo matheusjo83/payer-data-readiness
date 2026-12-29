@@ -383,6 +383,14 @@ class Isolation(unittest.TestCase):
                                    cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
             if Path(path).name != "test_ci_supply.py":
                 self.assertNotRegex((ROOT / path).read_text(), r"\bINSTALL (ducklake|postgres|\{)|(?m:^\s+extensions:)", path)
+        # Nor does a step of the CI, in any spelling: without a way out it would stop there.
+        steps = [(ROOT / ".github/workflows/ci.yml"), *(ROOT / ".github/actions").glob("*/action.yml"), ROOT / "Makefile"]
+        for path in steps:
+            self.assertNotRegex(path.read_text(), r"\bINSTALL\b", path)
+        self.assertIn("security/rebuilds/installed.py extensions", steps[0].read_text())
+        sys.path.insert(0, str(ROOT / "security/rebuilds"))
+        import installed
+        self.assertEqual(installed.extensions(), {"ducklake": "STATICALLY_LINKED", "postgres_scanner": "STATICALLY_LINKED"})
         self.assertEqual(json.loads((ROOT / "security/baseline.json").read_text())["baseline"]["extensions"], [])
 
     def test_our_images_take_files_only_by_digest(self):
