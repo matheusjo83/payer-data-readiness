@@ -2,28 +2,29 @@
 # on x86-64 Linux. Installed with `pip install --no-deps --require-hashes`, so nothing else comes along.
 # Left out on purpose: dbt-core-experimental-parser, a native program that dbt-core asks for and uses only
 # with USE_V2_PARSER. scripts/test_ci_supply.py compares this file with requirements.txt.
-# cffi, pydantic-core and PyYAML are built by this project from their authors' source, because no published file has any proof
-# of its build: `make wheels` puts them in data/wheels, for --find-links data/wheels/index.html. The digests are those of security/rebuilds/manifest.json.
-# protobuf is its authors' package without native code. psycopg uses the system's libpq, not psycopg-binary.
+# The twelve packages of security/rebuilds/manifest.json are built by this project from their authors' source, because no published file
+# has a proof of its build: `make wheels` puts them in data/wheels, for --find-links data/wheels/index.html. DuckDB is one of them, with
+# its two extensions inside. protobuf and charset-normalizer are their authors' packages without native code. psycopg uses the system's
+# libpq, not psycopg-binary.
 agate==1.9.1 --hash=sha256:1cf329510b3dde07c4ad1740b7587c9c679abc3dcd92bb1107eabc10c2e03c50
 annotated-types==0.8.0 --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 attrs==26.1.0 --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
-babel==2.18.0 --hash=sha256:e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35
+babel==2.18.0 --hash=sha256:9909e09a9188613095d99f80e941d4661d5c4f1a29468401725851bc2a458f06
 certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
-cffi==2.1.1 --hash=sha256:5f7856af64bb71eef26d726e472f1f6960bc7a5d41701d1df61013161172c1e7
-charset-normalizer==3.5.1 --hash=sha256:b9af956078716df40d985fb0dfeb2c2120c5ca92ba4ff4b388acfd01cdc14d08
+cffi==2.1.1 --hash=sha256:696181c971382e7d62b3ed5342ce92c50b9b7115675409271458a16ed94c2eaf
+charset-normalizer==3.5.3 --hash=sha256:96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132
 click==8.5.0 --hash=sha256:255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360
 colorama==0.4.6 --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
-cryptography==51.0.1 --hash=sha256:aed7bd2c5880af4e8dca50e56433c2f796a024fd6320f6eec904e228fccecae9
+cryptography==51.0.1 --hash=sha256:b5b20fd36c377d79ab8fb027b099e657e8c8ec42d3af00ec7e8fee93568f2876
 daff==1.4.2 --hash=sha256:88981a21d065e4378b5c4bd40b975dbfdea9b7ff540071f3bb5e20cc8b3590b5
 dbt-adapters==1.24.5 --hash=sha256:32345118b921160722a13f12c3e369b9d59a0fb8fb9b3297e29d8cd53f973411
 dbt-common==1.39.0 --hash=sha256:30d63490b9ef2aad6f469ec841fb758430fcb1d997b79ff3df36fcb7b79a241f
 dbt-core==1.12.5 --hash=sha256:77661a8c9ee1d1ec7a8ed904d15a0937289d12ba6fd2d86d6f36d3eea735ce3d
 dbt-duckdb==1.11.0 --hash=sha256:bac8c77771de890efa1af5b003af7c74de50c5ef67dba5891894e78348f7091b
-dbt-extractor==0.6.0 --hash=sha256:aecfa43f7e6f139e76d47e4e1d7b189655ae19a8cf697686230bacb89a94ae74
+dbt-extractor==0.6.0 --hash=sha256:dfd56ad2526121bb4d1b6160dfea12df1d457fa34dadde409775d454bd5cbdc1
 dbt-protos==1.0.565 --hash=sha256:130a8333fcd644ba1f00c8377e8f8013b28cca696a6af56037feb55a011f964c
 deepdiff==8.6.2 --hash=sha256:4d22034a866c3928303a9332c279362f714192d9305bac17c498720d095fd1b4
-duckdb==2.0.1 --hash=sha256:39ffeb136abed770a496e5592a464f18a07b1543e7ddb1ff6453215e179f1647
+duckdb==2.0.1 --hash=sha256:62be2291f3040fdebdc9ca3b3c1e99187685f8bd1ba77bee98e97455e10ad208
 idna==3.20 --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
 importlib-metadata==9.0.1 --hash=sha256:bba5600596a7e21f3eef53281cf28d6a5195634d2f2b78ff9501a3272c6eaab0
 isodate==0.7.2 --hash=sha256:28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15
@@ -31,11 +32,11 @@ jinja2==3.1.6 --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908da
 jsonschema==4.26.0 --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
 jsonschema-specifications==2025.9.1 --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe
 leather==0.4.1 --hash=sha256:ec61cba1ca3ccb96ed90e38b116fc58757d97d352171006b3288c47ce3fbd183
-markupsafe==3.0.3 --hash=sha256:d6dd0be5b5b189d31db7cda48b91d7e0a9795f31430b7f271219ab30f1d3ac9d
+markupsafe==3.0.4 --hash=sha256:03af501edf10f5997034cb0ec9410560b131ac209ad72a2443ee136cac492ecb
 mashumaro==3.17 --hash=sha256:3964e2c804f62de9e4c58fb985de71dcd716f9507cc18374b1bd5c4f1a1b879b
 metricflow==0.213.0 --hash=sha256:6e1865535a200607529970f6ca1a9fcd22b7814d0b71cd654d9ee01eecf0157b
 more-itertools==10.8.0 --hash=sha256:52d4362373dcf7c52546bc4af9a86ee7c4579df9a8dc268be0a2f949d376cc9b
-msgpack==1.2.4 --hash=sha256:c4d5bbdbea8f5669b3a734d6c226772804fb120848f99cbe63a0ddee63b049c9
+msgpack==1.2.4 --hash=sha256:adffd6be198b4bd43311dc96bd5061ed1856fea5085f27cc214dbe1a1bd5ff00
 networkx==3.7 --hash=sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0
 opentelemetry-api==1.45.0 --hash=sha256:80e068aba7cd56c8b58512d6a36f8d25cb1dfaa0c0a4cc1c938ccf9f362d9cb3
 orderly-set==5.5.0 --hash=sha256:46f0b801948e98f427b412fcabb831677194c05c3b699b80de260374baa0b1e7
@@ -44,7 +45,7 @@ parsedatetime==2.6 --hash=sha256:cb96edd7016872f58479e35879294258c71437195760746
 pathspec==1.0.4 --hash=sha256:fb6ae2fd4e7c921a165808a552060e722767cfa526f99ca5156ed2ce45a5c723
 protobuf==6.33.6 --hash=sha256:77179e006c476e69bf8e8ce866640091ec42e1beb80b213c3900006ecfba6901
 psycopg==3.3.6 --hash=sha256:a1db9f7148b06a28606767efaca51fa6f9398c5c0a3810519be69d7000bdb631
-pyarrow==26.0.1 --hash=sha256:c718bf97a92a6dea97fd1062c3b9f9e2e83cb9cc926e752289fa4ffff41738f9
+pyarrow==27.0.0 --hash=sha256:b7c4215d1230d7af4f53c88010bd94a30d91c5b6fc75b4e2dbc49dd366e9fd69
 pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
 pydantic==2.13.5 --hash=sha256:346a034f080da3755d8e9cb5e00e8b07de1d39e4f6e2c87d8ab7cafa0b269a73
 pydantic-core==2.46.5 --hash=sha256:4e5050f7ead85230dd0b96d5636ce2a0729690959b94936acf0eeb9b997e9b6b
@@ -53,12 +54,12 @@ python-dateutil==2.9.0.post0 --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0
 python-dotenv==1.2.3 --hash=sha256:904552145e8bfed22162c09dab1c2b9b54fefa7b23ba780f4f26ca0316b0f0d9
 python-slugify==9.1.2 --hash=sha256:a470dafd2ad79672606cc0d1a5fcaf7a2ccf8f358073ff29b5b93c2bd7e288d6
 pytimeparse==1.1.8 --hash=sha256:04b7be6cc8bd9f5647a6325444926c3ac34ee6bc7e69da4367ba282f076036bd
-pytz==2026.4 --hash=sha256:9d514388fbc89ca0833203464272ac485b8828568ab73532f5020f17e892a0ff
+pytz==2026.4 --hash=sha256:bdfc8b8a82d7cbf253dc10a7e061ca0bcd8fcdab57488b7e9990a82e9ac8acf9
 pyyaml==6.0.3 --hash=sha256:e128e026a5fedc992e7743812f25dd2ccb38619851e15b0f143422ab9a2ae001
-rapidfuzz==3.14.6 --hash=sha256:0debb5f43662ea84d2f0228a0c7407ff647f9c3d13f3b692efff0cde46eebce0
+rapidfuzz==3.14.6 --hash=sha256:f1c6955556f46a7afde43755674c9c8bb4d4c44e7cbe9fe968849f15fdd5cf1e
 referencing==0.37.0 --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231
 requests==2.34.2 --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
-rpds-py==2026.6.3 --hash=sha256:ecabd69db66de867690f9797f2f8fa27ba501bbc24540cbdbdc649cd15888ba6
+rpds-py==2026.12.2 --hash=sha256:a69b78c69c0bce86d03f7813f7983a2e7b6629aa31459ed41956140004768cf1
 six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
 snowplow-tracker==1.1.0 --hash=sha256:24ea32ddac9cca547421bf9ab162f5f33c00711c6ef118ad5f78093cee962224
 splink==5.0.0 --hash=sha256:4b4b99a9d9d59f313a6bee766832d5632d33ff39083d153f5e9a5ab505325a1c

@@ -1,5 +1,5 @@
 """Loaded by every Python process of pipeline_run.py, before the project's code: each DuckDB connection
-gets the run's limits and no automatic extension, unless the code asks for its own value. The project's code
+gets the run's limits and brings no extension from outside, unless the code asks for its own value. The project's code
 is not changed by it, and each connection is written to CONNECTIONS_LOG with the values it has."""
 import json
 import os
@@ -9,7 +9,7 @@ if os.environ.get("CONNECTIONS_LOG"):
     import duckdb
 
     _connect = duckdb.connect
-    _defaults = {"autoinstall_known_extensions": "false", "autoload_known_extensions": "false",
+    _defaults = {"autoinstall_known_extensions": "false", "autoload_known_extensions": "true",
                  "allow_community_extensions": "false", **json.loads(os.environ.get("CONNECTION_DEFAULTS", "{}"))}
 
     def connect(database=":memory:", read_only=False, config=None, **more):

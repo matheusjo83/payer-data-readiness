@@ -167,7 +167,6 @@ def snapshot() -> None:
     print(f"Created replication slot {SLOT} at {lsn}.")
 
     con = connect()
-    con.execute("INSTALL postgres; LOAD postgres;")
     con.execute(f"ATTACH '{PG_DSN}' AS legacy (TYPE postgres, READ_ONLY)")
     run_id = new_run_id()
     try:

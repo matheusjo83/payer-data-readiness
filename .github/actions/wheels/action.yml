@@ -12,6 +12,8 @@ runs:
       with:
         path: data/wheels
         key: rebuilt-${{ hashFiles('security/rebuilds/build.sh', 'security/rebuilds/rebuild.py', 'security/rebuilds/*.json') }}
+        # After a change in one package the others are still good, if they have the digest the manifest names.
+        restore-keys: rebuilt-
 
     - name: Check them, or build them
       shell: bash

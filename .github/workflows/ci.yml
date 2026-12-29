@@ -92,10 +92,10 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: python3 scripts/ci_jobs.py scope
 
-  # Built once and kept: the jobs after it find them in the cache.
+  # Built once and kept: the jobs after it find them in the cache. DuckDB alone may take half an hour to build here.
   wheels:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -150,7 +150,7 @@ jobs:
           restore-keys: ci-inputs-
 
       - name: Inputs from outside, by digest or by their rules
-        run: python scripts/ci_inputs.py fetch duckdb terminology conformance validator packages ndc
+        run: python scripts/ci_inputs.py fetch terminology conformance validator packages ndc
 
       - name: Images
         run: bash scripts/ci_images.sh api dashboard
@@ -165,7 +165,7 @@ jobs:
         shell: bash scripts/ci_offline.sh {0}
         run: |
           python scripts/ci_isolation.py step
-          python scripts/ci_inputs.py place duckdb conformance ndc
+          python scripts/ci_inputs.py place conformance ndc
           python -c "import duckdb; c = duckdb.connect(); [c.execute(f'{v} {e}') for e in ('ducklake', 'postgres') for v in ('INSTALL', 'LOAD')]"
           make conformance
 

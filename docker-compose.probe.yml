@@ -13,6 +13,7 @@ services:
     healthcheck: !reset null
     depends_on: !reset null
     command: !override ["5432"]
+    user: "999:999"          # the user of the PostgreSQL image
   lakehouse-catalog:
     <<: *stand-in
     build: !reset null
@@ -20,6 +21,7 @@ services:
     healthcheck: !reset null
     depends_on: !reset null
     command: !override ["5432"]
+    user: "999:999"          # the user of the PostgreSQL image
   fhir-db:
     <<: *stand-in
     build: !reset null
@@ -27,6 +29,7 @@ services:
     healthcheck: !reset null
     depends_on: !reset null
     command: !override ["5432"]
+    user: "999:999"          # the user of the PostgreSQL image
   fhir-server:
     <<: *stand-in
     build: !reset null

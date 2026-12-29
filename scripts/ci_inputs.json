@@ -1,21 +1,5 @@
 {
  "_": "What the CI brings in from outside, besides Python packages (the lock files), images and actions (by digest where they are used). scripts/ci_inputs.py reads this. A pinned file is used only with its digest; the NDC directory changes, so it has rules.",
- "duckdb": {
-  "version": "2.0.1",
-  "platform": "linux_amd64",
-  "files": {
-   "ducklake": {
-    "url": "https://extensions.duckdb.org/v2.0.1/linux_amd64/ducklake.duckdb_extension.gz",
-    "sha256": "3c8d4b154527efd2ccf07e2f0294003cfcfd7087543ba667faafd9ae41c3f704",
-    "unpacked_sha256": "7a406c72e7783a1b862f7536b5553df978453bd5e2215274e0044ffcc2ca988d"
-   },
-   "postgres_scanner": {
-    "url": "https://extensions.duckdb.org/v2.0.1/linux_amd64/postgres_scanner.duckdb_extension.gz",
-    "sha256": "e8ebe5b4ea5c0cda59a58bf2cf7109d0cb1ead256b29df6e4832a79ae5456dbc",
-    "unpacked_sha256": "fc02378900c0a1bafcc6c4d4cf4ab59f0b7dcbe4c87022792dc8cde97a5256bf"
-   }
-  }
- },
  "conformance": {
   "commit": "0821b673346bb859658dfc65f6b4808c23e028db",
   "tests_sha256": "ff94b6b1d8003be68c2acf0ef3d762ffdd741bf1d8c0d7311716a4a5b8bb56ec"

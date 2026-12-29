@@ -7,7 +7,7 @@ dbt-duckdb==1.11.0
 psycopg==3.3.6
 # Identity resolution (dbt Python model gold.identity_matches_splink).
 splink==5.0.0
-pyarrow==26.0.1
+pyarrow==27.0.0
 # SMART on FHIR clients (fhir/smart_client.py, fhir/auth/clients.py): signed JWT assertions.
 pyjwt==2.15.1
 cryptography==51.0.1

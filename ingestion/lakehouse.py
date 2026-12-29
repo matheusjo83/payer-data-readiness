@@ -36,9 +36,8 @@ DATA_PATH = Path(os.environ.get("LAKEHOUSE_DATA_PATH", ROOT / "data" / "lakehous
 
 def attach(con: duckdb.DuckDBPyConnection, read_only: bool = False) -> None:
     """Attach the lakehouse as `lakehouse` and make it the default catalog."""
-    for extension in ("ducklake", "postgres"):
-        con.execute(f"INSTALL {extension}")
-        con.execute(f"LOAD {extension}")
+    # DuckLake and the PostgreSQL extension are inside this project's build of DuckDB (security/rebuilds/). With the published
+    # package, DuckDB brings and loads them by itself when the catalog is attached.
     options = [f"DATA_PATH '{DATA_PATH.as_posix()}/'", "OVERRIDE_DATA_PATH true"]
     # From 2.0 a new catalog would be created in format 1.1, which older versions cannot read and
     # which cannot go back. An existing 1.0 catalog is left as it is by an attach without this.

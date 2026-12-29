@@ -27,9 +27,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DATA = ROOT / "data"
 INPUTS = json.loads((HERE / "inputs.json").read_text())
-PACKAGES = ("cffi", "pyyaml", "pydantic-core")
+PACKAGES = tuple(INPUTS["packages"])
+# Built only to compare with what their authors publish, which is what is used.
+PROOFS = tuple(INPUTS["proofs"])
 LIMITS = ("--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only", "--memory=6g", "--memory-swap=6g",
           "--pids-limit=1024", "--tmpfs=/tmp:exec,size=5g,mode=1777")
+# These take more memory to compile, and DuckDB's files do not fit there: they go to the disk.
+LARGE = {p: ("--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only", "--memory=10g", "--memory-swap=10g", "--pids-limit=1024")
+         for p in ("duckdb", "rapidfuzz")}
 
 
 def digest(path: Path) -> str:
@@ -58,49 +63,69 @@ def download(url: str, expected: str) -> bytes:
     return data
 
 
-def fetch(target: Path) -> None:
-    """The files of inputs.json, and the Rust libraries by the digests of Cargo.lock. Nothing of what is brought runs here."""
+def needs(package: str) -> list[str]:
+    return INPUTS["packages"].get(package) or INPUTS["proofs"][package]["needs"]
+
+
+def fetch(target: Path, packages: tuple = PACKAGES) -> None:
+    """The files of inputs.json that these packages need, and the Rust libraries by the digests of each Cargo.lock. Nothing of
+    what is brought runs here."""
     target.mkdir(parents=True, exist_ok=True)
-    for name, item in INPUTS["files"].items():
-        path = target / item.get("file", "rust.tar.xz")
-        if path.is_file() and digest(path) == item["sha256"]:
-            continue
-        path.write_bytes(download(location(item), item["sha256"]))
-    libraries(target)
+    for name in sorted({n for p in packages for n in needs(p)}):
+        item = INPUTS["files"][name]
+        path = target / item["file"]
+        if not path.is_file() or digest(path) != item["sha256"]:
+            path.write_bytes(download(location(item), item["sha256"]))
+    for package in packages:
+        if "rust" in needs(package):
+            libraries(target, package)
 
 
-def libraries(files: Path) -> None:
-    """The Rust libraries of Cargo.lock, by its digests, as the directory Cargo takes them from instead of the network."""
-    source, target = files / INPUTS["files"]["pydantic-core"]["file"], files / "crates"
+def libraries(files: Path, package: str) -> None:
+    """The Rust libraries of a Cargo.lock, by its digests, as the directory Cargo takes them from instead of the network."""
+    source, target = files / INPUTS["files"][package]["file"], files / "crates"
     target.mkdir(exist_ok=True)
     with tarfile.open(source) as archive:
         name = next(n for n in archive.getnames() if re.fullmatch(r"[^/]+/Cargo\.lock", n))
         listed = tomllib.loads(archive.extractfile(name).read().decode())["package"]
-
-    def one(item: dict) -> None:
+    commits = [i["url"].rpartition("/")[2] for n, i in INPUTS["files"].items() if n in needs(package) and "url" in i]
+    wanted = {}
+    for item in listed:
         if "source" not in item:        # the package itself
-            return
-        if item["source"] != "registry+https://github.com/rust-lang/crates.io-index":
-            raise SystemExit(f"{item['name']}: not from the registry")
-        path = target / f"{item['name']}-{item['version']}.crate"
-        if not path.is_file() or digest(path) != item["checksum"]:
-            path.write_bytes(download(f"https://static.crates.io/crates/{item['name']}/{path.name}", item["checksum"]))
+            continue
+        if item["source"] == "registry+https://github.com/rust-lang/crates.io-index":
+            wanted[f"{item['name']}-{item['version']}.crate"] = (item["name"], item["checksum"])
+        elif item["source"].rpartition("#")[2] not in commits:
+            raise SystemExit(f"{item['name']}: not from the registry, and its commit is not one of the inputs")
+
+    def one(file: str) -> None:
+        name, checksum = wanted[file]
+        path = target / file
+        if not path.is_file() or digest(path) != checksum:
+            path.write_bytes(download(f"https://static.crates.io/crates/{name}/{file}", checksum))
 
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(one, listed))
-    wanted = {f"{i['name']}-{i['version']}.crate": i.get("checksum") for i in listed if "source" in i}
-    (target / "listed.json").write_text(json.dumps(wanted, indent=1, sort_keys=True) + "\n")
+        list(pool.map(one, wanted))
+    (target / f"{package}.json").write_text(json.dumps({f: c for f, (_, c) in wanted.items()}, indent=1, sort_keys=True) + "\n")
 
 
-def build(package: str, files: Path, out: Path, place: str) -> Path:
+def build(package: str, files: Path, out: Path, place: str) -> list[Path]:
+    """What one build gives: a wheel, or a proof's libraries."""
     out.mkdir(parents=True)
-    volumes = [f"--volume={files}:/in:ro", f"--volume={HERE}:/recipe:ro", f"--volume={out}:/out"]
-    subprocess.run(["docker", "run", "--rm", "--network=none", f"--user={os.getuid()}:{os.getgid()}", *LIMITS, *volumes,
-                    INPUTS["image"], "bash", "/recipe/build.sh", package, place], check=True)
-    wheels = list(out.glob("*.whl"))
-    if len(wheels) != 1:
-        raise SystemExit(f"{package}: {len(wheels)} wheels, one expected")
-    return wheels[0]
+    names = out.with_name(f"{out.name}-names")
+    names.write_text("".join(f"{n} {INPUTS['files'][n]['file']}\n" for n in needs(package)))
+    volumes = [f"--volume={files}:/in:ro", f"--volume={HERE}:/recipe:ro", f"--volume={names}:/names:ro", f"--volume={out}:/out"]
+    if package in LARGE:
+        scratch = out.with_name(f"{out.name}-tmp")
+        scratch.mkdir()
+        volumes.append(f"--volume={scratch}:/tmp")
+    image = INPUTS["proofs"][package]["image"] if package in PROOFS else INPUTS["image"]
+    subprocess.run(["docker", "run", "--rm", "--network=none", f"--user={os.getuid()}:{os.getgid()}", *LARGE.get(package, LIMITS), *volumes,
+                    image, "bash", "/recipe/build.sh", package, place], check=True)
+    made = sorted(p for p in out.iterdir() if p.suffix in (".whl", ".jar"))
+    if not made or package in PACKAGES and len(made) != 1:
+        raise SystemExit(f"{package}: {len(made)} files, one expected")
+    return made
 
 
 def missing(target: Path, expected: dict) -> list[str]:
@@ -114,9 +139,9 @@ def ensure(target: Path) -> int:
         target.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=DATA) as temp:
             files = DATA / "rebuild_inputs"
-            fetch(files)
+            fetch(files, tuple(absent))
             for package in absent:
-                wheel = build(package, files, Path(temp) / package, "/tmp/build")
+                wheel, = build(package, files, Path(temp) / package, "/tmp/build")
                 if (wheel.name, digest(wheel)) != (expected[package]["file"], expected[package]["sha256"]):
                     print(f"{package}: the build gave another file, {digest(wheel)}: it is not used")
                     return 1
@@ -143,29 +168,33 @@ def recipe() -> str:
     return hashlib.sha256("".join(digest(HERE / n) for n in ("inputs.json", "build.sh", "rebuild.py")).encode()).hexdigest()
 
 
-def prove(report: Path | None, keep: Path | None) -> int:
+def prove(report: Path | None, keep: Path | None, packages: tuple = PACKAGES + PROOFS) -> int:
     with tempfile.TemporaryDirectory(dir=DATA) as temp:
         files = DATA / "rebuild_inputs"
-        fetch(files)
+        fetch(files, packages)
         places = {"a": "/tmp/build", "b": "/tmp/another/place"}
-        jobs = [(p, side) for p in PACKAGES for side in places]
-        # Two at a time: the largest takes one processor and about 3 GB.
+        one = lambda job: build(job[0], files, Path(temp) / job[1] / job[0], places[job[1]])     # noqa: E731
+        jobs = [(p, side) for p in packages for side in places]
+        large = [j for j in jobs if j[0] in LARGE]
+        # Two at a time: the largest of these takes one processor and about 3 GB. Then those that need the machine.
         with ThreadPoolExecutor(2) as pool:
-            wheels = dict(zip(jobs, pool.map(lambda j: build(j[0], files, Path(temp) / j[1] / j[0], places[j[1]]), jobs)))
+            made = dict(zip([j for j in jobs if j not in large], pool.map(one, [j for j in jobs if j not in large])))
+        made |= {j: one(j) for j in large}
         found = {}
-        for p in PACKAGES:
-            a, b = wheels[p, "a"], wheels[p, "b"]
-            found[p] = {"file": a.name, "sha256": digest(a), "second_build_sha256": digest(b), "equal": a.read_bytes() == b.read_bytes(),
-                        # A wheel may write down where it was built, as pydantic-core's own list of its libraries does.
-                        "equal_but_for_the_place": members(a, places["a"]) == members(b, places["b"]),
-                        "source_sha256": INPUTS["files"][p]["sha256"], "recipe_sha256": recipe()}
-            listed = a.with_name("libraries.txt")
-            if listed.is_file():
-                found[p]["libraries"] = listed.read_text().split("\n")[:-1]
-            if keep:
-                keep.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(a, keep / a.name)
-                shutil.copyfile(b, keep / f"second-{b.name}")
+        for p in packages:
+            for a, b in zip(made[p, "a"], made[p, "b"], strict=True):
+                name = p if p in PACKAGES else a.stem
+                found[name] = {"file": a.name, "sha256": digest(a), "second_build_sha256": digest(b), "equal": a.read_bytes() == b.read_bytes(),
+                               # A wheel may write down where it was built, as pydantic-core's own list of its libraries does.
+                               "equal_but_for_the_place": members(a, places["a"]) == members(b, places["b"]),
+                               "source_sha256": INPUTS["files"][p]["sha256"], "recipe_sha256": recipe()}
+                listed = a.with_name("libraries.txt")
+                if listed.is_file():
+                    found[name]["libraries"] = listed.read_text().split("\n")[:-1]
+                if keep:
+                    keep.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(a, keep / a.name)
+                    shutil.copyfile(b, keep / f"second-{b.name}")
     if report:
         report.write_text(json.dumps(found, indent=1) + "\n")
     print(json.dumps({p: {k: v for k, v in f.items() if k != "libraries"} for p, f in found.items()}, indent=1))
@@ -177,10 +206,11 @@ def main() -> int:
     ap.add_argument("command", choices=("ensure", "prove"))
     ap.add_argument("--target", type=Path, default=DATA / "wheels")
     ap.add_argument("--report", type=Path)
+    ap.add_argument("--only", nargs="+", choices=PACKAGES + PROOFS, default=PACKAGES + PROOFS, help="prove: these packages")
     ap.add_argument("--keep", type=Path, help="prove: where to leave both builds")
     args = ap.parse_args()
     DATA.mkdir(exist_ok=True)
-    return ensure(args.target) if args.command == "ensure" else prove(args.report, args.keep and args.keep.resolve())
+    return ensure(args.target) if args.command == "ensure" else prove(args.report, args.keep and args.keep.resolve(), tuple(args.only))
 
 
 if __name__ == "__main__":

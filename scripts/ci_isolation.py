@@ -28,7 +28,6 @@ HAPI = {"fhir-server", "fhir-server-provider"}
 GATEWAYS = {"fhir-auth", "fhir-gateway-patient", "fhir-gateway", "fhir-gateway-expiry"}
 DATABASES = {"legacy-db", "lakehouse-catalog", "fhir-db"}
 SERVICES = HAPI | GATEWAYS | DATABASES | {"quality-dashboard"}
-DATABASE_CAPS = {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}
 MOST_MEMORY = 8 * 2**30
 CREDENTIAL = re.compile(r"TOKEN(?!_AUDIENCE$)|SECRET|^(GITHUB|GH|ACTIONS|AWS|AZURE|GOOGLE|RUNNER)_", re.I)
 OUTSIDE = [("1.1.1.1", 443), ("140.82.112.3", 443), ("169.254.169.254", 80)]
@@ -86,7 +85,7 @@ def problems_of(name: str, s: dict, root: Path = ROOT) -> list[str]:
     def want(ok: bool, text: str) -> None:
         if not ok:
             found.append(f"{name}: {text}")
-    want("ALL" in s["caps_dropped"] and s["caps"] <= (DATABASE_CAPS if name in DATABASES else set()), "has capabilities it does not need")
+    want("ALL" in s["caps_dropped"] and not s["caps"], "has capabilities it does not need")
     want(not s["privileged"] and not s["devices"] and not s["host_modes"], "shares something of the host")
     want(s["no_new_privileges"], "may gain privileges")
     want(0 < s["memory"] <= MOST_MEMORY and s["swap"] == s["memory"], "no limit of memory")
@@ -230,13 +229,11 @@ class Probe:
                 "print(json.dumps({'caps': int(f('CapEff'), 16), 'bound': int(f('CapBnd'), 16), 'nnp': f('NoNewPrivs'), "
                 "'socket': any(os.path.exists(p) for p in ('/var/run/docker.sock', '/run/docker.sock')), 'root': w('/probe'), 'tmp': w('/tmp/probe'), 'env': sorted(os.environ), "
                 "'mounts': [l.split()[4] for l in open('/proc/self/mountinfo') if ' rw' in l.split(' - ')[0] and l.split()[4].startswith(('/opt', '/docker-entrypoint'))]}))")
-        allowed = sum(1 << b for b in (0, 1, 3, 6, 7))   # CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID
         for s in stand_ins:
             done = self.inside(s, code)
             got = json.loads(done.stdout) if done.returncode == 0 else {}
-            most = allowed if s in DATABASES else 0
             self.say(f"{s}: capabilities, new privileges, Docker's socket, credentials and writable mounts",
-                     bool(got) and got["caps"] & ~most == 0 and got["bound"] & ~most == 0 and got["nnp"] == "1" and not got["socket"]
+                     bool(got) and got["caps"] == got["bound"] == 0 and got["nnp"] == "1" and not got["socket"]
                      and not got["mounts"] and not [e for e in got["env"] if CREDENTIAL.search(e)]
                      and (s not in GATEWAYS or (not got["root"] and got["tmp"])))
 

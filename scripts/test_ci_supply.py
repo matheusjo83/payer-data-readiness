@@ -234,10 +234,7 @@ class Inputs(unittest.TestCase):
             self.assertTrue((target / "package/a.json").exists())
 
     def test_the_pins(self):
-        pins, dockerfile = ci_inputs.PINS, (ROOT / "dashboard/Dockerfile").read_text()
-        self.assertEqual(pins["duckdb"]["version"], campaign_gate.locked()["duckdb"])
-        for name, pin in pins["duckdb"]["files"].items():
-            self.assertIn(f"--checksum=sha256:{pin['sha256']} \\\n    {pin['url']} ", dockerfile, name)
+        pins = ci_inputs.PINS
         conformance = (ROOT / "fhir/conformance.py").read_text()
         self.assertIn(pins["conformance"]["commit"], conformance)
         sys.path.insert(0, str(ROOT / "fhir"))
@@ -272,8 +269,8 @@ class Isolation(unittest.TestCase):
         self.assertEqual(self.service("fhir-server", **internal), [])
         for change in ({"networks": {"default": None}}, {"ports": [{"host_ip": "127.0.0.1", "published": "8080"}]}):
             self.assertTrue(self.service("fhir-server", **{**internal, **change}))
-        self.assertEqual(self.service("fhir-db", cap_add=["CHOWN", "SETUID"], read_only=False), [])
-        self.assertTrue(self.service("fhir-db", cap_add=["SYS_ADMIN"]))
+        self.assertEqual(self.service("fhir-db", read_only=False), [])
+        self.assertTrue(self.service("fhir-db", cap_add=["CHOWN"], read_only=False))
 
     def test_the_networks_and_unknown_services(self):
         good = {"fhir-internal": {"internal": True}, "default": {"driver_opts": {"com.docker.network.bridge.enable_ip_masquerade": "false"}}}
@@ -346,15 +343,47 @@ class Isolation(unittest.TestCase):
 
     def test_our_images_install_only_locked_packages(self):
         self.assertIn("--no-deps --require-hashes --find-links /tmp/wheels/index.html -r /tmp/requirements.lock", (ROOT / "airflow/Dockerfile").read_text())
+        self.assertRegex((ROOT / "python_base/install.sh").read_text(), r"--no-deps --no-compile --only-binary :all: \\\n\s+--require-hashes ")
         for path in ("fhir/gateway", "dashboard"):
-            dockerfile = (ROOT / path / "Dockerfile").read_text()
-            self.assertIn("--no-deps --require-hashes", dockerfile)
+            self.assertRegex((ROOT / path / "Dockerfile").read_text(),
+                             r"RUN bash /parts/install\.sh /parts/python\.tar\.gz /parts/requirements\.lock /out /tmp/wheels/index\.html\b")
             locked = campaign_gate.locked(ROOT / path / "requirements.lock")
             lines = [l for l in (ROOT / path / "requirements.lock").read_text().splitlines() if l and not l.startswith("#")]
             self.assertEqual(len(lines), len(locked))
         wanted = dict(re.findall(r"^([\w-]+)==(\S+)$", (ROOT / "dashboard/requirements.txt").read_text(), re.M))
         self.assertEqual(wanted, {n: locked[n] for n in wanted})
-        self.assertNotRegex((ROOT / "legacy_db/Dockerfile").read_text(), r"apt-get")
+        for path in ("legacy_db/Dockerfile", "legacy_db/build_postgres.sh", "fhir/hapi/Dockerfile", "fhir/gateway/Dockerfile", "dashboard/Dockerfile"):
+            self.assertNotRegex((ROOT / path).read_text(), r"\bapt(-get)? |\bapk |curl |wget ", path)
+
+    def test_the_published_files_are_only_airflows(self):
+        """Its system is older than the builds made here need. Each line it changes is of a package built here, in the version of the lock."""
+        text, locked = (ROOT / "airflow/Dockerfile").read_text(), campaign_gate.locked()
+        changed = re.findall(r"s/\^([a-z-]+)==\.\*/([a-z-]+)==(\S+) --hash=sha256:[0-9a-f]{64}/", text)
+        self.assertEqual([c[0] for c in changed], ["cffi", "duckdb"])
+        for name, same, version in changed:
+            self.assertEqual((same, version), (name, locked[name]))
+
+    def test_the_images_that_run(self):
+        """No shell but the databases', no package manager: on a base with a signed statement of its build, or HAPI's on Java's. No image runs as root."""
+        attested = "cgr.dev/chainguard/glibc-dynamic@sha256:"
+        for path in ("fhir/gateway", "legacy_db", "dashboard"):
+            stages = re.findall(r"^FROM (\S+)(?: AS (\S+))?$", (ROOT / path / "Dockerfile").read_text(), re.M)
+            self.assertTrue(any(image.startswith(attested) for image, _ in stages), path)
+            origin = {name: image for image, name in stages}
+            last = stages[-1][0]
+            while last in origin:
+                last = origin[last]
+            self.assertTrue(last.startswith(attested), f"{path}: {last}")
+        for path in ("fhir/hapi", "legacy_db", "dashboard"):
+            self.assertRegex((ROOT / path / "Dockerfile").read_text(), r"(?m)^USER [1-9]\d*(:\d+)?$", path)
+
+    def test_the_engine_brings_its_extensions(self):
+        """Nothing of the project installs an extension or asks for one by a file."""
+        for path in subprocess.run(["git", "ls-files", "ingestion/*.py", "scripts/*.py", "dashboard/*.py", "dbt/*.yml", "dbt/models", "fhir/*.py"],
+                                   cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
+            if Path(path).name != "test_ci_supply.py":
+                self.assertNotRegex((ROOT / path).read_text(), r"\bINSTALL (ducklake|postgres|\{)|(?m:^\s+extensions:)", path)
+        self.assertEqual(json.loads((ROOT / "security/baseline.json").read_text())["extensions"], [])
 
     def test_our_images_take_files_only_by_digest(self):
         """What a Dockerfile brings in: a download with its checksum, another image by digest or one of its own stages."""
@@ -365,59 +394,89 @@ class Isolation(unittest.TestCase):
                 self.assertRegex(options, r"^--checksum=sha256:[0-9a-f]{64} https://", path)
             for image in re.findall(r"^COPY --from=(\S+)", text, re.M):
                 # `wheels` is data/wheels: this project's own builds, and pip checks each one with the lock's digest.
-                own = image == "wheels" and "--require-hashes --find-links /tmp/wheels/index.html" in text
+                own = image == "wheels" and "/tmp/wheels/index.html" in text
+                # `postgres` is the image of this project's databases, by the Compose file: libpq.
+                own = own or image == "postgres" and COMPOSE["fhir-gateway"]["build"]["additional_contexts"]["postgres"] == "service:lakehouse-catalog"
                 self.assertTrue(own or image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
 
-    def test_the_server_gets_only_the_libraries_named(self):
-        """fhir/hapi: each library replaces one other version of itself, uncompressed; the rest of the package stays."""
+    def package(self, path, files, removed=("testpage",), again=False):
+        """The server's package in little: its files, a library and a file to take out, and its own lists."""
+        libraries = {f"WEB-INF/lib/{name}-1.0.jar": self.jar({f"{name}/Gone.class": self.compiled(f"{name}/Gone")}) for name in removed}
+        files = {**{k: v for k, v in files.items() if not k.endswith(".jar")}, "js/page.js": b"x", **libraries, **{k: v for k, v in files.items() if k.endswith(".jar")}}
+        listed = [f for f in files if f.endswith(".jar")]
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("META-INF/MANIFEST.MF", f"Main-Class: x\r\nBuild-Time: {'later' if again else 'now'}\r\n")
+            z.writestr("WEB-INF/classpath.idx", "".join(f'- "{f}"\n' for f in listed))
+            z.writestr("WEB-INF/layers.idx", "".join(f'  - "{f}"\n' for f in listed if "SNAPSHOT" in f))
+            for name, data in reversed(files.items()) if again else files.items():
+                z.writestr(name, data, zipfile.ZIP_STORED if name.endswith(".jar") else zipfile.ZIP_DEFLATED)
+
+    @staticmethod
+    def jar(files):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for name, data in files.items():
+                z.writestr(name, data)
+        return out.getvalue()
+
+    @staticmethod
+    def compiled(*names):       # as a compiled class begins: its constants
+        return b"\xca\xfe\xba\xbe\0\0\0A" + (len(names) + 2).to_bytes(2, "big") + b"\x03\0\0\0\0" + b"".join(
+            b"\x01" + len(n).to_bytes(2, "big") + n.encode() for n in names)
+
+    def server_parts(self, **change):
         sys.path.insert(0, str(ROOT / "fhir/hapi"))
         import replace_libraries
+        values = {"REMOVED_LIBRARIES": {"testpage"}, "REMOVED_FILES": ("js/",), "UNUSED": {}, "UNCALLED": {}, **change}
+        patched = patch.multiple(replace_libraries, **values)
+        patched.start()
+        self.addCleanup(patched.stop)
+        return replace_libraries
+
+    def test_the_server_gets_only_the_libraries_named(self):
+        """fhir/hapi: each library replaces one other version of itself, uncompressed; two parts go; the rest of the package stays."""
+        r = self.server_parts()
         with tempfile.TemporaryDirectory() as temp:
-            war, new, jar = Path(temp, "a.war"), Path(temp, "b.war"), Path(temp, "part-core-10.1.63.jar")
-            jar.write_bytes(b"new")
-            with zipfile.ZipFile(war, "w", zipfile.ZIP_DEFLATED) as z:
-                z.writestr("WEB-INF/lib/part-core-10.1.59.jar", b"old", zipfile.ZIP_STORED)
-                z.writestr("WEB-INF/lib/part-core-extra-10.1.59.jar", b"other", zipfile.ZIP_STORED)
-                z.writestr("WEB-INF/classpath.idx", '- "WEB-INF/lib/part-core-10.1.59.jar"\n- "WEB-INF/lib/part-core-extra-10.1.59.jar"\n')
-            replace_libraries.replace(war, new, [jar])
+            war, new, again, jar = (Path(temp, n) for n in ("a.war", "b.war", "c.war", "part-core-10.1.63.jar"))
+            jar.write_bytes(self.jar({"new.txt": b"new"}))
+            other = self.jar({"other.txt": b"other"})
+            files = {"WEB-INF/classes/a.txt": b"a", "WEB-INF/lib/part-core-10.1.59.jar": self.jar({"old.txt": b"old"}), "WEB-INF/lib/part-core-extra-10.1.59.jar": other}
+            self.package(war, files)
+            r.replace(war, new, [jar])
             with zipfile.ZipFile(new) as z:
-                self.assertEqual({i.filename: (z.read(i), i.compress_type) for i in z.infolist()}, {
-                    "WEB-INF/lib/part-core-10.1.63.jar": (b"new", zipfile.ZIP_STORED),
-                    "WEB-INF/lib/part-core-extra-10.1.59.jar": (b"other", zipfile.ZIP_STORED),
+                self.assertEqual({i.filename: (z.read(i), i.compress_type) for i in z.infolist() if not i.is_dir()}, {
+                    "META-INF/MANIFEST.MF": (b"Main-Class: x\r\n", zipfile.ZIP_DEFLATED), "WEB-INF/classes/a.txt": (b"a", zipfile.ZIP_DEFLATED),
+                    "WEB-INF/lib/part-core-10.1.63.jar": (jar.read_bytes(), zipfile.ZIP_STORED),
+                    "WEB-INF/lib/part-core-extra-10.1.59.jar": (other, zipfile.ZIP_STORED), "WEB-INF/layers.idx": (b"", zipfile.ZIP_DEFLATED),
                     "WEB-INF/classpath.idx": (b'- "WEB-INF/lib/part-core-10.1.63.jar"\n- "WEB-INF/lib/part-core-extra-10.1.59.jar"\n', zipfile.ZIP_DEFLATED)})
+                # The loader finds its directories by their own entries.
+                self.assertLessEqual({"WEB-INF/", "WEB-INF/lib/", "WEB-INF/classes/"}, {i.filename for i in z.infolist() if i.is_dir()})
+            # When and in what order it was packed leaves nothing in the result.
+            self.package(war, files, again=True)
+            r.replace(war, again, [jar])
+            self.assertEqual(new.read_bytes(), again.read_bytes())
             for wrong in ("part-core-10.1.59.jar", "absent-1.0.jar"):
                 Path(temp, wrong).write_bytes(b"x")
                 with self.assertRaises(SystemExit):
-                    replace_libraries.replace(war, new, [Path(temp, wrong)])
+                    r.replace(war, new, [Path(temp, wrong)])
+            # A part that is to be taken out and is not there any more: the list has to be looked at again.
+            self.package(war, files, removed=())
+            with self.assertRaises(SystemExit):
+                r.replace(war, new, [jar])
 
     def test_classes_that_nothing_uses_are_taken_out(self):
         """fhir/hapi: the listed classes leave their library, and if anything else names one there is no new package."""
-        sys.path.insert(0, str(ROOT / "fhir/hapi"))
-        import replace_libraries as r
-
-        def compiled(*names):       # as a compiled class begins: its constants
-            return b"\xca\xfe\xba\xbe\0\0\0A" + (len(names) + 2).to_bytes(2, "big") + b"\x03\0\0\0\0" + b"".join(
-                b"\x01" + len(n).to_bytes(2, "big") + n.encode() for n in names)
-
-        def server(path, other):
-            jar = io.BytesIO()
-            with zipfile.ZipFile(jar, "w") as z:
-                z.writestr("lib/gone/View.class", compiled("lib/gone/View"))
-                z.writestr("lib/Maker.class", compiled("()Llib/gone/View;"))
-                z.writestr("lib/Kept.class", compiled("lib/Kept"))
-            with zipfile.ZipFile(path, "w") as z:
-                z.writestr("WEB-INF/lib/part-1.0.jar", jar.getvalue())
-                z.writestr("WEB-INF/classes/app/Main.class", compiled(other))
-
-        with tempfile.TemporaryDirectory() as temp, patch.object(r, "UNUSED", {"part": {"lib/gone/": ("lib/Maker",)}}), \
-             patch.object(r, "UNCALLED", {"lib/Builder": "lib/"}):
+        r = self.server_parts(UNUSED={"part": {"lib/gone/": ("lib/Maker",)}}, UNCALLED={"lib/Builder": "lib/"})
+        part = self.jar({"lib/gone/View.class": self.compiled("lib/gone/View"), "lib/Maker.class": self.compiled("()Llib/gone/View;"),
+                         "lib/Kept.class": self.compiled("lib/Kept")})
+        with tempfile.TemporaryDirectory() as temp:
             old, new = Path(temp, "a.war"), Path(temp, "b.war")
-            for other, problems in (("lib/Kept", 0), ("[Llib/gone/View;", 1), ("lib/Builder", 1)):
-                server(old, other)
+            for other, problems in (("lib/Kept", 0), ("[Llib/gone/View;", 1), ("lib/Builder", 1), ("testpage/Gone", 1)):
+                self.package(old, {"WEB-INF/lib/part-1.0.jar": part, "WEB-INF/classes/app/Main.class": self.compiled(other)})
                 r.replace(old, new, [])
                 with zipfile.ZipFile(io.BytesIO(zipfile.ZipFile(new).read("WEB-INF/lib/part-1.0.jar"))) as jar:
                     self.assertEqual(jar.namelist(), ["lib/Maker.class", "lib/Kept.class"])
-                self.assertEqual(len(r.still_named(new)), problems, other)
+                self.assertEqual(len(r.still_named(new, old)), problems, other)
             with patch.object(r, "UNUSED", {"part": {"lib/absent/": ()}}), self.assertRaises(SystemExit):
                 r.replace(old, new, [])
 
@@ -473,6 +532,15 @@ class Rebuilds(unittest.TestCase):
             self.assertRegex(item["sha256"], r"^[0-9a-f]{64}$", name)
             self.assertTrue(item.get("url", "").startswith("https://") or re.fullmatch(r"[\w-]+==[\w.]+", item["pypi"]), name)
         self.assertEqual(set(self.wheels), set(self.rebuild.PACKAGES))
+        # Each input is for some build, and each build has its own source first.
+        used = {n for p in self.rebuild.PACKAGES + self.rebuild.PROOFS for n in self.rebuild.needs(p)}
+        self.assertEqual(used, set(self.rebuild.INPUTS["files"]))
+        for package in self.rebuild.PACKAGES + self.rebuild.PROOFS:
+            self.assertEqual(self.rebuild.needs(package)[0], package)
+        # The three that are only compared with the published files are those that the FHIR servers' image takes.
+        self.assertRegex(self.rebuild.INPUTS["proofs"]["tomcat"]["image"], r"@sha256:[0-9a-f]{64}$")
+        version = re.search(r"apache-tomcat-([\d.]+)-src", self.rebuild.INPUTS["files"]["tomcat"]["file"])[1]
+        self.assertEqual(len(re.findall(rf"tomcat-embed-(?:core|el|websocket)-{re.escape(version)}\.jar", (ROOT / "fhir/hapi/Dockerfile").read_text())), 3)
 
     def test_the_build_has_no_network(self):
         with patch.object(subprocess, "run") as run, tempfile.TemporaryDirectory() as temp:
@@ -492,7 +560,7 @@ class Rebuilds(unittest.TestCase):
             (target / wheel["file"]).write_bytes(b"changed in the cache")
             self.assertEqual(set(self.rebuild.missing(target, self.wheels)), set(self.wheels))
             with patch.object(self.rebuild, "DATA", Path(temp)), patch.object(self.rebuild, "fetch"), \
-                 patch.object(self.rebuild, "build", return_value=made):
+                 patch.object(self.rebuild, "build", return_value=[made]):
                 self.assertEqual(self.rebuild.ensure(target), 1)
             self.assertFalse((target / made.name).exists())
             # Only what the manifest names stays for pip to find.

@@ -3,7 +3,8 @@
 #
 #   spikes/engine/with_servers.sh OUTPUT SYNTHEA PACKAGES EXTENSIONS REFERENCE
 #
-# The arguments are those of isolated_pipeline.sh; PACKAGES/lib has libpq, for a system without it.
+# The arguments are those of isolated_pipeline.sh; PACKAGES/lib has libpq, for a system without it. EXTENSIONS is - for this project's
+# own build of DuckDB, which has them inside.
 # The services are the project's, in a Compose project of their own with new
 # volumes: they need the project's ports and container names free. The images have to be there. Everything that uses DuckDB runs in the
 # sandbox, without network: it reaches the services' ports and nothing else (ports.py), and Docker, because the checks restart containers.
@@ -30,7 +31,7 @@ case "$version" in 1.*) ;; *) limits="$limits, \"async_threads\": \"16\"" ;; esa
 mkdir -p "$out/data/synthea" "$out/home/.duckdb/extensions/v$version/linux_amd64" "$out/bin" "$out/ports"
 git -C "$root" archive HEAD | tar x -C "$out"
 git -C "$root" rev-parse HEAD > "$out/commit"
-cp "$4"/{ducklake,postgres_scanner}.duckdb_extension "$out/home/.duckdb/extensions/v$version/linux_amd64/"
+[ "$4" = - ] || cp "$4"/{ducklake,postgres_scanner}.duckdb_extension "$out/home/.duckdb/extensions/v$version/linux_amd64/"
 cp -r "$5"/{terminology,sof_tests} "$out/data/"
 ln -s /synthea/fhir "$out/data/synthea/fhir"
 printf '#!/bin/sh\nexec %s -m dbt.cli.main "$@"\n' "$python" > "$out/bin/dbt"

@@ -39,7 +39,7 @@ runs:
 
     # What is pinned (scripts/ci_inputs.json). A cache is not trusted: every file is checked where it is used.
     - name: Restore the inputs
-      if: inputs.state != 'tools'
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: data/ci_inputs/pinned
@@ -71,18 +71,17 @@ runs:
         rm -r handed-over
 
     - name: Inputs from outside, by digest
-      if: inputs.state != 'tools'
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
       shell: bash
       env:
         STATE: ${{ inputs.state }}
       run: |
         case "$STATE/$GITHUB_JOB" in
-          services/*) groups="duckdb" ;;
-          fhir/data) groups="duckdb terminology conformance" ;;
-          *) groups="duckdb terminology validator packages" ;;
+          fhir/data) groups="terminology conformance" ;;
+          *) groups="terminology validator packages" ;;
         esac
         python scripts/ci_inputs.py fetch $groups
-        if [ "$STATE" != services ]; then python scripts/ci_inputs.py place ndc; fi
+        python scripts/ci_inputs.py place ndc
 
     - name: Images
       if: inputs.state != 'tools'

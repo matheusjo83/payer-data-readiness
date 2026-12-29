@@ -25,7 +25,6 @@ REPORT = ROOT / "data" / "cdc_reconcile.json"
 
 def main() -> None:
     con = lakehouse.connect(read_only=True)
-    con.execute("INSTALL postgres; LOAD postgres;")
     con.execute(f"ATTACH '{PG_DSN}' AS legacy (TYPE postgres, READ_ONLY)")
     results = []
     try:

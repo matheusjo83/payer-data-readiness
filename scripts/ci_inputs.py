@@ -3,7 +3,7 @@
     python scripts/ci_inputs.py fetch GROUP...    download what is missing, check all of it, and put it in place
     python scripts/ci_inputs.py place GROUP...    the same without network: a missing file is an error
 
-Groups: duckdb (the engine's extensions), terminology (ICD-10-CM), ndc, conformance (the SQL on FHIR tests),
+Groups: terminology (ICD-10-CM), ndc, conformance (the SQL on FHIR tests),
 validator (the HL7 validator) and packages (the FHIR packages it reads).
 
 scripts/ci_inputs.json has the digest of every file, but for the ICD-10-CM releases and the validator, which are
@@ -14,7 +14,6 @@ update from a file that is not what it should be. Every job of a run uses the on
 data/ci_inputs/manifest.json says where each file came from, its version, its digest and how it was accepted."""
 
 import argparse
-import gzip
 import hashlib
 import io
 import json
@@ -35,7 +34,7 @@ PINS = json.loads((ROOT / "scripts/ci_inputs.json").read_text())
 STORE = ROOT / "data/ci_inputs/pinned"
 MANIFEST = ROOT / "data/ci_inputs/manifest.json"
 REGISTRIES = ("https://packages.fhir.org", "https://packages2.fhir.org/packages")
-GROUPS = ("duckdb", "terminology", "ndc", "conformance", "validator", "packages")
+GROUPS = ("terminology", "ndc", "conformance", "validator", "packages")
 AGENT = {"User-Agent": "Mozilla/5.0 (payer-data-readiness reference data loader)"}
 
 
@@ -129,20 +128,6 @@ def suite_digest(files: dict[str, bytes]) -> str:
 def place(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
-
-
-def take_duckdb(network: bool, seen: list, home: Path | None = None) -> None:
-    import duckdb
-    pins = PINS["duckdb"]
-    if duckdb.__version__ != pins["version"]:
-        raise InputError(f"DuckDB is {duckdb.__version__}, and the extensions are pinned for {pins['version']}")
-    target = (home or Path.home()) / f".duckdb/extensions/v{pins['version']}/{pins['platform']}"
-    for name, pin in pins["files"].items():
-        data = gzip.decompress(pinned(f"{name}.duckdb_extension.gz", [pin["url"]], pin["sha256"], network))
-        if digest(data) != pin["unpacked_sha256"]:
-            raise InputError(f"{name}: another content")
-        place(target / f"{name}.duckdb_extension", data)
-        seen.append({"name": f"duckdb/{name}", "version": pins["version"], "source": pin["url"], "sha256": pin["sha256"], "accepted": "digest"})
 
 
 def take_terminology(network: bool, seen: list) -> None:
