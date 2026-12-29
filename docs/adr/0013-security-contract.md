@@ -1,10 +1,10 @@
 # ADR 0013: A security contract for the baseline, independent of the cloud
 
-- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0, below); not in operation: it is not a CI gate yet
+- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user); not in operation: it is not a CI gate yet
 - **Date:** 2026-12-24
 - **Decided by:** Matheus Julio de Oliveira (the policy and the scope); the design below was prepared by Claude Code
 - **Implements:** item 13.3 of the [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline), its first part
-- **Code:** [`security/contract/`](../../security/contract/): `contract.schema.json`, `policy.py`, `collect.py`, `scan.py`, `verify.py`, `versions.py`, `trust.json`, `fixtures/` and their tests
+- **Code:** [`security/contract/`](../../security/contract/): `contract.schema.json`, `policy.py`, `collect.py`, `scan.py`, `sources.py`, `verify.py`, `versions.py`, `trust.json`, `fixtures/` and their tests
 
 ## Context
 
@@ -29,13 +29,38 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 | `provenance` | integrity, signature, attestation (and what it states: a build, a publication or a release), issuer, source revision and build process, each with its own state |
 | `decisions` | one vulnerability, component, version and digest at a time: classification, evidence, author, expiry |
 | `exceptions` | the same, limited to named executions, with owner, approver and expiry |
+| `p3_approvals` | a person's approval of one file of level P3, for one architecture and one context, with an end |
+| `executions` | how each file of level P3 ran in each context: network, credentials, what it could write |
+| `publications` | the latest version published of each, and when that was looked up |
 | `evidence` | what each statement rests on, its digest, and whether it was sanitized |
 | `controls` | the negative controls executed with these rules, and their outcome |
 | `result` | the consolidated result, for programs |
 | `approval` | a person's approval of one result |
 
 Apart from these, and never next to them, `trust.json` has the identities expected of each artifact:
-issuer, repository, revision and build process. It is changed only by review, like the rules.
+by version and architecture, with the level each one is for. It is changed only by review, like the rules.
+
+### Four levels of provenance
+
+| Level | What is shown | How it is found out, in each evaluation | Can be in the baseline |
+|---|---|---|---|
+| **P1** | the build | `verify.py`: an attestation of the build, signed by the expected identity | yes |
+| **P2** | the source | `sources.py`: every file is in the source archive at the expected digest, or is explained by path and digest; or the file is what this project's own recipe gives ([`security/rebuilds/`](../../security/rebuilds/)) | yes |
+| **P3** | only the publisher | `verify.py`: an attestation of the publication or of the release, or the publisher's signature of the file | only with the five conditions |
+| **P4** | nothing | — | no: only isolated experiments, each one authorized |
+
+**The five conditions of P3**, all at once:
+
+1. The identity expected in `trust.json` is verified in the evaluation.
+2. The inventory is complete, with what is compiled in. The approval names its digest: another inventory needs another approval.
+3. Every recorded run in that context had no network, no credentials and wrote only what its task needs, and there is at least one. A run with network does not count, and blocks.
+4. Its results were compared with an independent reference: table by table, for what computes or generates data.
+5. A person approved that file, saying why neither P1 nor P2 is possible and what risk remains. It lasts 90 days at the most, or until a newer version is published.
+
+- **It is not renewed by itself.** The evidence has to be from the 30 days before the approval, so a new one needs new evidence.
+- **It holds in one context.** `--context` names where the evaluation holds: a CI, an account of a cloud. Nothing passes from one to another, and the final approval names it too.
+- **No level releases a finding.** A critical one that applies, a KEV, an unknown one or an incomplete inventory block at every level.
+- **The program approves nothing.** The policy is in force; no artifact has been approved, and `trust.json` names nobody.
 
 ### Three separate steps
 
@@ -57,7 +82,8 @@ issuer, repository, revision and build process. It is changed only by review, li
 | Inventory incomplete, a component of unknown presence or version, or one nobody checked | blocks the artifact |
 | Scan missing, failed, of another SBOM, or that identified nothing | blocks: it is not zero findings |
 | Scan, database, KEV snapshot or controls older than 24 hours | blocks |
-| Provenance absent, inconclusive or invalid | blocks |
+| Provenance absent, inconclusive or invalid | blocks (P4) |
+| Only the publisher is shown (P3) | blocks without the five conditions |
 | Expired, generic, or for another digest or version | the decision or exception does not count |
 | Missing or unreadable document, or an unexpected error | not eligible, non-zero exit code |
 
@@ -75,11 +101,12 @@ issuer, repository, revision and build process. It is changed only by review, li
   inconclusive signature of the attestation never passes, nor an inconclusive one of the artifact.
 - **Distribution is not build.** A signature, or an attestation that a file was published or belongs
   to a release, shows who distributed it. Provenance is *verified* only with an attestation of the
-  build, with its process and source revision; otherwise it is *inconclusive*, which blocks.
+  build, with its process and source revision, for P1. Taken for a build, a publication is *inconclusive*; as what it is, it can be P3.
 - **Roles.** A `required` artifact blocks the baseline. A `candidate` (the dashboard) blocks it too,
   unless there is evidence that it is isolated and left out. A `pending` one is registered, is never
   eligible, and keeps `solution_eligible` false: the baseline can be eligible without the whole
-  solution being so.
+  solution being so. An `experiment` is never eligible either, and blocks if it is not shown to be isolated. What is
+  isolated and left out cannot be approved.
 - **The controls run with every evaluation.** Each changes a clean synthetic case in one way and has
   to be refused for the stated reason. If one is not refused, or if the clean case is refused, no
   artifact is eligible. A record of controls found in the input is replaced.
@@ -149,8 +176,8 @@ equivalence is explained in that file. A program that does not load is not a det
 
 - An artifact with one unread embedded library is not eligible. That is intended, and it means that
   inventory work comes before scanning.
-- Official packages without a signature or attestation are not eligible. Which proof is enough for
-  binaries that others built stays a decision for the owner; no exception is built in.
+- Official packages without a signature or attestation are not eligible, unless they equal their source or this
+  project builds them.
 - `jsonschema` is needed; it already comes with dbt.
 
 ## Limits
@@ -161,6 +188,8 @@ equivalence is explained in that file. A program that does not load is not a det
 - The time of the KEV snapshot and what the evidence says are stated by the documents. Evidence has a
   digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
+- `executions` and `publications` are statements with evidence, like the others: the program does not watch the runs or look for new versions.
+- The base images carry a build statement that nobody signed, which is P4 here.
 - Versions of Maven, RPM and Debian packages are not ordered here: for those, only the scanner
   decides, and advisories by library stay inconclusive.
 - One real artifact has been read, for two architectures, as a pilot. No release of the project has been

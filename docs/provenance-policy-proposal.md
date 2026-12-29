@@ -1,6 +1,8 @@
 # Proposal: official programs without proof of their build
 
-**Status: proposed, not adopted.** The security contract ([ADR 0013](adr/0013-security-contract.md)) is unchanged, and blocks these programs until the user decides.
+**Status: adopted by the user on 2026-12-28, P3 with its five conditions, and implemented** in the contract 3.0.0
+([ADR 0013](adr/0013-security-contract.md#four-levels-of-provenance)). What came of it is in [round 11](#round-11-the-policy-in-force-2026-12-28). The rest is the
+proposal as it was, with the counts of that day. **Adopting the policy approved no artifact.**
 
 ## The question
 
@@ -150,6 +152,41 @@ packages; the counts further up are of the 93 of before.
 | P4: cffi, PyYAML, pydantic-core, and two without native code: daff, which is translated by a compiler, and pydeck, whose tag was not found | 5 |
 
 The comparison was made with a local program that only reads the archives. It is not part of the contract yet.
+
+## Round 11: the policy in force (2026-12-28)
+
+The packages that had no proof:
+
+| Package | Now | Level that the evidence supports |
+|---|---|---|
+| cffi | built here from the authors' source, without network. Equal byte for byte in several builds | P2 |
+| PyYAML | the same, without its optional native part | P2 |
+| pydantic-core | the same, with Rust and 88 libraries, all by digest. It took 2 minutes, not the day that was estimated. The compiled code is equal in two directories | P2 |
+| daff | dbt loads it, so it stays. Its one file was made again from the source with the same compiler: equal, but for the three lines that the authors' own recipe adds | P2 |
+| pydeck | only Streamlit's maps use it, and the dashboard has none. **Removed**: the dashboard shows the same | — |
+
+For the 86 packages of the three lock files, by the contract's own program (`sources.py`) or by the record of who published them:
+
+| Level that the evidence supports | Packages | Which |
+|---|---:|---|
+| P1 | 0 | no package has an attestation of its build |
+| P2 | 67 | 48 with every file in the source; 16 with one to 13 files explained one by one; 3 built here |
+| P3 | 19 | 14 with native code (DuckDB, PyArrow, pandas, NumPy, cryptography and others); 5 without, whose source was not found at a tag or has hundreds of generated files |
+| P4 | 0 | — |
+
+Among the 16: files with the version number that the packaging program writes, two comments, protobuf's definitions, made again from the source with the compiler of the
+previous correction version and equal in meaning, and a table of time zones, made again from IANA's own archive with the same answers.
+
+What is not a Python package:
+
+| | Level that the evidence supports | Why |
+|---|---|---|
+| DuckDB's two extensions | P3 | the signature of DuckDB's own key was verified on the files. The contract has a check for it |
+| Tomcat's three libraries, two of Debian, wal2json | P4 now, P3 possible | taken by digest from their official places. They have signatures of their authors or archives, and the contract does not check that kind yet |
+| libxml2, in PostgreSQL's image | P2 | built here twice from Debian's source with one more correction: equal byte for byte |
+| Base images: `postgres`, `python`, HAPI's | **P4** | each has a build statement, and nobody signed it. **This blocks an approved baseline** |
+
+**In the evaluation, everything is still P4:** a level needs the identity in `trust.json`, which is empty until the user reviews them.
 
 ## Recommendation
 

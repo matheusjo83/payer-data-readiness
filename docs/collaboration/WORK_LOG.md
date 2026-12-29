@@ -510,3 +510,19 @@ component for the pipeline or a release.
 - The 175 questions of the CI were reconciled with the distinct codes, each asked again once: 29 codes are not checked ([table](../phase-13-plan.md#questions-and-codes)).
 - `scale.yml` has a control: the same commit with only DuckDB changed. The gate refuses it as a campaign.
 - One commit was made while a test of the CI's supply failed: the test did not know a Dockerfile with stages of its own. It was corrected in the next one.
+
+## 2026-12-28 — Phase 13, round 11: the policy in force, three packages built here, and the critical findings
+
+- **Local only: no push, no CI, no campaign.** The user adopted the levels P1 to P4 and authorised the builds, the FHIR servers' image as a candidate, and Airflow outside the baseline.
+- **Contract 3.0.0.** The comparison with the source and the check of a publisher's signature are new programs of it. 149 negative controls, one or more for each condition, and
+  275 planted defects, all noticed, in one consolidated run of a minute and a half on 16 processors. The controls found an error of mine: the result's format refused the names of the new reasons.
+- **cffi, PyYAML and pydantic-core** are built from source without network, with the same digests in every build. In dbt, in the tokens and in the servers' checks they do what the published ones do; pydantic-core
+  takes 0.095 s where the published one takes 0.089 s, in one short measurement. The build of cffi does not load on Airflow's older system, so that image takes the published one, and its build now fails if it does not load.
+- **pydeck removed.** The dashboard shows the same for the 43 series: 1,040 charts and 86 tables, no exception.
+- **The 13 critical findings** have an answer each, and no decision: 1 corrected, 10 absent, 1 not affected, 1 that does not apply. To get there, PostgreSQL's image has a corrected library and one
+  module less, and the FHIR servers' package has some unused classes less. The test of that program found that my check missed the names inside the methods' signatures; corrected, it still finds nothing.
+- The project with its servers, on Python 3.12 as the CI, the rebuilt packages and the three new images: 18 of 18 steps, on `7303dea`: 143, 175, 112, 107 and 12 checks, CDC, the incremental
+  publication and both audits. The 77 tables equal those of round 10 but for times, load identifiers and log positions. What changed after that commit is the contract, the documents, a label of the
+  FHIR image and Airflow's recipe.
+- Not done: Airflow loading its DAGs; the high findings one by one; a check of the kinds of signature that Tomcat's and Debian's files have.
+- The base images' build statements were read: nobody signed them, so they are P4.

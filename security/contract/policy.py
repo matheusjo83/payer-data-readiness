@@ -10,10 +10,19 @@ Three separate steps, and none stands in for another:
 Everything fails closed: a missing or unreadable document, a failed or empty scan, an unknown
 value or an unexpected error gives "not eligible" and a non-zero exit code.
 
-The documents only state things. Two inputs are not theirs to state: who is expected to have built
-each artifact (trust.json, reviewed with this code), and whether the attestation verifies, which
-this program asks a verifier about, on the artifact's bytes (--artifacts). Without that, documents in
-order are "consistent as declared", never eligible.
+The documents only state things. Two inputs are not theirs to state: what is expected of each artifact
+(trust.json, reviewed with this code), and whether that holds, which this program finds out again on the
+artifact's bytes (--artifacts). Without that, documents in order are "consistent as declared", never eligible.
+
+An artifact has one of four levels of provenance:
+
+  P1  its build is shown: an attestation of the build, signed by the expected identity
+  P2  its source is shown: every file is in the source, or the project's own rebuild gives the same file
+  P3  only its publisher is shown. Eligible with a person's approval of that one file, for one architecture and
+      one context, under five conditions (p3_blocks) and for 90 days at the most
+  P4  none of them. Never eligible: only for isolated experiments
+
+No level releases a finding. An evaluation is for one context (--context): nothing passes from one to another.
 
     python security/contract/policy.py run-controls DIR   run the negative controls, write DIR/controls.json
     python security/contract/policy.py evaluate DIR       run them again, read DIR/*.json and the SBOMs, write DIR/result.json
@@ -32,12 +41,16 @@ from pathlib import Path
 
 import jsonschema
 
+import sources
 import verify
 
 HERE = Path(__file__).resolve().parent
-VERSION = "2.0.0"
-DOCUMENTS = ("inventory", "scans", "kev", "provenance", "decisions", "exceptions", "evidence", "controls")
+VERSION = "3.0.0"
+DOCUMENTS = ("inventory", "scans", "kev", "provenance", "decisions", "exceptions", "p3_approvals", "executions", "publications",
+             "evidence", "controls")
 MAX_AGE = timedelta(hours=24)       # scanner database, KEV, the scan itself and the controls' run
+P3_VALIDITY = timedelta(days=90)    # the longest an approval of level P3 lasts
+P3_EVIDENCE_AGE = timedelta(days=30)    # how old its evidence may be when it is given: a new approval needs new evidence
 RELEASES = {"component-absent", "version-not-affected", "not-applicable"}
 # For a vulnerability known to be exploited, only that the affected code is not there.
 RELEASES_EXPLOITED = {"component-absent", "version-not-affected"}
@@ -58,7 +71,7 @@ def encode(document: dict) -> bytes:
 
 def policy_sha256() -> str:
     """Identifies the rules: this program, the schema and the controls."""
-    files = ("policy.py", "verify.py", "contract.schema.json", "fixtures/base.json", "fixtures/controls.json")
+    files = ("policy.py", "sources.py", "verify.py", "contract.schema.json", "fixtures/base.json", "fixtures/controls.json")
     return sha256("".join(sha256((HERE / f).read_bytes()) for f in files).encode())
 
 
@@ -125,27 +138,56 @@ def find_errors(name: str, document) -> list[str]:
                           if "parent" in c and (c["parent"] not in ids or c["parent"] == c["id"]))
     elif name in ("scans", "provenance"):
         repeated("artifact", [r["artifact_sha256"] for r in document["scans" if name == "scans" else "records"]])
-    elif name in ("decisions", "exceptions"):
-        repeated("id", [r["id"] for r in document[name]])
+    elif name in ("decisions", "exceptions", "p3_approvals"):
+        repeated("id", [r["id"] for r in document["approvals" if name == "p3_approvals" else name]])
+    elif name == "publications":
+        repeated("artifact", [r["artifact"] for r in document["records"]])
     elif name == "evidence":
         repeated("id", [r["id"] for r in document["records"]])
     elif name == "controls":
         repeated("id", [r["id"] for r in document["controls"]])
     elif name == "trust":
-        repeated("artifact", [f"{i['artifact']} {i['version']}" for i in document["identities"]])
+        repeated("artifact", [" ".join(expectation_key(i)) for i in document["identities"]])
     return errors
 
 
 # --- 2. Policy ----------------------------------------------------------------------------
+
+def expectation_key(identity: dict) -> tuple[str, str, str]:
+    return identity["artifact"], identity["version"], identity["architecture"]
+
+
+def artifact_key(a: dict) -> tuple[str, str, str]:
+    return a["name"], a["version"], a["architecture"]
+
+
+def source_state(record: dict, artifact: dict, expected: dict, observed: dict | None) -> tuple[str, str]:
+    """Level P2. No signature is needed: what counts is that the file corresponds to its source, found in this evaluation."""
+    if record["integrity"] != "verified":
+        return "inconclusive", "not verified: integrity"
+    if expected["sha256"] != artifact["sha256"]:
+        return "invalid", "another file than the one expected"
+    if observed is None:
+        return "declared", "not compared with its source in this evaluation"
+    if "error" in observed:
+        return "inconclusive", f"the comparison did not end: {observed['error']}"
+    different = [k for k, v in {"subject_sha256": artifact["sha256"], "method": expected["method"], "source_sha256": expected["source_sha256"],
+                                "recipe_sha256": expected["recipe_sha256"]}.items() if observed.get(k) != v]
+    if different:
+        return "invalid", "the comparison found another " + ", ".join(different)
+    if observed.get("unexplained") != []:
+        return "inconclusive", f"files not in the source and not explained: {len(observed.get('unexplained') or [])}"
+    return "verified", "corresponds to its source, compared in this evaluation"
+
 
 def provenance_state(record: dict | None, artifact: dict, expected: dict | None, observed: dict | None) -> tuple[str, str]:
     """verified, declared, absent, inconclusive or invalid.
 
     A digest that matches shows integrity, not who built the artifact: without a signature or an
     attestation the provenance is absent. A signature of the artifact, or an attestation of a
-    publication or a release, shows who distributed it, not how it was built: only an attestation of
-    the build, itself signed, can verify the provenance. The artifact's own signature is another
-    thing: it may be absent, but one that is there has to verify.
+    publication or a release, shows who distributed it, not how it was built: it verifies the publisher,
+    which is level P3 and not P1. The artifact's own signature is another thing: it may be absent, but one that
+    is there has to verify.
 
     `expected` comes from the trusted file and `observed` from the verifier in this evaluation. What
     the record says never replaces either: alone it gives, at best, declared."""
@@ -158,18 +200,23 @@ def provenance_state(record: dict | None, artifact: dict, expected: dict | None,
     invalid = [name for name, status in checks.items() if status == "invalid"]
     if attestation["subject_sha256"] not in (None, artifact["sha256"]):
         invalid.append("attestation of another digest")
-    if expected:
+    if expected and expected["level"] != "P2":
         stated = {"issuer": record["issuer"]["observed"], "repository": source["observed_repository"],
                   "revision": source["observed_revision"], "build": record["build"]["observed"]}
         invalid += [f"another {part}" for part, value in stated.items() if value not in (None, expected[part])]
     if invalid:
         return "invalid", ", ".join(invalid)
+    if expected and expected["level"] == "P2":
+        return source_state(record, artifact, expected, observed)
+    statement = expected["statement"] if expected and expected["level"] == "P3" else "build"
+    if expected and expected["level"] == "P3" and expected["sha256"] != artifact["sha256"]:
+        return "invalid", "another file than the one expected"
     if checks["artifact signature"] == checks["attestation"] == "absent":
         return "absent", "neither signature nor attestation"
     missing = [name for name, status in checks.items()
                if status != "verified" and (name, status) != ("artifact signature", "absent")]
-    if attestation["statement"] != "build":
-        missing.append("attestation of the build")
+    if attestation["statement"] != statement:
+        missing.append(f"attestation of the {statement}")
     if attestation["subject_sha256"] is None:
         missing.append("subject of the attestation")
     if None in (record["issuer"]["observed"], source["observed_repository"], source["observed_revision"],
@@ -184,18 +231,19 @@ def provenance_state(record: dict | None, artifact: dict, expected: dict | None,
     if "error" in observed:
         return "inconclusive", f"the verifier did not confirm it: {observed['error']}"
     different = [part for part, value in {**{k: expected[k] for k in ("issuer", "repository", "revision", "build")},
-                                          "statement": "build", "subject_sha256": artifact["sha256"]}.items()
+                                          "statement": statement, "subject_sha256": artifact["sha256"]}.items()
                  if observed.get(part) != value]
     if different:
         return "invalid", "the verifier found another " + ", ".join(different)
-    return "verified", "integrity, signer, source and build verified in this evaluation"
+    return "verified", ("integrity, signer, source and build verified in this evaluation" if statement == "build" else
+                        "integrity and publisher verified in this evaluation, not the build")
 
 
 class Evaluation:
     def __init__(self, documents: dict, sboms: dict[str, bytes], now: datetime, execution: str | None,
-                 trust: dict, verification: dict[str, dict]):
-        self.d, self.sboms, self.now, self.execution = documents, sboms, now, execution
-        self.expected = {(i["artifact"], i["version"]): i for i in trust["identities"]}
+                 trust: dict, verification: dict[str, dict], context: str):
+        self.d, self.sboms, self.now, self.execution, self.context = documents, sboms, now, execution, context
+        self.expected = {expectation_key(i): i for i in trust["identities"]}
         self.verification = verification
         self.advisory_sources = {s["evidence"]: s for s in documents["scans"]["advisory_sources"]}
         self.evidence = {r["id"]: r for r in documents["evidence"]["records"]}
@@ -359,6 +407,57 @@ class Evaluation:
             return line, reason("high-not-reviewed", what)
         return line | {"verdict": "recorded"}, None
 
+    def p3_problem(self, a: dict, identity: dict, p: dict) -> str | None:
+        """Why an approval of level P3 does not count, if it does not. It names this file, architecture and context already."""
+        evidence = [*p["isolation_evidence"], *p["comparison"]["evidence"]]
+        if problem := self.statement_problem(p | {"evidence": evidence}, "accepted_at"):
+            return problem
+        accepted = parse_time(p["accepted_at"])
+        if parse_time(p["expires_at"]) - accepted > P3_VALIDITY:
+            return f"given for more than {P3_VALIDITY.days} days"
+        if any(p["identity"][k] != identity[k] for k in ("issuer", "repository", "statement")):
+            return "it names another publisher"
+        if p["inventory_sha256"] != sha256(encode(a)):
+            return "the inventory is not the one it was given for"
+        if any(not timedelta(0) <= accepted - parse_time(self.evidence[i]["collected_at"]) <= P3_EVIDENCE_AGE for i in evidence):
+            return "its evidence was not collected for it: older than 30 days, or later than the approval"
+        if not {self.evidence[i]["basis"] for i in p["comparison"]["evidence"]} - WEAK_BASES:
+            return "nothing shows the comparison"
+        # Without `computes`, taken as one that does.
+        if a.get("computes", True) and p["comparison"]["method"] != "table-by-table":
+            return "what computes or generates data is compared table by table"
+        return None
+
+    def p3_blocks(self, a: dict, identity: dict) -> list[dict]:
+        """The five conditions of level P3. The first, the identity, is provenance_state's, and the second, that everything inside
+        is known, inventory_blocks'. Here: the approval of a person, bound to file, architecture and context, with the
+        comparison; that nothing newer was published; and that every run in this context was isolated."""
+        out = []
+        same = [p for p in self.d["p3_approvals"]["approvals"] if p["artifact_sha256"] == a["sha256"]]
+        mine = [p for p in same if (p["artifact"], p["version"], p["architecture"]) == artifact_key(a) and p["context"] == self.context]
+        problems = [(p, self.p3_problem(a, identity, p)) for p in mine]
+        if not mine:
+            out.append(reason("p3-not-approved", "approved for another architecture or context only" if same else "nobody approved it"))
+        elif all(problem for _, problem in problems):
+            out += [reason("p3-expired" if problem == "expired" else "p3-approval-not-valid", f"{p['id']}: {problem}") for p, problem in problems]
+        published = next((r for r in self.d["publications"]["records"] if r["artifact"] == a["name"]), None)
+        problem = ("nobody looked for a newer version" if published is None else
+                   self.age_problem("the look for a newer version", published["checked_at"]) or self.evidence_problem(published["evidence"]))
+        if problem:
+            out.append(reason("p3-next-version-not-known", problem))
+        elif published["latest_version"] != a["version"]:
+            out.append(reason("p3-superseded", f"{published['latest_version']} was published"))
+        runs = [r for r in self.d["executions"]["records"] if r["artifact_sha256"] == a["sha256"] and r["context"] == self.context]
+        if not runs:
+            out.append(reason("p3-isolation-not-shown", f"no run is recorded in {self.context}"))
+        for r in runs:
+            found = (r["network"], r["credentials"], r["write_access"])
+            if found != ("none", "none", "task-only"):
+                out.append(reason("p3-not-isolated", "a run had network {}, credentials {}, write access {}".format(*found)))
+            elif problem := self.evidence_problem(r["evidence"]):
+                out.append(reason("p3-isolation-not-shown", problem))
+        return out
+
     def artifact(self, a: dict) -> dict:
         scan = next((s for s in self.d["scans"]["scans"] if s["artifact_sha256"] == a["sha256"]), None)
         record = next((r for r in self.d["provenance"]["records"] if r["artifact_sha256"] == a["sha256"]), None)
@@ -369,27 +468,30 @@ class Evaluation:
             findings.append(line)
             if block:
                 blocking.append(block)
-        state, detail = provenance_state(record, a, self.expected.get((a["name"], a["version"])),
-                                         self.verification.get(a["sha256"]))
+        expected = self.expected.get(artifact_key(a))
+        state, detail = provenance_state(record, a, expected, self.verification.get(a["sha256"]))
         if state == "declared":
             blocking.append(reason(DECLARED_ONLY, detail))
         elif state != "verified":
             blocking.append(reason(f"provenance-{state}", detail))
         if record and (problem := self.evidence_problem(record["evidence"])):
             blocking.append(reason("evidence-unusable", f"provenance: {problem}"))
-        return {"name": a["name"], "sha256": a["sha256"], "role": a["role"], "eligible": not blocking,
+        if expected and expected["level"] == "P3":
+            blocking += self.p3_blocks(a, expected)
+        return {"name": a["name"], "sha256": a["sha256"], "architecture": a["architecture"], "role": a["role"], "eligible": not blocking,
+                "level": expected["level"] if state == "verified" else "P4",
                 "consistent_as_declared": all(b["code"] == DECLARED_ONLY for b in blocking),
                 "provenance": state, "blocking": blocking, "findings": findings, "notes": notes}
 
 
 def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution: str | None = None, *,
-             trust: dict, verification: dict[str, dict]) -> dict:
+             trust: dict, verification: dict[str, dict], context: str) -> dict:
     """The consolidated result. `documents` maps each name of DOCUMENTS to its content; a missing
     one is an error of structure. `trust` is the reviewed file of expected identities, and
     `verification` what the verifier reported in this run, by digest: neither comes from the
     documents, and an artifact without its verification is not eligible."""
     result = {"contract_version": VERSION, "policy_sha256": policy_sha256(), "trust_sha256": sha256(encode(trust)),
-              "evaluated_at": format_time(now),
+              "context": context, "evaluated_at": format_time(now),
               "inputs": {n: sha256(encode(d)) for n, d in documents.items() if n in DOCUMENTS and d is not None},
               "structure": {"valid": False, "errors": []}, "artifacts": [], "blocking": [],
               "consistent_as_declared": False, "baseline_eligible": False, "solution_eligible": False}
@@ -401,7 +503,7 @@ def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution:
         result["blocking"] = [reason("structure-invalid", f"{len(errors)} errors")]
         return result
     result["structure"]["valid"] = True
-    evaluation = Evaluation(documents, sboms, now, execution, trust, verification)
+    evaluation = Evaluation(documents, sboms, now, execution, trust, verification, context)
     shared = evaluation.shared_blocks()
     inventory = documents["inventory"]["artifacts"]
     artifacts = result["artifacts"] = [evaluation.artifact(a) for a in inventory]
@@ -424,14 +526,24 @@ def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution:
                            else "not shown to be isolated and left out")
                 if problem:
                     out.append(reason("candidate-not-eligible", f"{a['name']}: {problem}"))
+            elif a["role"] == "experiment":
+                problem = (evaluation.evidence_problem(given["isolation"]["evidence"]) if "isolation" in given
+                           else "not shown to be isolated and left out")
+                if problem:
+                    out.append(reason("experiment-not-isolated", f"{a['name']}: {problem}"))
         return out
 
     result["consistent_as_declared"] = not shared and not refused("consistent_as_declared")
     shared += refused("eligible")
-    for a in artifacts:         # a pending artifact is never eligible, whatever its findings
-        if a["role"] == "pending":
+    # Never eligible, whatever the findings: what is not evaluated yet, what is only for experiments, and what is left out.
+    for given, a in zip(inventory, artifacts):
+        never = {"pending": reason("evaluation-pending", "registered, not evaluated for approval"),
+                 "experiment": reason("experiment-only", "for isolated experiments, not for the baseline nor to be distributed")}.get(a["role"])
+        if a["role"] == "candidate" and "isolation" in given:
+            never = reason("left-out", "isolated and left out of the baseline")
+        if never:
             a["eligible"] = a["consistent_as_declared"] = False
-            a["blocking"].append(reason("evaluation-pending", "registered, not evaluated for approval"))
+            a["blocking"].append(never)
     result["blocking"] = shared
     result["baseline_eligible"] = not shared
     result["solution_eligible"] = not shared and all(a["eligible"] for a in artifacts)
@@ -445,14 +557,15 @@ def registered_controls() -> list[dict]:
 
 
 def base_outside() -> dict:
-    """What the clean case has outside its documents: the expected identities and the verifier's answers."""
+    """What the clean case has outside its documents: the expected identities, the verifier's answers and the context."""
     base = json.loads((HERE / "fixtures/base.json").read_text())
-    return {k: base[k] for k in ("trust", "verification")}
+    return {k: base[k] for k in ("trust", "verification", "context")}
 
 
 def base_case(sbom_changes: list[dict] = ()) -> tuple[dict, dict[str, bytes], datetime, str]:
     """The fixtures' clean case, all synthetic, with its digests filled in. `sbom_changes` alter
-    the content of the SBOMs before that."""
+    the content of the SBOMs before that. An approval of level P3 gets the digest of the inventory as it is here:
+    a control that changes the inventory afterwards has another one."""
     base = json.loads((HERE / "fixtures/base.json").read_text())
     apply_changes(base["sboms"], sbom_changes)
     documents, now = base["documents"], parse_time(base["now"])
@@ -464,6 +577,9 @@ def base_case(sbom_changes: list[dict] = ()) -> tuple[dict, dict[str, bytes], da
         for s in documents["scans"]["scans"]:
             if s["artifact_sha256"] == a["sha256"]:
                 s["sbom_sha256"] = a["sbom"]["sha256"]
+    for approval in documents["p3_approvals"]["approvals"]:
+        approval["inventory_sha256"] = sha256(encode(next(a for a in documents["inventory"]["artifacts"]
+                                                          if a["sha256"] == approval["artifact_sha256"])))
     documents["controls"] = {"contract_version": VERSION, "policy_sha256": policy_sha256(),
                              "executed_at": base["now"],
                              "controls": [{"id": c["id"], "outcome": "detected"} for c in registered_controls()]}
@@ -486,17 +602,17 @@ def apply_changes(root: dict, changes: list[dict]) -> None:
 
 
 def reason_codes(result: dict) -> set[str]:
-    """Without the pending artifacts: they are refused in the clean case too, which shows nothing."""
+    """Without the artifacts that are refused in the clean case too, which would show nothing."""
     return ({r["code"] for r in result["blocking"]}
-            | {r["code"] for a in result["artifacts"] if a["role"] != "pending" for r in a["blocking"]})
+            | {r["code"] for a in result["artifacts"] if a["role"] not in ("pending", "experiment") for r in a["blocking"]})
 
 
 def run_control(control: dict) -> str:
     """detected only if the baseline is refused for the reason the control states."""
     documents, sboms, now, execution = base_case(control.get("sbom_changes", []))
-    outside = base_outside()
-    apply_changes({"documents": documents, "sboms": sboms, **outside}, control["changes"])
-    result = evaluate(documents, sboms, now, execution, **outside)
+    root = {"documents": documents, "sboms": sboms, **base_outside()}
+    apply_changes(root, control["changes"])
+    result = evaluate(now=now, execution=execution, **root)
     return "detected" if not result["baseline_eligible"] and control["expect"] in reason_codes(result) else "missed"
 
 
@@ -517,7 +633,7 @@ def run_controls(now: datetime) -> dict:
 
 # --- 3. Approval --------------------------------------------------------------------------
 
-def approval_errors(approval: dict | None, result_bytes: bytes, now: datetime, trust: dict) -> list[str]:
+def approval_errors(approval: dict | None, result_bytes: bytes, now: datetime, trust: dict, context: str) -> list[str]:
     if approval is None:
         return ["approval: missing or unreadable"]
     try:
@@ -533,6 +649,8 @@ def approval_errors(approval: dict | None, result_bytes: bytes, now: datetime, t
         errors.append("result: evaluated with other rules")
     if result["trust_sha256"] != sha256(encode(trust)):
         errors.append("result: evaluated with other expected identities")
+    if not approval["context"] == result["context"] == context:
+        errors.append("approval: for another context")
     if not result["baseline_eligible"]:
         errors.append("result: the baseline is not eligible")
     evaluated, approved = parse_time(result["evaluated_at"]), parse_time(approval["approved_at"])
@@ -556,29 +674,46 @@ def read_json(path: Path):
         return None
 
 
-def verify_artifacts(directory: Path | None, documents: dict, trust: dict, tool: str) -> dict[str, dict]:
-    """What the verifier says, here and now, about each inventoried artifact whose file is in `directory`."""
+def by_digest(directory: Path | None) -> dict[str, Path]:
+    return {sha256(p.read_bytes()): p for p in sorted(directory.iterdir()) if p.is_file()} if directory else {}
+
+
+def verify_artifacts(directory: Path | None, documents: dict, trust: dict, tool: str, archives: Path | None = None,
+                     builds: dict | None = None) -> dict[str, dict]:
+    """What is found, here and now, about each inventoried artifact whose file is in `directory`: the verifier's answer about
+    its attestation, or, for level P2, the comparison with its source in `archives` or with the builds of the project."""
     inventory = documents.get("inventory")
     if directory is None or inventory is None or structure_errors("inventory", inventory):
         return {}
-    expected = {(i["artifact"], i["version"]): i for i in trust["identities"]}
-    files = {sha256(p.read_bytes()): p for p in sorted(directory.iterdir()) if p.is_file()}
-    return {a["sha256"]: verify.attestation(files[a["sha256"]], expected[a["name"], a["version"]], tool)
-            for a in inventory["artifacts"] if a["sha256"] in files and (a["name"], a["version"]) in expected}
+    expected = {expectation_key(i): i for i in trust["identities"]}
+    files, found, source_archives = by_digest(directory), {}, by_digest(archives)
+    for a in inventory["artifacts"]:
+        identity = expected.get(artifact_key(a))
+        if a["sha256"] in files and identity:
+            path = files[a["sha256"]]
+            found[a["sha256"]] = (sources.compare(path, identity, source_archives, builds or {}) if identity["level"] == "P2" else
+                                  verify.signature(path, identity) if identity.get("statement") == "signature" else
+                                  verify.attestation(path, identity, tool))
+    return found
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Security contract: structure, policy and approval checks.")
     ap.add_argument("command", choices=("run-controls", "evaluate", "check-approval"))
     ap.add_argument("directory", type=Path)
+    ap.add_argument("--context", help="where this holds, for example one CI or one account of one cloud; needed but by run-controls")
     ap.add_argument("--execution", help="the named execution, for exceptions limited to one")
     ap.add_argument("--trust", type=Path, default=TRUST, help="the expected identities, outside the evaluated directory")
     ap.add_argument("--artifacts", type=Path, help="the artifacts' files, to verify their attestations now")
+    ap.add_argument("--sources", type=Path, help="the authors' source archives, for level P2")
+    ap.add_argument("--rebuilds", type=Path, help="the report of the project's own builds, for level P2")
     ap.add_argument("--verifier", default="gh", help="the GitHub CLI that verifies them")
     args = ap.parse_args()
     now = datetime.now(timezone.utc).replace(microsecond=0)
     if args.trust.resolve().is_relative_to(args.directory.resolve()):
         ap.error("the expected identities must not come from the evaluated directory")
+    if not args.context and args.command != "run-controls":
+        ap.error("--context is needed: an evaluation and an approval are for one")
     if args.command == "run-controls":
         record = run_controls(now)
         (args.directory / "controls.json").write_bytes(encode(record))
@@ -593,7 +728,7 @@ def main() -> int:
         raise ValueError(errors[0])
     if args.command == "check-approval":
         errors = approval_errors(read_json(args.directory / "approval.json"),
-                                 output.read_bytes() if output.is_file() else b"", now, trust)
+                                 output.read_bytes() if output.is_file() else b"", now, trust, args.context)
         print("\n".join(errors) or "approval valid")
         return 1 if errors else 0
     # The controls run here, with these rules: a record found in the directory is not trusted.
@@ -601,12 +736,15 @@ def main() -> int:
     documents = {n: read_json(args.directory / f"{n}.json") for n in DOCUMENTS}
     sboms = {p.name: p.read_bytes() for p in args.directory.glob("*.json") if p.stem not in DOCUMENTS}
     result = evaluate(documents, sboms, now, args.execution, trust=trust,
-                      verification=verify_artifacts(args.artifacts, documents, trust, args.verifier))
+                      verification=verify_artifacts(args.artifacts, documents, trust, args.verifier, args.sources,
+                                                    read_json(args.rebuilds) if args.rebuilds else None), context=args.context)
     if errors := structure_errors("result", result):
         raise ValueError(f"result does not follow the schema: {errors[0]}")
     output.write_bytes(encode(result))
     for r in result["blocking"] + [r for a in result["artifacts"] for r in a["blocking"]]:
         print(f"{r['code']}: {r['detail']}")
+    levels = Counter(a["level"] for a in result["artifacts"])
+    print("levels: " + ", ".join(f"{level} {levels[level]}" for level in ("P1", "P2", "P3", "P4")))
     print(f"consistent as declared: {result['consistent_as_declared']}; baseline eligible: {result['baseline_eligible']}; "
           f"whole solution eligible: {result['solution_eligible']}")
     return 0 if result["baseline_eligible"] else 1

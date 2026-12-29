@@ -11,7 +11,9 @@ The *computational baseline* is the data pipeline, the FHIR interfaces and their
 | A complete CI with every functional job and the check of the codes green | **yes** | it is the joint validation |
 | The scale campaign at 1x, 10x and 30x, on the candidate | **yes** | the release rule asks for it, and memory and time change with the engine |
 | Which generator and which engine the baseline has | **yes** | everything after it is measured on them |
-| The rule for programs without proof of their build ([proposal](provenance-policy-proposal.md)) | **yes** | with the present rule nothing can be approved |
+| ~~The rule for programs without proof of their build~~ ([adopted](provenance-policy-proposal.md)) | no longer | contract 3.0.0 has it |
+| The identities of what is trusted, and one approval for each of the 19 packages and two extensions of level P3 | **yes** | the policy asks for a person's decision on each |
+| The three base images, whose build statement nobody signed | **yes** | level P4 |
 | Inventory, scan and individual decisions of the baseline, with that rule | **yes** | the contract has only been run on a pilot |
 | Protection of `main` | no: it blocks the *merge* | it changes who can merge, and not what is computed |
 | CI under 20 minutes | no | an improvement |
@@ -23,7 +25,7 @@ The *computational baseline* is the data pipeline, the FHIR interfaces and their
 
 ## Order
 
-1. Decide the engine and the generator, and the provenance rule. Then pin them in one commit.
+1. *Done:* the engine, the generator and the provenance rule are decided, and pinned.
 2. Freeze the candidate: `phase-13-integration` at one SHA. After this, only files on the CI's light list may change.
 3. A complete CI by hand on that SHA. Only `campaign` and `pipeline` may be red.
 4. The scale campaign on the same SHA, once.
@@ -82,14 +84,54 @@ gates at 10x and 30x; a fingerprint or rules that differ between the two.
 **Accepted** when, at each factor:
 
 1. every job passed in one run, `make evidence-verify` holds, and `scripts/campaign_gate.py DIR SHA` accepts the candidate and refuses the control;
-2. data, rules and row counts are the same in both, the current state equals PostgreSQL's, and the identity decisions are equal. Scores may differ as in the
-   [matrix](equivalence.md), and are listed;
+2. data, rules and row counts are the same in both, the current state equals PostgreSQL's, and what is compared is within the [tolerances](#tolerances);
 3. the same quality gates pass and fail in both;
 4. the peak memory of the full build is at most 12 GB, and at most 25% above the control's;
 5. the full build takes at most 1.5 times the control's. Between 1.2 and 1.5 it is reported; above 1.5 both are repeated once, and the medians decide.
 
-**What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. So what may still
-change has to be decided before: the wheels of ours for cffi, PyYAML and pydantic-core, a newer base image, and a correction of a finding.
+### Tolerances
+
+| What | Accepted difference | Why |
+|---|---|---|
+| Counts, money, dates, codes, text, states | **none** | they are integers, decimals and text: the engine has no reason to differ |
+| Identity decisions: links, clusters, review pairs, duplicates | **none, one by one** | they are what the scores are for. Compared as sets of pairs, not as totals |
+| dbt's results, gates included | **none** | the same 402 at 1x |
+| Splink's probabilities, weights and the parameters it estimates | **1e-9**, absolute, or relative above 1 | they are sums of doubles whose order depends on threads. A sum of *n* terms differs by up to about *n* × 2.2e-16: some millions of pairs at 30x give 1e-9. At 1x the greatest was 2e-14 |
+| Distance from a score to a threshold of a decision | must be **more than 1e-9** | otherwise the tolerance could hide a decision that changed. A closer one is listed and read |
+| Times of loading, run identifiers, positions in the log | not compared | they are of the run and not of the data |
+
+A difference above a tolerance is not accepted by widening it. Its cause is found, or the campaign is not accepted.
+
+### Limits
+
+| | Limit | Then |
+|---|---|---|
+| Peak memory of the full build | 12 GB of the runner's 16, and 25% above the control | not accepted |
+| Free memory | 1 GB | stop |
+| One factor, whole job | 60 minutes (the last one took 18 at 30x) | stop |
+| Full build against the control | 1.2 times: reported. 1.5 times: both repeated once, and the medians decide | above 1.5 after that: not accepted |
+| Repetitions | one, and only for time | a third needs the user |
+
+### Isolation of the control engine
+
+DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one kind of compressed file. It is in the control for its results, and nowhere else.
+
+- It comes from its own list, `scripts/scale_control.lock`, by digest, and only if `control` is asked for. No image, lock file of the baseline or other workflow has it: a test looks.
+- It runs on a GitHub machine that is thrown away, with read permission on this repository and no secret of the project's.
+- **The files of that kind that it reads were written by the same run**, from synthetic data, and none is compressed in that way. What comes from outside is the code systems, which are zipped text.
+- The gate refuses its package as evidence of the candidate, and nothing that it writes is used by another run, but for the quality history, marked as the control.
+- In the contract it is an `experiment`: never eligible, and it blocks if its isolation is not shown.
+- This is a control with network, on GitHub. It could not be the evidence of a P3 approval, which asks for runs without network.
+
+### What ties the evidence to the candidate
+
+The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the three packages built here; the versions of the engine, the catalog and the
+extensions; the fingerprint of the data at each factor; the version of the rules; and one run number for the three factors. `scripts/campaign_gate.py DIR SHA` checks them.
+The control has the same SHA and differs only in the engine's version.
+
+**What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. What was still
+to change before it is done: this project's builds of three packages, the corrected images and the policy. A base image with a signed statement would be the next one, and would need a new campaign
+only if it is one of the pipeline's: the data pipeline runs on the runner's own Python.
 
 ## Protection of `main`
 
@@ -131,7 +173,7 @@ Never a squash or a rebase: the evidence names commits, and those hashes have to
 - [ ] Every code question answered ([criteria](phase-13-plan.md#questions-and-codes)): none unavailable or refused. Codes of systems the server does not have are listed as not checked
 - [ ] The [matrix](equivalence.md) with no row under *Not shown* that the baseline depends on; identity decisions equal; score differences reported and explained
 - [ ] The scale campaign complete, compared with a control on the same data
-- [ ] The contract evaluated on that SHA: no critical that applies, no inconclusive unknown, no KEV match, provenance by the rule that was adopted
+- [ ] The contract evaluated on that SHA: no critical that applies, no inconclusive unknown, no KEV match, provenance by the levels P1 to P4
 - [ ] An approval by the user that names the result's digest
 - [ ] Changelog, limits and licences reviewed. No official or rebuilt JAR is distributed
 - [ ] The state changes from NOT SHOWN EQUIVALENT only then, by the user

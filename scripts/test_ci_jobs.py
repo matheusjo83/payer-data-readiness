@@ -225,8 +225,10 @@ class ScopeTests(unittest.TestCase):
             self.assertLessEqual(set(checks), set(offline), path)
             if Path(path).name.startswith("test_"):
                 self.assertTrue(any(re.search(rf"^{c}:.*\n(?:\t.*\n)*?\t\$\(PY\) {re.escape(path)}$", makefile, re.M) for c in checks), path)
-        # Nothing of the security contract is left to the rule for unknown files by oversight.
-        self.assertEqual([p for p in listed if p.startswith("security/") and not ci_jobs.is_light(p)], [])
+        # Nothing of the security contract is left to the rule for unknown files by oversight. What builds the packages that
+        # every job installs is the exception: a change there runs everything.
+        self.assertEqual({p.rsplit("/", 1)[0] for p in listed if p.startswith("security/") and not ci_jobs.is_light(p)}, {"security/rebuilds"})
+        self.assertFalse(any(ci_jobs.is_light(p) for p in listed if p.startswith("security/rebuilds/")))
 
     def test_a_draft_holds_the_heavy_jobs(self):
         self.assertTrue(ci_jobs.held("pull_request", "true") and ci_jobs.held("pull_request", ""))

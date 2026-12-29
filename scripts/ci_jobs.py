@@ -40,11 +40,12 @@ LIGHT = [r"[^/]+\.md", r"docs/.+\.(md|png|svg)"]
 _CONTRACT = ("security-contract-test", "security-contract-mutations")
 TESTED_OFFLINE = {
     **{f"security/contract/{name}": _CONTRACT for name in (
-        "policy.py", "collect.py", "scan.py", "verify.py", "versions.py", "mutation_check.py", "contract.schema.json",
+        "policy.py", "collect.py", "scan.py", "sources.py", "verify.py", "versions.py", "mutation_check.py", "contract.schema.json",
         # Its content is pinned in test_policy.py: a new identity changes that test too.
         "trust.json",
         "fixtures/base.json", "fixtures/canaries.cdx.json", "fixtures/controls.json", "fixtures/mutations.json",
-        "test_policy.py", "test_collect.py", "test_scan.py", "test_verify.py", "test_versions.py")},
+        "test_policy.py", "test_collect.py", "test_scan.py", "test_sources.py", "test_verify.py", "test_versions.py")},
+    "security/baseline.json": ("ci-test",),
     "scripts/reset_data.sh": ("reset-test",), "scripts/test_reset_data.py": ("reset-test",),
     "scripts/test_ci_jobs.py": ("ci-test",), "scripts/test_sql_lambdas.py": ("sql-lambda-test",),
     "scripts/test_synthea_timezone.py": ("synthea-timezone-test",), "scripts/test_compare_synthea.py": ("synthea-timezone-test",),

@@ -11,7 +11,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: data/wheels
-        key: rebuilt-${{ hashFiles('security/rebuilds/*') }}
+        key: rebuilt-${{ hashFiles('security/rebuilds/build.sh', 'security/rebuilds/rebuild.py', 'security/rebuilds/*.json') }}
 
     - name: Check them, or build them
       shell: bash

@@ -54,6 +54,12 @@ class Pins(unittest.TestCase):
         control, lock = campaign_gate.locked(ROOT / "scripts/scale_control.lock"), campaign_gate.locked()
         self.assertEqual(list(control), ["duckdb"])
         self.assertNotEqual(control["duckdb"], lock["duckdb"])
+        # The control's engine is in its own list and nowhere else that something is installed from.
+        for path in subprocess.run(["git", "ls-files", "*.lock", "*Dockerfile", "*requirements*.txt", "*.yml", "*.yaml", "*.sh"], cwd=ROOT,
+                                   capture_output=True, text=True, check=True).stdout.split():
+            if path != "scripts/scale_control.lock":
+                self.assertNotRegex((ROOT / path).read_text(), rf"duckdb[=~><]+{re.escape(control['duckdb'])}\b", path)
+        self.assertEqual([p.name for p in sorted((ROOT / ".github/workflows").glob("*.yml")) if "scale_control.lock" in p.read_text()], ["scale.yml"])
 
     def test_images_by_digest(self):
         for name, service in COMPOSE.items():

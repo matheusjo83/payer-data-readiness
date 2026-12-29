@@ -1,5 +1,6 @@
 # The FHIR servers: HAPI's own image, with corrected versions of the web server it embeds and of two system libraries, which
-# the image does not have yet. Everything is by digest. To be dropped when HAPI publishes an image with them.
+# the image does not have yet, and without some classes that nothing in it uses (replace_libraries.py says which, and why).
+# Everything is by digest. To be dropped when HAPI publishes an image with the corrections.
 FROM hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e AS published
 
 FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS parts
@@ -27,3 +28,6 @@ RUN mkdir -p /new/app /new/var/lib/dpkg/status.d \
 
 FROM published
 COPY --from=parts /new/ /
+# The labels are HAPI's: say that this is not their image.
+LABEL org.opencontainers.image.title="HAPI FHIR JPA server, modified by payer-data-readiness" \
+      org.opencontainers.image.description="HAPI's v8.12.0-2 with other versions of Tomcat, brotli and libpng, and without unused Spring classes"

@@ -1,5 +1,6 @@
 """Offline tests of the question to the verifier (item 13.3), with a stand-in for the GitHub CLI."""
 
+import base64
 import copy
 import hashlib
 import json
@@ -7,6 +8,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa, utils
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import policy  # noqa: E402
@@ -21,7 +25,7 @@ sys.exit(int((here / "exit").read_text()))
 """
 DATA = b"synthetic artifact"
 DIGEST = hashlib.sha256(DATA).hexdigest()
-EXPECTED = {"artifact": "tool", "version": "1", "issuer": "https://issuer.example.invalid",
+EXPECTED = {"level": "P1", "artifact": "tool", "version": "1", "architecture": "amd64", "issuer": "https://issuer.example.invalid",
             "repository": "https://github.com/synthetic/tool", "revision": "r1",
             "build": "https://github.com/synthetic/tool/.github/workflows/build.yml@refs/tags/v1"}
 ANSWER = {"verificationResult": {
@@ -69,8 +73,44 @@ class VerifyTests(unittest.TestCase):
     def test_a_publication_is_not_a_build(self):
         other = copy.deepcopy(ANSWER)
         other["verificationResult"]["statement"]["predicateType"] = "https://docs.pypi.org/attestations/publish/v1"
-        self.assertEqual(self.ask([other])["statement"], "other")
+        self.assertEqual(self.ask([other])["statement"], "publication")
         self.assertEqual(self.ask([other, ANSWER])["statement"], "build")
+        self.assertNotIn("--predicate-type", json.loads((self.dir / "call.json").read_text()))
+        other["verificationResult"]["statement"]["predicateType"] = "https://synthetic.example.invalid/v1"
+        self.assertEqual(self.ask([other])["statement"], "other")
+
+    def test_the_publisher_is_asked_about_by_its_own_kind(self):
+        for statement, predicate in (("publication", "https://docs.pypi.org/attestations/publish/v1"),
+                                     ("release", "https://in-toto.io/attestation/release/v0.1")):
+            with self.subTest(statement):
+                other = copy.deepcopy(ANSWER)
+                other["verificationResult"]["statement"]["predicateType"] = predicate
+                expected = EXPECTED | {"level": "P3", "statement": statement}
+                self.assertEqual(self.ask([ANSWER, other], expected=expected), GOOD | {"statement": statement})
+                call = json.loads((self.dir / "call.json").read_text())
+                self.assertEqual(call[call.index("--predicate-type") + 1], predicate)
+
+    def test_a_signed_file(self):
+        """Made here with a key of its own: all the bytes are covered, those that say what it is included."""
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        footer = b"".join(f.ljust(32, b"\0") for f in (b"", b"", b"", b"CPP", b"abc123", b"v2.0.1", b"linux_amd64", b"4"))
+        body = b"x" * ((1 << 20) + 7) + footer
+        pieces = b"".join(hashlib.sha256(body[i:i + (1 << 20)]).digest() for i in range(0, len(body), 1 << 20))
+        signed = body + key.sign(hashlib.sha256(pieces).digest(), padding.PKCS1v15(), utils.Prehashed(hashes.SHA256()))
+        expected = {"statement": "signature", "public_key": base64.b64encode(public).decode()}
+        self.file.write_bytes(signed)
+        self.assertEqual(verify.signature(self.file, expected), {
+            "statement": "signature", "subject_sha256": hashlib.sha256(signed).hexdigest(), "issuer": f"sha256:{hashlib.sha256(public).hexdigest()}",
+            "repository": verify.NOT_SHOWN, "revision": "abc123", "build": "v2.0.1 linux_amd64"})
+        other = rsa.generate_private_key(public_exponent=65537, key_size=2048).public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        for name, data, key in (("first byte", b"y" + signed[1:], None), ("platform", signed.replace(b"linux_amd64", b"linux_arm64"), None),
+                                ("signature", signed[:-1] + bytes([signed[-1] ^ 1]), None), ("nothing", b"", None),
+                                ("another key", signed, base64.b64encode(other).decode()), ("no key", signed, "synthetic")):
+            with self.subTest(name):
+                self.file.write_bytes(data)
+                self.assertEqual(set(verify.signature(self.file, expected | ({"public_key": key} if key else {}))), {"error"})
 
     def test_no_success_without_an_answer(self):
         other = copy.deepcopy(ANSWER)
@@ -86,7 +126,7 @@ class VerifyTests(unittest.TestCase):
         self.ask([ANSWER])
         documents = policy.base_case()[0]
         engine = documents["inventory"]["artifacts"][0]
-        engine |= {"name": "tool", "version": "1", "sha256": DIGEST}
+        engine |= {"name": "tool", "version": "1", "architecture": "amd64", "sha256": DIGEST}
         trust = {"contract_version": policy.VERSION, "identities": [EXPECTED]}
         files = self.dir / "files"
         files.mkdir()

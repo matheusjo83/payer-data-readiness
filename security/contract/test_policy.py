@@ -16,15 +16,15 @@ import jsonschema
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import policy  # noqa: E402
 
-ENGINE, PANEL = "a" * 64, "b" * 64
+ENGINE, PANEL, LIBRARY, HELPER = "a" * 64, "b" * 64, "d" * 64, "e" * 64
 OUTSIDE = policy.base_outside()
 
 
 def evaluated(*changes):
     documents, sboms, now, execution = policy.base_case()
-    outside = policy.base_outside()
-    policy.apply_changes({"documents": documents, "sboms": sboms, **outside}, list(changes))
-    result = policy.evaluate(documents, sboms, now, execution, **outside)
+    root = {"documents": documents, "sboms": sboms, **policy.base_outside()}
+    policy.apply_changes(root, list(changes))
+    result = policy.evaluate(now=now, execution=execution, **root)
     assert policy.structure_errors("result", result) == []
     return result
 
@@ -41,7 +41,7 @@ class StructureTests(unittest.TestCase):
 
         def objects(node):
             if isinstance(node, dict):
-                if "properties" in node and node.get("type") == "object":
+                if "properties" in node and node.get("type") == "object" and "allOf" not in node:   # that one's cases are closed
                     yield node
                 for value in node.values():
                     yield from objects(value)
@@ -77,7 +77,9 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(result["baseline_eligible"])
         self.assertFalse(result["solution_eligible"], "a pending artifact keeps the whole solution not eligible")
         self.assertEqual({a["name"]: a["eligible"] for a in result["artifacts"]},
-                         {"engine": True, "panel": True, "server": False})
+                         {"engine": True, "panel": True, "server": False, "library": True, "helper": True, "generator": False})
+        self.assertEqual({a["name"]: a["level"] for a in result["artifacts"]},
+                         {"engine": "P1", "panel": "P1", "server": "P4", "library": "P3", "helper": "P2", "generator": "P4"})
         self.assertEqual({f["vulnerability"]: (f["verdict"], f["applicability"], f["known_exploited"])
                           for f in result["artifacts"][0]["findings"]},
                          {"SYN-2030-0001": ("released", "shown-not-applicable", False),
@@ -87,7 +89,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_negative_controls(self):
         controls = policy.registered_controls()
-        self.assertGreaterEqual(len(controls), 99)
+        self.assertGreaterEqual(len(controls), 149)
         self.assertEqual(len({c["id"] for c in controls}), len(controls))
         for control in controls:
             with self.subTest(control=control["id"]):
@@ -147,11 +149,13 @@ class PolicyTests(unittest.TestCase):
 
     def test_the_documents_alone_never_reach_eligibility(self):
         documents, sboms, now, execution = policy.base_case()
-        result = policy.evaluate(documents, sboms, now, execution, trust=OUTSIDE["trust"], verification={})
+        result = policy.evaluate(documents, sboms, now, execution, **OUTSIDE | {"verification": {}})
         self.assertTrue(result["consistent_as_declared"])
         self.assertFalse(result["baseline_eligible"])
         self.assertEqual({a["name"]: (a["provenance"], a["consistent_as_declared"], a["eligible"]) for a in result["artifacts"]},
-                         {"engine": ("declared", True, False), "panel": ("declared", True, False), "server": ("absent", False, False)})
+                         {"engine": ("declared", True, False), "panel": ("declared", True, False), "server": ("absent", False, False),
+                          "library": ("declared", True, False), "helper": ("declared", True, False), "generator": ("absent", False, False)})
+        self.assertEqual({a["level"] for a in result["artifacts"]}, {"P4"}, "no level without a check made here")
         self.assertEqual([r["code"] for r in result["artifacts"][0]["blocking"]], [policy.DECLARED_ONLY])
 
     def test_consistent_as_declared_is_not_a_way_around_a_finding(self):
@@ -197,7 +201,109 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(policy.structure_errors("trust", trusted), [])
         # Whom the project trusts, written twice: an identity enters the file and this list together, in
         # a change that says why. An empty file approves nothing.
-        self.assertEqual([(i["artifact"], i["version"]) for i in trusted["identities"]], [])
+        self.assertEqual([policy.expectation_key(i) for i in trusted["identities"]], [])
+
+    # --- The four levels
+
+    def test_a_signed_file_names_its_key(self):
+        """And only a signed file: the other statements are checked with the publisher's certificate."""
+        trust = policy.base_outside()["trust"]
+        identity = trust["identities"][2]
+        for statement, key, good in (("signature", "a2V5", True), ("signature", None, False), ("publication", "a2V5", False)):
+            with self.subTest(statement=statement, key=key):
+                identity["statement"] = statement
+                identity.pop("public_key", None)
+                identity |= {"public_key": key} if key else {}
+                self.assertEqual(policy.structure_errors("trust", trust) == [], good)
+
+    def test_a_signature_is_level_3(self):
+        """With the same five conditions."""
+        observed = {**OUTSIDE["verification"][LIBRARY], "statement": "signature"}
+        signed = [{"path": ["verification", LIBRARY], "set": observed}, {"path": ["trust", "identities", 2, "statement"], "set": "signature"},
+                  {"path": ["trust", "identities", 2, "public_key"], "set": "a2V5"},
+                  change(["provenance", "records", 2, "attestation", "statement"], "signature")]
+        self.assertFalse(self.level3(*signed)["eligible"], "the approval was for a publication")
+        self.assertTrue(self.level3(*signed, change(["p3_approvals", "approvals", 0, "identity", "statement"], "signature"))["eligible"])
+
+    def level3(self, *changes):
+        return evaluated(*changes)["artifacts"][3]
+
+    def test_level_3_needs_its_five_conditions_and_nothing_else_does(self):
+        result = self.level3(change(["p3_approvals", "approvals"], []), change(["executions", "records"], []),
+                             change(["publications", "records"], []))
+        self.assertEqual({r["code"] for r in result["blocking"]}, {"p3-not-approved", "p3-isolation-not-shown", "p3-next-version-not-known"})
+        others = evaluated(change(["p3_approvals", "approvals"], []))["artifacts"]
+        self.assertEqual([a["name"] for a in others if a["eligible"]], ["engine", "panel", "helper"])
+
+    def test_the_last_moment_of_an_approval(self):
+        approval = ["p3_approvals", "approvals", 0]
+        early = change(["evidence", "records", 9, "collected_at"], "2029-10-20T00:00:00Z")
+        both = change(["evidence", "records", 10, "collected_at"], "2029-10-20T00:00:00Z")
+        given = change([*approval, "accepted_at"], "2029-10-21T00:00:00Z")
+        now = policy.base_case()[2]
+        for moved, eligible in ((1, True), (0, False)):
+            with self.subTest(seconds=moved):
+                ends = change([*approval, "expires_at"], policy.format_time(now + timedelta(seconds=moved)))
+                self.assertIs(self.level3(early, both, given, ends)["eligible"], eligible)
+
+    def test_an_old_evidence_does_not_renew(self):
+        """The limits themselves: 30 days before the approval, and the moment of the approval."""
+        accepted = policy.parse_time(policy.base_case()[0]["p3_approvals"]["approvals"][0]["accepted_at"])
+        for age, eligible in ((timedelta(days=30), True), (timedelta(days=30, seconds=1), False), (timedelta(0), True), (timedelta(seconds=-1), False)):
+            with self.subTest(age=str(age)):
+                moved = change(["evidence", "records", 10, "collected_at"], policy.format_time(accepted - age))
+                self.assertIs(self.level3(moved)["eligible"], eligible)
+
+    def test_one_good_approval_is_enough(self):
+        expired = policy.base_case()[0]["p3_approvals"]["approvals"][0] | {
+            "id": "p3-0", "accepted_at": "2029-10-01T00:00:00Z", "expires_at": "2029-11-01T00:00:00Z"}
+        self.assertTrue(self.level3({"path": ["documents", "p3_approvals", "approvals"], "append": expired})["eligible"])
+
+    def test_what_does_not_compute_may_be_compared_in_another_way(self):
+        """Said in the inventory, so an approval given before that does not count: it is for another inventory."""
+        by_output = change(["p3_approvals", "approvals", 0, "comparison", "method"], "output-by-output")
+        documents = policy.base_case()[0]
+        documents["inventory"]["artifacts"][3]["computes"] = False
+        digest = policy.sha256(policy.encode(documents["inventory"]["artifacts"][3]))
+        computes = change(["inventory", "artifacts", 3, "computes"], False)
+        self.assertFalse(self.level3(by_output, computes)["eligible"])
+        self.assertTrue(self.level3(by_output, computes, change(["p3_approvals", "approvals", 0, "inventory_sha256"], digest))["eligible"])
+
+    def test_no_level_releases_a_finding(self):
+        for artifact, scan in ((0, 0), (3, 2), (4, 3)):
+            finding = policy.base_case()[0]["scans"]["scans"][0]["findings"][0] | {"vulnerability": "SYN-2030-0010"}
+            for severity in ("critical", "unknown"):
+                with self.subTest(artifact=artifact, severity=severity):
+                    component = policy.base_case()[0]["inventory"]["artifacts"][artifact]["components"][0]["id"]
+                    result = evaluated({"path": ["documents", "scans", "scans", scan, "findings"],
+                                        "append": finding | {"component": component, "severity": severity}})
+                    self.assertFalse(result["artifacts"][artifact]["eligible"])
+                    self.assertFalse(result["baseline_eligible"])
+
+    def test_an_experiment_is_never_eligible(self):
+        """Also with everything verified."""
+        result = evaluated(change(["inventory", "artifacts", 1, "role"], "experiment"),
+                           change(["inventory", "artifacts", 1, "isolation"], {"excluded": True, "evidence": ["ev-condition"]}))
+        self.assertTrue(result["baseline_eligible"])
+        self.assertEqual([r["code"] for r in result["artifacts"][1]["blocking"]], ["experiment-only"])
+
+    def test_what_is_left_out_is_never_eligible(self):
+        result = evaluated(change(["inventory", "artifacts", 1, "isolation"], {"excluded": True, "evidence": ["ev-condition"]}))
+        self.assertTrue(result["baseline_eligible"])
+        self.assertEqual([r["code"] for r in result["artifacts"][1]["blocking"]], ["left-out"])
+        self.assertFalse(result["artifacts"][1]["consistent_as_declared"])
+
+    def test_each_level_asks_its_own_question(self):
+        """The comparison with the source for P2, the verifier for the others: neither stands in for the other."""
+        documents, files = policy.base_case()[0], {a["sha256"]: Path(a["name"]) for a in policy.base_case()[0]["inventory"]["artifacts"]}
+        with (patch.object(policy, "by_digest", return_value=files), patch.object(policy.verify, "attestation", return_value="verifier"),
+              patch.object(policy.verify, "signature", return_value="signature"),
+              patch.object(policy.sources, "compare", return_value="source")):
+            found = policy.verify_artifacts(Path(), documents, OUTSIDE["trust"], "gh")
+            self.assertEqual(found, {ENGINE: "verifier", PANEL: "verifier", LIBRARY: "verifier", HELPER: "source"})
+            trust = policy.base_outside()["trust"]
+            trust["identities"][2] |= {"statement": "signature", "public_key": "synthetic"}
+            self.assertEqual(policy.verify_artifacts(Path(), documents, trust, "gh")[LIBRARY], "signature")
 
     # --- Identity of the components
 
@@ -221,20 +327,22 @@ class ApprovalTests(unittest.TestCase):
         self.result = evaluated()
         self.now = policy.parse_time(self.result["evaluated_at"]) + timedelta(hours=1)
 
-    def errors(self, result=None, **fields):
+    def errors(self, result=None, context=OUTSIDE["context"], asked=OUTSIDE["context"], **fields):
         data = policy.encode(result or self.result)
-        approval = {"contract_version": policy.VERSION, "result_sha256": policy.sha256(data), "artifacts": [ENGINE, PANEL],
-                    "approved_by": "approver", "approved_at": policy.format_time(self.now)} | fields
-        return policy.approval_errors(approval, data, self.now, OUTSIDE["trust"])
+        approval = {"contract_version": policy.VERSION, "result_sha256": policy.sha256(data), "artifacts": [ENGINE, PANEL, LIBRARY, HELPER],
+                    "context": context, "approved_by": "approver", "approved_at": policy.format_time(self.now)} | fields
+        return policy.approval_errors(approval, data, self.now, OUTSIDE["trust"], asked)
 
     def test_approval(self):
         self.assertEqual(self.errors(), [])
-        self.assertEqual(self.errors(artifacts=[ENGINE]), [])
+        self.assertEqual(self.errors(artifacts=[ENGINE, LIBRARY, HELPER]), [])
 
     def test_refused(self):
         refused = {
-            "another result": {"result_sha256": "0" * 64}, "pending artifact": {"artifacts": [ENGINE, "c" * 64]},
-            "required left out": {"artifacts": [PANEL]}, "no approver": {"approved_by": ""},
+            "another result": {"result_sha256": "0" * 64}, "pending artifact": {"artifacts": [ENGINE, LIBRARY, HELPER, "c" * 64]},
+            "required left out": {"artifacts": [PANEL]}, "one required left out": {"artifacts": [ENGINE, LIBRARY]},
+            "for another cloud": {"context": "another-cloud"}, "used in another cloud": {"asked": "another-cloud"},
+            "both for another cloud": {"context": "another-cloud", "asked": "another-cloud"}, "an experiment": {"artifacts": [ENGINE, LIBRARY, HELPER, "f" * 64]}, "no approver": {"approved_by": ""},
             "before the evaluation": {"approved_at": "2030-01-01T00:00:00Z"}, "future": {"approved_at": "2030-01-02T23:00:00Z"},
             "not eligible": {"result": evaluated(change(["exceptions", "exceptions"], []))},
             "baseline refused, artifacts eligible": {"result": evaluated(
@@ -246,8 +354,8 @@ class ApprovalTests(unittest.TestCase):
         for name, fields in refused.items():
             with self.subTest(name):
                 self.assertTrue(self.errors(**fields))
-        self.assertTrue(policy.approval_errors(None, policy.encode(self.result), self.now, OUTSIDE["trust"]))
-        self.assertTrue(policy.approval_errors({}, b"", self.now, OUTSIDE["trust"]))
+        self.assertTrue(policy.approval_errors(None, policy.encode(self.result), self.now, OUTSIDE["trust"], OUTSIDE["context"]))
+        self.assertTrue(policy.approval_errors({}, b"", self.now, OUTSIDE["trust"], OUTSIDE["context"]))
 
 
 class CommandTests(unittest.TestCase):
@@ -276,22 +384,22 @@ class CommandTests(unittest.TestCase):
         self.trust = Path(self.outside.name) / "trust.json"
         self.trust.write_bytes(policy.encode(OUTSIDE["trust"]))
 
-    def run_policy(self, command="evaluate", *options, trust=None):
+    def run_policy(self, command="evaluate", *options, trust=None, context=OUTSIDE["context"]):
         return subprocess.run([sys.executable, str(policy.HERE / "policy.py"), command, str(self.dir), "--trust",
-                               str(trust or self.trust), *options], capture_output=True, text=True)
+                               str(trust or self.trust), *(["--context", context] if context else []), *options], capture_output=True, text=True)
 
     def main(self, *options):
         """The program in this process, with the synthetic answers in the place of the verifier's."""
         output = io.StringIO()
-        with (patch.object(sys, "argv", ["policy.py", *options, "--trust", str(self.trust)]), redirect_stdout(output),
+        with (patch.object(sys, "argv", ["policy.py", *options, "--trust", str(self.trust), "--context", OUTSIDE["context"]]), redirect_stdout(output),
               patch.object(policy, "verify_artifacts", return_value=OUTSIDE["verification"])):
             return policy.main(), output.getvalue()
 
     def approve(self):
         data = (self.dir / "result.json").read_bytes()
         (self.dir / "approval.json").write_bytes(policy.encode({
-            "contract_version": policy.VERSION, "result_sha256": policy.sha256(data), "artifacts": [ENGINE],
-            "approved_by": "approver", "approved_at": policy.format_time(datetime.now(timezone.utc))}))
+            "contract_version": policy.VERSION, "result_sha256": policy.sha256(data), "artifacts": [ENGINE, LIBRARY, HELPER],
+            "context": OUTSIDE["context"], "approved_by": "approver", "approved_at": policy.format_time(datetime.now(timezone.utc))}))
         return self.run_policy("check-approval").returncode
 
     def test_evaluate_and_approve(self):
@@ -299,6 +407,15 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertNotEqual(self.run_policy("check-approval").returncode, 0, "eligible is not approved")
         self.assertEqual(self.approve(), 0)
+
+    def test_a_context_is_needed_and_does_not_change(self):
+        self.assertEqual(self.main("evaluate", str(self.dir), "--execution", "run-1")[0], 0)
+        self.assertEqual(self.approve(), 0)
+        self.assertNotEqual(self.run_policy("check-approval", context="another-cloud").returncode, 0)
+        for command in ("evaluate", "check-approval"):
+            done = self.run_policy(command, context=None)
+            self.assertEqual(done.returncode, 2)
+            self.assertIn("--context is needed", done.stderr)
 
     def test_without_a_verification_there_is_nothing_to_approve(self):
         done = self.run_policy("evaluate", "--execution", "run-1")
@@ -342,7 +459,7 @@ class CommandTests(unittest.TestCase):
     def test_forged_controls_record_is_replaced(self):
         (self.dir / "controls.json").write_text('{"controls": []}')
         self.assertEqual(self.main("evaluate", str(self.dir), "--execution", "run-1")[0], 0)
-        self.assertGreaterEqual(len(json.loads((self.dir / "controls.json").read_text())["controls"]), 99)
+        self.assertGreaterEqual(len(json.loads((self.dir / "controls.json").read_text())["controls"]), 149)
 
 
 if __name__ == "__main__":

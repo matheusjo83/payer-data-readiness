@@ -6,7 +6,7 @@
  "extensions": ["ducklake", "postgres_scanner"],
  "left_out": [
   {"name": "airflow", "services": ["airflow-db", "airflow"], "profile": "airflow",
-   "reason": "An optional way to run the same steps. Its base image has findings that block and that nobody has decided on, its provenance is not shown, and that it loads this project's DAGs was not checked.",
+   "reason": "An optional way to run the same steps. Its base image has findings that block and that nobody has decided on, its provenance is not shown, and that it loads this project's DAGs was not checked. Its system is older than this project's build of cffi needs, so it takes the published file.",
    "to_enter": "a base image without them, the inventory and the evaluation of the contract, and a test of the DAGs"},
   {"name": "synthea", "services": [], "profile": null,
    "reason": "The generator of the synthetic input: the official JAR, only in a container without network. Its output is checked by digest. It is not distributed.",

@@ -15,7 +15,7 @@
 - Open the pull request as a **draft**: only the offline checks run, and `pipeline` fails on purpose.
   Marking it ready for review runs everything, with the scale benchmark at 1x, 10x and 30x.
 - Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
-  all offline, and `make security-contract-mutations` (20 to 45 s). All are in the job `offline` of the CI.
+  all offline, and `make security-contract-mutations` (1.5 minutes on 16 processors). All are in the job `offline` of the CI.
 - What was compared, how, and what was not: [equivalence matrix](../equivalence.md).
 - Evidence is in the user's local evidence directory, outside the repository.
 
@@ -33,15 +33,16 @@ Priorities the user set for the next session (2026-12-27), in this order:
 4. The longest way of the CI: 23.6 minutes, for a goal of 20.
 5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
    a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
-6. The [proposal](../provenance-policy-proposal.md) of a provenance policy is complete, with a simulated evaluation. It is not adopted.
+6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.0.0). No artifact is approved, and `trust.json` is empty.
 7. The scale campaign is [prepared](../phase-13-approval.md#the-control-and-the-candidate): a control with DuckDB 1.5.6 and then the candidate. Neither was started.
-8. Open: wheels of our own for cffi, PyYAML and pydantic-core; 13 critical findings to decide on; Airflow's image, outside the baseline; the expected identities
-   (`security/contract/trust.json`). What changes a file outside the CI's light list has to come before the campaign.
+8. **Done here:** cffi, PyYAML and pydantic-core are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
+   `make fhir-up` and the CI do it by themselves. Airflow is outside the baseline (`security/baseline.json`).
+9. Open: the user's decisions on the [13 critical findings](../phase-13-plan.md#9-the-13-critical-findings-2026-12-28), with drafts in the private evidence; the high ones, not reviewed; the expected identities and
+   the approvals of level P3; the three base images, of level P4. None of them stops the push, the CI or the campaign. They stop the approval.
 
-Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
-attestation of its build); whether to protect `main`, which today requires no check.
+Decisions for the user: those of point 9; whether to protect `main`, which today requires no check.
 
-What stays as it is until the user decides otherwise: the provenance rule is not relaxed; the equivalence
+What stays as it is until the user decides otherwise: the policy adopted is applied as written; the equivalence
 with other environments is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no
 push, pull request, merge or publication; no cloud.
 

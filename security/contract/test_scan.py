@@ -68,7 +68,7 @@ class ScanTests(unittest.TestCase):
         collection = self.run_scan()
         (self.dir / "collection.json").write_bytes(policy.encode(collection))
         collected = collect.collect(self.dir)
-        self.assertEqual([a["scanned"] for a in collected["coverage"]["artifacts"]], [True, True, False])
+        self.assertEqual([a["scanned"] for a in collected["coverage"]["artifacts"]], [True, True, False, True, True, False])
         self.assertEqual({f["component"] for f in collected["scans"]["scans"][0]["findings"]}, {"engine", "codec"})
         self.assertEqual(collected["scans"]["scans"][0]["database"]["sha256"], hashlib.sha256(b"synthetic").hexdigest())
 
@@ -81,7 +81,7 @@ class ScanTests(unittest.TestCase):
 
     def test_a_scan_that_fails_is_reported_as_such(self):
         self.mode("fails")
-        self.assertEqual([r["exit_code"] for r in self.run_scan()["runs"]], [1, 1])
+        self.assertEqual([r["exit_code"] for r in self.run_scan()["runs"]], [1, 1, 1, 1])
         self.mode("silent")
         with self.assertRaisesRegex(scan.ScanError, "no report"):
             self.run_scan()

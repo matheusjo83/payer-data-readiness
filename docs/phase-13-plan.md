@@ -559,6 +559,9 @@ The validator asks for one code several times, with other parameters. Each disti
 So **29 distinct codes are not checked** by anybody outside this project. After a first refusal the validator does not ask about the other codes of an X12 system, which the 28 do not show.
 None of the 29 is counted as valid: the summaries have them apart (`terminology_unverified`).
 
+**The server was available, and its coverage is partial.** All 175 requests were answered, which says that the server worked. It confirmed 90 of the 157 questions about a
+code; the other 67 are about code systems that it does not have, or has in part. An answer of that kind is no validation, and a run without errors does not mean that every code was checked.
+
 **The 22 known errors** are one defect of HRex 1.1.0, once for each of the 22 members of the match request. The guide requires `Consent.policy.uri` to be one of two addresses of its
 page (`#regular`, 21 members; `#sensitive`, 1), and the validator looks for a definition there and finds none. The guide's own examples fail in the same way. The
 exception accepts only that message, in that element, with those two addresses; any other error fails the run.
@@ -596,7 +599,7 @@ cryptography, PyYAML and the Rust packages. Grype 0.124.0 with the database of t
 | Legacy database's image | 12 | 12 | 0 | 0 | 0 |
 | Compiled into the packages and extensions | 4 | 3 | 1 | 1 | 0 |
 
-What is left is 13 distinct critical ones, one of them KEV. By what they need:
+What was left is 13 distinct critical ones, one of them KEV. By what they needed then ([what was found about each](#9-the-13-critical-findings-2026-12-28)):
 
 | | Distinct | What is missing |
 |---|---:|---|
@@ -638,8 +641,45 @@ generation with this project's settings, none of its classes was loaded.**
 | 3. An official alternative with a build statement | proof by its authors | a change of program or version, with its own comparison | images, first of all; dbt's dependencies as they publish one |
 | 4. A specific policy | a rule for this case: for example, an authenticated publication, a digest fixed after a review, no network and no credentials when it runs, and a date to review it | a risk that is accepted and written down, for each program | the rest, **only if the user approves it** |
 
-In detail, with levels and conditions: [proposal](provenance-policy-proposal.md).
+**Alternative 4 was adopted on 2026-12-28**, with 2 for three packages. In detail, with levels and conditions: [the policy](provenance-policy-proposal.md).
 
-**Recommendation:** 3 where it exists, 2 only for what decides the data, and a proposal of 4 for the others. The contract was not changed, and until
-then it blocks. The additional simulation resources of Synthea need no policy while the **official JAR** stays the generator: the rebuild is
+**The recommendation then:** 3 where it exists, 2 only for what decides the data, and a proposal of 4 for the others. The additional simulation resources of Synthea need no policy while the **official JAR** stays the generator: the rebuild is
 then only a comparison, and is not distributed.
+
+## 9. The 13 critical findings (2026-12-28)
+
+The images were made again and scanned with the same database and catalogue. The scanner still reports the 13, because it compares version numbers; nothing new
+appeared. Each one was looked into on its own, with the authors' notice and the file that runs here. **These are findings of fact with evidence, ready for a decision. The decision in the
+contract is the user's, and none was recorded.** Which is which, with the identifiers, is in the private evidence.
+
+| State | Distinct | What | What shows it |
+|---|---:|---|---|
+| **Corrected** | 1 | PostgreSQL's image: a library of Debian without the correction | built here with the authors' correction. The library's own tests give the same with and without it, and its interface is Debian's |
+| **Component absent** | 10 | four in the FHIR servers, whose classes were taken out; two in a module of Perl, taken out of PostgreSQL's image and never in the gateways' and the dashboard's; three in Go's library, in a program of PostgreSQL's image; one in the PostgreSQL extension | the files or functions are not there, by the list of the package, the symbols of the binary or an attempt to load them. A build of the FHIR image stops if anything else names a class taken out |
+| **Version shown not to be affected** | 1 | the KEV: DuckDB's copy of a compression library, with the old version number | the source at the commit the published file names has the correction, **and the machine code of the installed file returns the error code that only the correction has**. DuckDB 1.5.6 does not |
+| **Shown not to apply** | 1 | the PostgreSQL extension: a function of its cryptographic library | all eight calls in the binary were read. None is made in the way that the defect needs, and no address of the function is taken |
+| **Inconclusive** | 0 | | |
+| **Applies, and blocks** | 0 | | |
+
+- **"Not used" was not taken as "not affected".** For the last one, what counts is that the calls that exist cannot reach the condition, and not that nobody was seen to make them.
+- The user decides whether each piece of evidence is enough. Until then the contract blocks all 13.
+- **The control engine of the campaign, DuckDB 1.5.6, does have the KEV.** It is not in the baseline: see [its isolation](phase-13-approval.md#isolation-of-the-control-engine).
+- **High findings are many and were not reviewed one by one**: 90 in what is compiled into the packages and the extension (68 of them in the extension), and between 55 and 149 in each image, most of them Debian's. The contract asks for a decision or an exception for each, so this is work
+  before an approval. Medium and low ones are only recorded.
+
+## 10. The FHIR servers' image, and what stays outside (2026-12-28)
+
+HAPI's image modified here is a candidate for the baseline, under the same rules as everything else.
+
+| | |
+|---|---|
+| Recipe | `fhir/hapi/Dockerfile` and `replace_libraries.py`, tested offline |
+| Base | `hapiproject/hapi:v8.12.0-2`, by digest. Its build statement names a run of the authors' repository, and is not signed |
+| What changes | Tomcat's three libraries (10.1.63), two Debian libraries, and unused classes out of three of Spring's libraries. Nothing else in the package changes, and an unused agent is an empty file |
+| Licences | HAPI, Tomcat and Spring: Apache-2.0. The Debian libraries: MIT, and libpng's own. The image says that it was modified |
+| Inventory | the whole list that the scanner makes of the image, in two formats, kept with the private evidence |
+| Limit | the image's own digest changes at each build, because the package manager writes times. What is compared is the files |
+
+[`security/baseline.json`](../security/baseline.json) lists what is in the baseline and what is left out, and a test compares it with Compose, the lock files and the workflows.
+**Airflow is out**: 35 distinct critical findings and two KEV in its base image, no provenance, and nobody has checked that it loads the DAGs. No workflow builds or starts it, no
+service of the baseline depends on it, and it starts only by its own profile. Its code and its image recipe stay, and still build.
