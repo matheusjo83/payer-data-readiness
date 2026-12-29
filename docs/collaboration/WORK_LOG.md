@@ -540,3 +540,27 @@ component for the pipeline or a release.
   so a scale campaign on this commit would not serve the release.**
 - The publishers' attestations of 18 packages were verified. Of the 21 possible approvals of level P3 none is ready, and 10 already have a later version published.
 - Not done: scale, merge, any approval, identity or exception. The contract was not changed.
+
+## 2026-12-29 — Phase 13, round 13: one batch of corrections in the images and the packages
+
+- Local only: no push, no run on GitHub, no scale campaign. What changed and why is in the
+  [plan](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), and the levels in the [policy](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29).
+- **Images:** the two of PostgreSQL, the gateways' and the dashboard's are on a base with an attested build and only the C library. The FHIR servers' is on an attested image of Java.
+  PostgreSQL and wal2json are built from source. The contract's own program verified the statements of both bases and of CPython.
+- **Packages:** twelve are built from source, twice, equal but for the place where they were built. DuckDB has its two extensions inside, so the project no longer installs any.
+  From 67 to 79 packages with their source shown, and from 19 to 4 with only the publisher's word.
+- **Contract 3.1.0** reads GitHub's present statement of a release and OpenPGP signatures. No rule changed. 295 planted defects, all noticed.
+- **High findings:** the round 12 totals were right (134), and its detailed table counted lines (144). The report now checks its own totals. The count of open ones fell from 59 to 10. None of
+  the 10 has a corrected version published.
+- **Critical findings:** of the 13, eight are gone with the component or by an update, five are left with evidence bound to the final files, for the user to decide. Comparing the base's libraries by upstream version showed one more, which its authors do not take for a defect.
+- **Browser libraries:** the scanner does not open compiled JavaScript. The FHIR servers still served a page of the OpenAPI description, with an embedded library that has a high finding: that page and four
+  libraries that nothing names were taken out, and the other 523 files of the package are the same. The dashboard's JavaScript has four high findings by its published versions, none of them applicable; they are now in the count.
+- **Found and corrected on the way**, all mine: libffi was missing on the new base; the PostgreSQL client inside DuckDB was an old correction level; OpenSSL was compiled without optimization, with signatures 2.6 times slower;
+  the round 11 method for the known exploited finding does not work on this binary, and a stronger one replaced it, with the old version as a control.
+- **DuckDB's first builds took all the memory of this machine**, and the kernel ended the user's service manager. The sandbox of `spikes/sandbox/` needs it, so the run with servers used
+  the same limits given by Docker, without a limit on what is written. A new login brings the manager back.
+- **Tests on the final content** (`2aa4b2f`): 13 offline suites; the project with its servers, 18 of 18 steps (checks 143, 175, 112, 107 and 12, the change capture, a batch of changes, the incremental
+  publication and both audits of references); 77 tables against round 11, 65 equal and 12 different only in times and identifiers of a run; the lost answer to a `COMMIT`, as before in the four cases; the
+  dashboard's 43 series, all equal. The planted defects ran once, before the last change, which did not touch the contract.
+- **Not tested here:** that a GitHub machine builds the same bytes. If it does not, the job `wheels` stops there. The first run builds DuckDB and takes longer than usual; the next ones find it in the cache.
+- Not done: the complete CI and the scale campaign on this content; any approval, identity or exception.

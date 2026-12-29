@@ -26,7 +26,7 @@ purpose, and does not block it.
 
 - **Newest, 2026-12-29, round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`, and **not pushed**: images on attested bases, PostgreSQL and twelve
   packages built from source ([what and why](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), [levels](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)), contract 3.1.0.
-  Next, each with the user's approval: push, one complete CI, then the scale campaign (control and candidate).
+  The content is frozen at `2aa4b2f`; what comes after it is documentation. Next, each with the user's approval: push, one complete CI, then the scale campaign (control and candidate).
 - The first `make wheels` takes about 25 minutes and 10 GB of memory, for DuckDB. After that the files are checked and reused.
 - Before that, the [complete CI on `b049564`](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259) passed every functional job. It is of the earlier content.
 
