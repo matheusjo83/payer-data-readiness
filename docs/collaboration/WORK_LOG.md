@@ -564,3 +564,17 @@ component for the pipeline or a release.
   dashboard's 43 series, all equal. The planted defects ran once, before the last change, which did not touch the contract.
 - **Not tested here:** that a GitHub machine builds the same bytes. If it does not, the job `wheels` stops there. The first run builds DuckDB and takes longer than usual; the next ones find it in the cache.
 - Not done: the complete CI and the scale campaign on this content; any approval, identity or exception.
+
+## 2026-12-29 — Phase 13, round 14: the static report, the scope, PyArrow
+
+- **Report:** `scripts/quality_report.py`, one HTML page from the history in gold or from the archive alone, with the standard library only. It is equal to the dashboard in 43 series, 15 benchmarks, 1,496 charts and 11,872 values.
+  `make dq-check` reads it back; planted defects of each kind are noticed (`make dq-report-test`, offline, in the CI).
+- **Scope:** `security/baseline.json` has the baseline, the optional services, the experimental ones (the FHIR servers and the dashboard, by the user's decision) and what is left out. A test holds it to Compose, the locks, the
+  programs' imports and the CI. No check was removed: interoperability is tested with the experimental servers.
+- **PyArrow:** the pipeline without network, twice, with the published build and with another builder's ([result and limit](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)). The first try of the second run stopped at the
+  start, because of the order of two versions of OpenSSL in the test's own setup; it was corrected and run again.
+- **CI:** the installed files of the packages built here are compared with what was built, in the runner's Python and inside the images; and the runner's Python is recorded.
+- **Correction of what was said before:** one library embedded in PyArrow is in its main library too, and not only in those for cloud storage. The pipeline's Python is not one of the evaluated images.
+- The contract did not change, so its 295 planted defects were not run again. Its own tests were.
+- Nothing in `dbt/`, `ingestion/`, `fhir/`, `legacy_db/`, the images or the locks changed since `2aa4b2f`.
+- Not done: the scale campaign; any approval, identity or exception.

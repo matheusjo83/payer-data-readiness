@@ -24,9 +24,12 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
-- **Newest, 2026-12-29, round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`, and **not pushed**: images on attested bases, PostgreSQL and twelve
+- **Newest, 2026-12-29, round 14:** the static report, the scope (FHIR servers and dashboard apart, as experimental) and the comparison of PyArrow ([what and why](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)).
+  Nothing that computes changed since `2aa4b2f`. The user authorized one push to `phase-13-integration` and one complete CI by hand on the new frozen commit; the scale campaign waits for another approval.
+  Before the campaign, one decision: whether to fix the exact version of Python in the workflows.
+- **Round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`: images on attested bases, PostgreSQL and twelve
   packages built from source ([what and why](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), [levels](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)), contract 3.1.0.
-  The content is frozen at `2aa4b2f`; what comes after it is documentation. Next, each with the user's approval: push, one complete CI, then the scale campaign (control and candidate).
+  That content was frozen at `2aa4b2f`.
 - The first `make wheels` takes about 25 minutes and 10 GB of memory, for DuckDB. After that the files are checked and reused.
 - Before that, the [complete CI on `b049564`](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259) passed every functional job. It is of the earlier content.
 
@@ -44,7 +47,7 @@ Priorities the user set for the next session (2026-12-27), in this order:
 8. **Done here:** twelve packages are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
    `make fhir-up` and the CI do it by themselves. Airflow is outside the baseline (`security/baseline.json`).
 9. Open, for the user: the critical items that are left (four in the FHIR servers' package and the known exploited one, all with evidence bound to the final files); exceptions for the high findings without a corrected version;
-   the identities for `trust.json`; and how to separate the dashboard and the FHIR servers' other libraries, which only their publishers vouch for. They stop the approval, not the push, the CI or the campaign.
+   the identities for `trust.json`; the approval of PyArrow at level P3. They stop the approval, not the push, the CI or the campaign.
 
 Decisions for the user: those of point 9; whether to protect `main`, which today requires no check.
 

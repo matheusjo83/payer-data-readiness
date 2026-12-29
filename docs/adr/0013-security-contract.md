@@ -105,7 +105,7 @@ by version and architecture, with the level each one is for. It is changed only 
 - **Distribution is not build.** A signature, or an attestation that a file was published or belongs
   to a release, shows who distributed it. Provenance is *verified* only with an attestation of the
   build, with its process and source revision, for P1. Taken for a build, a publication is *inconclusive*; as what it is, it can be P3.
-- **Roles.** A `required` artifact blocks the baseline. A `candidate` (the dashboard) blocks it too,
+- **Roles.** A `required` artifact blocks the baseline. A `candidate` (the dashboard, until 2026-12-29; it is now `pending`, with the FHIR servers) blocks it too,
   unless there is evidence that it is isolated and left out. A `pending` one is registered, is never
   eligible, and keeps `solution_eligible` false: the baseline can be eligible without the whole
   solution being so. An `experiment` is never eligible either, and blocks if it is not shown to be isolated. What is

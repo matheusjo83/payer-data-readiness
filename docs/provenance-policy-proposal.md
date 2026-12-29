@@ -220,13 +220,36 @@ There are 83 now and were 86, because the environments share more versions. Nine
 | PyArrow, pandas, NumPy, Streamlit | the dashboard, which serves on the network | **no** |
 | The libraries inside HAPI's package | the FHIR servers, which serve on the network | **no** |
 
-**Ways to separate them, for the user to choose.** None was applied, and nothing was left out of the evaluation:
+**Ways to separate them, as they were put to the user.** What was chosen is [below](#round-14-what-the-baseline-needs-of-p3-2026-12-29):
 
 1. **Dashboard:** the offline pipeline writes a static report with the same figures, and the page that serves it has no Python package. The dashboard would stay as an optional tool outside the baseline.
 2. **FHIR servers:** build the libraries of HAPI's package from source (hundreds), keep the servers out of the baseline as `pending`, or run the published data through a smaller server of the project's own.
 3. **PyArrow in the pipeline:** keep it with P3, or build it from source, which takes hours and dozens of libraries.
 
 **In the evaluation, everything is still P4**, because `trust.json` is empty until the user reviews the identities.
+
+## Round 14: what the baseline needs of P3 (2026-12-29)
+
+The user chose to keep the FHIR servers and the dashboard apart, as experimental and waiting for approval, and to show the results in a static page. [`security/baseline.json`](../security/baseline.json) has the three parts.
+This changes what the baseline is made of. It approves nothing, and takes nothing out of the inventory.
+
+| Package with only its publisher's word | Pipeline | Dashboard | What it means |
+|---|---|---|---|
+| PyArrow | **needed**: Splink asks for it, and three programs of the project use it | needed | the only P3 of the baseline |
+| pandas, NumPy, Streamlit | not in the lock, not installed, and imported by no program: a test looks | needed | they wait with the dashboard. In the pipeline's packages they are named only as optional extras |
+
+The gateways have none. What P3 asks for PyArrow, and what there is:
+
+| Condition | State |
+|---|---|
+| Identity of the publisher | the release's statement by GitHub and the project's own signature, both verified. **No identity is accepted until the user puts it in `trust.json`** |
+| Complete inventory, with what is embedded | made, and scanned |
+| A recorded run without network or credentials | the whole pipeline, seen from inside: no route, no name resolved, no credential, no capability, and only its output writable |
+| An independent comparison | the same run with PyArrow built by others, from source, on another toolchain: [what it shows and what it does not](phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29) |
+| Why not P1 or P2 | its publisher does not attest the build, and building it here takes dozens of libraries |
+| A person who accepts it, for at most 90 days, and until the next version | **open** |
+
+*Supported by the evidence* and *approved* are different things: in the contract's evaluation PyArrow is still P4.
 
 ## Recommendation
 

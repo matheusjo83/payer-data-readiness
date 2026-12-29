@@ -4,7 +4,16 @@
 
 ## What blocks what
 
-The *computational baseline* is the data pipeline, the FHIR interfaces and their checks, on one set of versions.
+The *computational baseline* is the data pipeline on one set of versions, up to the FHIR resources in gold, their reference contract and the static report ([`security/baseline.json`](../security/baseline.json)).
+The FHIR servers (HAPI) and the dashboard are **experimental, waiting for a security approval**; the project's own gateways are optional, held to the same rules, and need those servers. Airflow is left out.
+
+**Being experimental takes no check away.** The complete CI still has to be green with these, and a failure in one stops the candidate:
+
+| Checked in the CI | Part of | What it shows of the baseline |
+|---|---|---|
+| CDC, dbt and its tests, SQL on FHIR, terminology, the reference contract, the HL7 validation of samples from gold, traceability, the history and the report | baseline | itself |
+| Publication, API, security, prior authorization and Payer-to-Payer checks, and the reference audit of what the servers give back | experimental servers, through the optional gateways | that gold's resources work in a real server: interoperability is still tested, with a server that is not approved |
+| The dashboard against gold and against the report | experimental | that the page that replaced it shows the same |
 
 | Pending | Blocks the baseline | Why |
 |---|---|---|
@@ -14,13 +23,13 @@ The *computational baseline* is the data pipeline, the FHIR interfaces and their
 | ~~The rule for programs without proof of their build~~ ([adopted](provenance-policy-proposal.md)) | no longer | contract 3.0.0 has it |
 | The identities of what is trusted, and the approval of what stays at level P3: PyArrow in the pipeline, the only one that can have it | **yes** | the policy asks for a person's decision on each |
 | ~~The three base images, whose build statement nobody signed~~ | no longer | replaced by two whose build is attested |
-| The libraries inside HAPI's package, and four packages of the dashboard: only their publishers vouch for them, and they serve on the network | **yes** | P3 does not cover them ([ways to separate them](provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)) |
+| The libraries inside HAPI's package, and four packages of the dashboard: only their publishers vouch for them, and they serve on the network | no longer: they are apart, as experimental. **They stop the approval of those services, and of the solution as a whole** | P3 does not cover them ([what was chosen](provenance-policy-proposal.md#round-14-what-the-baseline-needs-of-p3-2026-12-29)) |
 | Inventory, scan and individual decisions of the baseline, with that rule | **yes** | the contract has only been run on a pilot |
 | Protection of `main` | no: it blocks the *merge* | it changes who can merge, and not what is computed |
 | CI under 20 minutes | no | an improvement |
 | A terminology server of our own | no | the restricted proxy does the job; it would only remove the dependency |
 | dbt's native parser; the RIF exporter of the rebuild | no | not used |
-| Dashboard | no, while it is kept apart as a `candidate` with evidence | it reads results and does not compute them |
+| The findings of the FHIR servers | no, while they are apart: they stop the approval of those servers | nothing in the pipeline needs them |
 | ARM64 | no | only a cloud that uses it needs it |
 | S3 and a lost answer to a `COMMIT` there | no for this repository; **yes for a lakehouse on S3** | see the last section |
 
@@ -134,7 +143,7 @@ The package counts for one commit if all of these are the candidate's: the full 
 The control has the same SHA and differs only in the engine's version.
 
 **What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. The content that was
-to change before it, the images and the packages built from source, changed in round 13.
+to change before it, the images and the packages built from source, changed in round 13, and the report and the scope in round 14.
 
 ## Protection of `main`
 
@@ -173,6 +182,7 @@ Never a squash or a rebase: the evidence names commits, and those hashes have to
 
 - [ ] One frozen SHA, with the versions and digests of everything that is used
 - [ ] Complete CI green on it, `campaign` and the codes included, and again on `main` after the merge
+- [ ] The FHIR servers and the dashboard presented as experimental wherever the release names them, unless they are approved by then
 - [ ] Every code question answered ([criteria](phase-13-plan.md#questions-and-codes)): none unavailable or refused. Codes of systems the server does not have are listed as not checked
 - [ ] The [matrix](equivalence.md) with no row under *Not shown* that the baseline depends on; identity decisions equal; score differences reported and explained
 - [ ] The scale campaign complete, compared with a control on the same data

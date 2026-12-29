@@ -1,6 +1,6 @@
 """Whether what is installed is what was built: every file of each package built here (manifest.json), byte by byte.
 
-    python security/rebuilds/installed.py                  this Python's packages
+    python security/rebuilds/installed.py                  this Python's packages, and which Python it is
     python security/rebuilds/installed.py image NAME...    the packages inside images: read, not run
 
 pip checks the digest of a package when it installs it. This looks at what is there afterwards, which is what runs, and prints
@@ -51,6 +51,17 @@ def of_image(image: str, names: set[str]) -> dict[str, str]:
         return {n: hashlib.sha256(tar.extractfile(m).read()).hexdigest() for m in tar if m.isfile() and (n := m.name.removeprefix("./")) in names}
 
 
+def interpreter() -> list[str]:
+    """The Python that runs the pipeline is the machine's and not one of this project's images: what it is, and what it brings."""
+    import pyexpat
+    import sqlite3
+    import ssl
+    shared = Path(sysconfig.get_config_var("LIBDIR") or "", sysconfig.get_config_var("INSTSONAME") or "")
+    files = [Path(sys.executable).resolve(), *([shared] if shared.is_file() and ".so" in shared.name else [])]
+    return [f"Python {sys.version.split()[0]}, {pyexpat.EXPAT_VERSION}, {ssl.OPENSSL_VERSION}, SQLite {sqlite3.sqlite_version}",
+            *(f"  {hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}" for f in files)]
+
+
 def compare(packages: dict[str, dict[str, str]], found: dict[str, str]) -> tuple[list[str], list[str]]:
     """The packages that are there, and what is wrong with their files."""
     present = [name for name, files in packages.items() if any(f in found for f in files)]
@@ -64,6 +75,8 @@ def main() -> int:
     names = {f for files in packages.values() for f in files}
     places = {i: of_image(i, names) for i in sys.argv[2:]} if sys.argv[1:2] == ["image"] else {"this Python": of_directory(Path(sysconfig.get_paths()["platlib"]), names)}
     failed = False
+    if sys.argv[1:2] != ["image"]:
+        print("\n".join(interpreter()))
     for place, found in places.items():
         present, problems = compare(packages, found)
         failed |= bool(problems)

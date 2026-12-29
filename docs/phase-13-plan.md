@@ -704,3 +704,36 @@ One batch of corrections that change the content, made and tested here before an
 - **The scanner knows less about the new base:** its publisher lists only what it corrected. So the base's libraries were compared also by their upstream versions, and that comparison is
   what the report of high findings counts.
 - **The scanner does not open compiled JavaScript.** The dashboard's is compared by Streamlit's published list of versions, and the report counts it. The FHIR servers no longer serve any page of a browser.
+
+## 12. The report, the scope and PyArrow (2026-12-29)
+
+**The static report** (`make dq-report`) replaces the dashboard as the way results are shown. The dashboard stays, optional and experimental.
+
+| Compared, on the 228 archived runs | Result |
+|---|---|
+| Series and scale benchmarks | 43 and 15, the same in both |
+| Charts, and values behind them | 1,496 and 11,872: no difference |
+| Headline numbers | no difference |
+| Two generations of the page | the same bytes |
+| What the page asks of the network | nothing: no script, and a policy in the page that forbids it |
+| Size and time | 4.5 MB (0.4 MB compressed), about 1 s |
+
+The CI makes it in each run, checks every value against gold and each chart of two series against what the dashboard draws, and keeps it in the artifact `reports`.
+
+**The scope** is in [`security/baseline.json`](../security/baseline.json): baseline, optional, experimental and left out. What each check of the CI belongs to is in the [approval document](phase-13-approval.md#what-blocks-what).
+
+**PyArrow, made by others.** The whole pipeline ran twice without network, on the same data, with the same code and packages: once with the published PyArrow 27.0.0, and once with the one that conda-forge builds from source, with its own compiler and its own libraries.
+
+| | Result |
+|---|---|
+| Tables, before and after a batch of changes | 246: 185 equal, and 61 that differ only in times and identifiers of a run |
+| Identity decisions, and Splink's scores | equal |
+| dbt's results | the same 402, 53 and 402 |
+| Against the run of round 10, with other builds of DuckDB and PyArrow | the same: 185 and 61 |
+
+- **Limit:** conda-forge had not built 27.0.0 yet. Its version is 26.0.1, so two things changed at once, the builder and the version. Equal results show that neither matters to this pipeline. They do not show that the published file is what its source gives.
+- **Seen from inside each run:** only the local interface, no route to three outside addresses, no name resolved, no capability, no credential file, and nothing writable but its own output.
+- **What it embeds is loaded.** One of the embedded libraries with open findings is also compiled into PyArrow's main library, which the pipeline loads. So an answer for them cannot say that the library is not there: only that nothing here opens a connection through it.
+
+**The pipeline's Python is the machine's**, and not one of the project's images: `3.12` in the workflows, without the last number. The CI now writes which one it was, with its digest. Whether to fix the exact version is
+a decision to take before the scale campaign, because it changes a workflow.

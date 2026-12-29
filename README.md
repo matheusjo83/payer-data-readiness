@@ -122,7 +122,8 @@ catalog, Parquet data), **dbt** (transformations, tests, lineage),
 **Synthea** (synthetic FHIR data), **Splink** (probabilistic record linkage), **Python** (ingestion),
 **Apache Airflow** (orchestration, Docker), **HAPI FHIR** (the FHIR APIs, Docker), and a small
 **Python** gateway (standard library) for the Da Vinci PDex operations HAPI does not implement, and
-**Streamlit** (the data quality history dashboard, Docker).
+**Streamlit** (an optional dashboard of the data quality history, Docker). The results are shown in a
+static HTML page that needs none of these.
 
 ## Quickstart
 
@@ -192,8 +193,10 @@ Data quality history:
 make dq-snapshot          # record this run's quality metrics (reports in data/, quality marts) in data/quality_snapshot.json
 make dq-history           # collect the snapshots (the archive, main's CI runs not archived yet, local runs, this one) into gold.quality_history
 make dq-history ARCHIVE_ONLY=1  # the same, with main's CI runs from the archive alone (no artifact)
-make dashboard-up         # the dashboard of the history at http://localhost:8501
-make dq-check             # check the snapshot, the history, the archive and the dashboard against their sources
+make dq-report            # the history as one HTML page, data/quality_report.html: no server, script or network
+make dq-report ARCHIVE=dir  # the same from a clone of the quality-history branch alone, without a lakehouse
+make dashboard-up         # optional and experimental: the same history in a dashboard at http://localhost:8501
+make dq-check             # check the snapshot, the history, the archive, the report and the dashboard against their sources (run the two above first)
 make dq-archive-verify    # clone the quality-history branch and verify it (hashes, GitHub digests, snapshots, add-only commits)
 make dq-archive-test      # self-test of the archive on temporary repositories
 ```
@@ -238,16 +241,28 @@ models of the legacy tables apply only the changes that arrived since their last
 cdc-check` exercises that path (simulated changes, a sync, the incremental build) and checks the
 result against a full rebuild and against Postgres.
 
+**What is in the baseline and what is experimental.** [`security/baseline.json`](security/baseline.json) says it, and a test holds it to Compose, the lock files and the CI:
+
+| | What | State |
+|---|---|---|
+| Computational baseline | the data pipeline, its two PostgreSQL services, the FHIR resources in gold with their reference contract, and the quality report | under evaluation; not approved yet |
+| Optional | the project's authorization server and gateways, and the FHIR servers' database | held to the same rules; of no use without a FHIR server behind them |
+| Experimental | the two HAPI FHIR servers, and the Streamlit dashboard | **waiting for a security approval, and not presented as approved**. They work and the CI tests them |
+| Left out | Airflow | not evaluated |
+
+A volume of PostgreSQL made before v3.11.0 keeps working, with a warning about the collation version: once per database, run
+`REINDEX DATABASE name` and `ALTER DATABASE name REFRESH COLLATION VERSION`. Make a copy of the volume first.
+
 **Continuous integration.** On every pull request and push to `main`, GitHub Actions
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `make up fhir-up seed pbm synthea ingest
 slot-drill dbt conformance fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check
-fhir-prior-auth-check fhir-validate-all cdc-check dbt fhir-publish-check dq-archive-test dq-snapshot dq-history dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
+fhir-prior-auth-check fhir-validate-all cdc-check dbt fhir-publish-check dq-archive-test dq-snapshot dq-history dq-report dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
 `fhir-validate-*` samples with IGs in one HL7 validator run). The run fails
 if the slot drill fails, if a model or data test fails, if any shareable SQL on FHIR test fails, if
 the HL7 validator reports an error against the CARIN Blue Button or PDex profiles in the samples or
 the Payer-to-Payer messages, or against CRD, DTR or PAS in the prior authorization exchange, if a check
 of a FHIR API against gold, of its authorization or of the prior authorization exchange fails, or if the incremental
-current state differs from a full rebuild or from Postgres, or if the data quality history or its
+current state differs from a full rebuild or from Postgres, or if the data quality history, its report or its
 dashboard differs from their sources, or if the history's archive does not verify. Each run uploads its quality snapshot as an artifact, which the
 next runs collect into the history; GitHub deletes artifacts after 90 days, so a third workflow
 ([`.github/workflows/quality-history.yml`](.github/workflows/quality-history.yml)) copies each
@@ -324,7 +339,7 @@ scripts/       Synthea download and configuration, PBM feed generator, simulated
 ingestion/     Lakehouse connection (DuckLake) and bronze-layer loaders (CDC for legacy, NDJSON for FHIR, files for the PBM, CMS and FDA code lists) with load logging
 dbt/           Silver and gold models (including the Splink Python models), seeds (with the review decisions), tests, lineage
 airflow/       Airflow image and DAGs
-dashboard/     Data quality history dashboard (Streamlit image)
+dashboard/     Optional dashboard of the data quality history (Streamlit image)
 fhir/          SQL on FHIR ViewDefinitions, DuckDB compiler, conformance runner, HL7 validation (base, CARIN, PDex), FHIR server publish, the PDex gateway and API checks
 docs/          Technical write-up, migration checklist, architecture details and results
 .github/       CI workflow (runs the Quickstart and the FHIR checks on every pull request) and the scale benchmark workflow
