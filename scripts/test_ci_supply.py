@@ -343,6 +343,40 @@ class Isolation(unittest.TestCase):
         self.assertEqual(wanted, {n: locked[n] for n in wanted})
         self.assertNotRegex((ROOT / "legacy_db/Dockerfile").read_text(), r"apt-get")
 
+    def test_our_images_take_files_only_by_digest(self):
+        """What a Dockerfile brings in: a download with its checksum, another image by digest or one of its own stages."""
+        for path in ("fhir/hapi", "fhir/gateway", "legacy_db", "dashboard", "airflow"):
+            text = re.sub(r"\\\n\s*", "", (ROOT / path / "Dockerfile").read_text())
+            stages = set(re.findall(r"^FROM \S+ AS (\S+)", text, re.M))
+            for image in re.findall(r"^FROM (\S+)", text, re.M):
+                self.assertTrue(image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
+            for options in re.findall(r"^ADD (.*)$", text, re.M):
+                self.assertRegex(options, r"^--checksum=sha256:[0-9a-f]{64} https://", path)
+            for image in re.findall(r"^COPY --from=(\S+)", text, re.M):
+                self.assertTrue(image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
+
+    def test_the_server_gets_only_the_libraries_named(self):
+        """fhir/hapi: each library replaces one other version of itself, uncompressed; the rest of the package stays."""
+        sys.path.insert(0, str(ROOT / "fhir/hapi"))
+        import replace_libraries
+        with tempfile.TemporaryDirectory() as temp:
+            war, new, jar = Path(temp, "a.war"), Path(temp, "b.war"), Path(temp, "part-core-10.1.63.jar")
+            jar.write_bytes(b"new")
+            with zipfile.ZipFile(war, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("WEB-INF/lib/part-core-10.1.59.jar", b"old", zipfile.ZIP_STORED)
+                z.writestr("WEB-INF/lib/part-core-extra-10.1.59.jar", b"other", zipfile.ZIP_STORED)
+                z.writestr("WEB-INF/classpath.idx", '- "WEB-INF/lib/part-core-10.1.59.jar"\n- "WEB-INF/lib/part-core-extra-10.1.59.jar"\n')
+            replace_libraries.replace(war, new, [jar])
+            with zipfile.ZipFile(new) as z:
+                self.assertEqual({i.filename: (z.read(i), i.compress_type) for i in z.infolist()}, {
+                    "WEB-INF/lib/part-core-10.1.63.jar": (b"new", zipfile.ZIP_STORED),
+                    "WEB-INF/lib/part-core-extra-10.1.59.jar": (b"other", zipfile.ZIP_STORED),
+                    "WEB-INF/classpath.idx": (b'- "WEB-INF/lib/part-core-10.1.63.jar"\n- "WEB-INF/lib/part-core-extra-10.1.59.jar"\n', zipfile.ZIP_DEFLATED)})
+            for wrong in ("part-core-10.1.59.jar", "absent-1.0.jar"):
+                Path(temp, wrong).write_bytes(b"x")
+                with self.assertRaises(SystemExit):
+                    replace_libraries.replace(war, new, [Path(temp, wrong)])
+
 
 class Repeat(unittest.TestCase):
     """The compiler's fold over the levels of `repeat`: pre-order, the bound on the levels, and nesting that does not grow."""

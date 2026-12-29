@@ -3,7 +3,8 @@
 #
 #   spikes/engine/with_servers.sh OUTPUT SYNTHEA PACKAGES EXTENSIONS REFERENCE
 #
-# The arguments are those of isolated_pipeline.sh; PACKAGES/lib has libpq, for a system without it. The services are the project's, in a Compose project of their own with new
+# The arguments are those of isolated_pipeline.sh; PACKAGES/lib has libpq, for a system without it.
+# The services are the project's, in a Compose project of their own with new
 # volumes: they need the project's ports and container names free. The images have to be there. Everything that uses DuckDB runs in the
 # sandbox, without network: it reaches the services' ports and nothing else (ports.py), and Docker, because the checks restart containers.
 set -euo pipefail

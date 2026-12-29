@@ -68,7 +68,7 @@ services:
   # Parquet under data/lakehouse/. Separate from the legacy source on purpose.
   lakehouse-catalog:
     <<: *database
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     container_name: payer-lakehouse-catalog
     environment:
       POSTGRES_DB: lakehouse
@@ -94,7 +94,7 @@ services:
     profiles: [api]
     # Also on the default network: the publication keeps its state here, through the port on the host.
     networks: [default, fhir-internal]
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     container_name: payer-fhir-db
     environment:
       POSTGRES_USER: hapi
@@ -120,7 +120,8 @@ services:
     <<: *hapi
     profiles: [api]
     networks: [fhir-internal]
-    image: hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e
+    build: ./fhir/hapi
+    image: payer-fhir-server:local
     container_name: payer-fhir-server
     depends_on:
       fhir-db:
@@ -143,7 +144,8 @@ services:
     <<: *hapi
     profiles: [api]
     networks: [fhir-internal]
-    image: hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e
+    build: ./fhir/hapi
+    image: payer-fhir-server:local
     container_name: payer-fhir-server-provider
     depends_on:
       fhir-db:
@@ -288,7 +290,7 @@ services:
   # Orchestration (optional): docker compose --profile airflow up -d
   airflow-db:
     profiles: [airflow]
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     container_name: payer-airflow-db
     environment:
       POSTGRES_DB: airflow
