@@ -40,7 +40,7 @@ class Pins(unittest.TestCase):
             self.assertEqual(locked.get(name.lower()), version, name)
         # Native copies of other libraries that nothing here needs (docs/provenance-policy-proposal.md).
         for path in (".", "fhir/gateway", "dashboard"):
-            self.assertFalse({"psycopg-binary", "watchdog"} & campaign_gate.locked(ROOT / path / "requirements.lock").keys(), path)
+            self.assertFalse({"psycopg-binary", "watchdog", "pillow"} & campaign_gate.locked(ROOT / path / "requirements.lock").keys(), path)
         self.assertFalse([n for n in locked if n.startswith("dbt") and "parser" in n])
 
     def test_the_ci_installs_only_the_lock(self):
