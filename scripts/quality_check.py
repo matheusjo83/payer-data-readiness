@@ -466,7 +466,9 @@ def check_report(checks, con, snap):
                  [page.run, page.facts.get("Commit"), page.facts.get("Rules (dbt project)")])
     checks.check("the packages are those of requirements.lock", f"sha256:{hashlib.sha256((ROOT / 'requirements.lock').read_bytes()).hexdigest()}",
                  page.facts.get("Packages (requirements.lock)"))
-    checks.check("every metric of this run, as the snapshot has it", values(snap["metrics"]), page.metrics, passed=values(snap["metrics"]) == page.metrics)
+    expected = values(snap["metrics"])
+    differ = [" ".join(k) for k in sorted(expected.keys() | page.metrics.keys()) if k not in expected or k not in page.metrics or expected[k] != page.metrics[k]]
+    checks.check(f"every metric of this run ({len(expected)}), as the snapshot has it", [], differ[:10], passed=not differ and bool(expected))
 
     series = [s for (s,) in con.execute("select distinct source || ' · ' || coalesce(branch, '?') || ' · ' || scenario from gold.quality_runs order by 1").fetchall()]
     benchmarks = [b for (b,) in con.execute("select distinct r.source || ' · ' || coalesce(r.branch, '?') from gold.quality_runs r "

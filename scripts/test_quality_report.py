@@ -52,6 +52,7 @@ class Report(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(qr, "OUT", Path(temp, "page.html")), patch.object(qc, "load", lambda path: TRACE):
             qr.OUT.write_text(html)
             qc.check_report(checks, self.con, RECORDS[1])
+        json.dumps(checks.results)      # the check writes them to a file
         return [c["check"] for c in checks.failed]
 
     def test_the_page_is_right_and_the_same_each_time(self):
@@ -83,7 +84,7 @@ class Report(unittest.TestCase):
                 ("no path, address or credential of the machine", "<h2>History", "/home/someone/x<h2>History"),
                 ("the run, its commit and its rules", RECORDS[1]["commit"], "0" * 40),
                 ("the packages are those of requirements.lock", LOCK, "sha256:0"),
-                ("every metric of this run, as the snapshot has it", '<data value="1002.0">', '<data value="1003.0">'),
+                ("every metric of this run (11), as the snapshot has it", '<data value="1002.0">', '<data value="1003.0">'),
                 ("every value of every chart equals gold", value, '<data value="9.0">'),
                 ("every value of every chart equals gold", row, ""),
                 ("every series", 'data-series="ci · main · 10x"', 'data-series="ci · main · 11x"'),
