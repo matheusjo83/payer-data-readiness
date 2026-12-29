@@ -735,8 +735,14 @@ The CI makes it in each run, checks every value against gold and each chart of t
 - **Seen from inside each run:** only the local interface, no route to three outside addresses, no name resolved, no capability, no credential file, and nothing writable but its own output.
 - **What it embeds is loaded.** One of the embedded libraries with open findings is also compiled into PyArrow's main library, which the pipeline loads. So an answer for them cannot say that the library is not there: only that nothing here opens a connection through it.
 
-**The pipeline's Python is the machine's**, and not one of the project's images. The workflows now ask for the exact version of the images' (3.12.16), and the CI writes its digest. It is GitHub's build, without a proof of its
-origin that the contract has checked: it is in the scope, and still to be evaluated.
+**The pipeline's Python** was the machine's: GitHub's build, for which no statement of origin is published, with an older expat than the images' and the system's OpenSSL. No level of the contract but P4 fits it, and P4 is never part of an approved
+baseline. The workflows now bring the CPython of the project's images, by the same digest (`python_base/runner.sh`), whose build is attested. The whole pipeline gives the same tables with both.
+
+**The token of GitHub and the computation are apart.** Two steps of the closing job loaded DuckDB and PyArrow with network and a read-only token. `make dq-fetch` now brings what they read, with Python's own library alone, and they run like the
+others, without network or token. The probe of the isolation (`scripts/ci_isolation.py step`) runs in a process that has PyArrow loaded. **The scale benchmark still computes with network**, without the token.
+
+**PyArrow 27.0.0 of two builders:** the published file and Arch Linux's signed package, on the same Python with everything else equal. Of 246 tables, counted before and after the changes, 137 are equal row by row and 61 differ only in times and
+identifiers of the run; the other 48 are the raw FHIR input, compared by their number of rows. It shows the same results for this pipeline, and not that the published file was built from its source.
 
 **The complete CI on `4b1d81e`** ([run 52629171391](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52629171391), 33 minutes) **stopped at the job `inputs`**, so no functional job ran. A step still asked DuckDB to install its two extensions, which this project's
 build has inside; it tried to download them where there is no way out. The step now checks that they are inside, and a test reads the CI's steps for it.

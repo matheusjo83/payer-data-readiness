@@ -132,10 +132,7 @@ jobs:
           fi
           git status --short
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
-          cache: pip
+      - uses: ./.github/actions/python
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -196,9 +193,15 @@ jobs:
             "hit": ${{ steps.terminology.outputs.cache-hit == 'true' }}}
         run: make scale SCALE="${{ matrix.factor }}" SEED="${{ inputs.seed || '42' }}" NAMES="${{ inputs.names || 'original' }}"
 
-      - name: Data quality history and dashboard
+      # The token is only here: the steps that compute do not have it.
+      - name: Runs of main, from GitHub
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        run: make dq-fetch
+
+      - name: Data quality history and dashboard
+        env:
+          QUALITY_GITHUB: fetched
         run: |
           make dq-history
           make dashboard-up
@@ -256,9 +259,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
+      - uses: ./.github/actions/python
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

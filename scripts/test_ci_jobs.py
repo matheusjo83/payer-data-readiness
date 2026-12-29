@@ -98,7 +98,7 @@ class WorkflowTests(unittest.TestCase):
                 "provider-api": ["dbt", "fhir-publish", "fhir-provider-api-check", "fhir-security-check", "fhir-validate-p2p"],
                 "prior-auth": ["dbt", "fhir-publish", "fhir-prior-auth-check", "fhir-failure-check", "fhir-validate-prior-auth"],
                 "validation": ["dbt", "fhir-validate-gold"],
-                "closing": ["up", "traceability", "dq-snapshot", "dq-history", "dq-report", "dashboard-up", "dq-check"]}.items():
+                "closing": ["up", "traceability", "dq-snapshot", "dq-fetch", "dq-history", "dq-report", "dashboard-up", "dq-check"]}.items():
             with self.subTest(job=job):
                 found = targets(job)
                 positions = [found.index(t) for t in order]
@@ -136,7 +136,7 @@ class WorkflowTests(unittest.TestCase):
     def test_actions_are_pinned(self):
         """By commit, with the version in a comment, and one version of each in these files."""
         seen = {}
-        for path in [*sorted((ROOT / ".github/workflows").iterdir()), ROOT / ".github/actions/stack/action.yml"]:
+        for path in [*sorted((ROOT / ".github/workflows").iterdir()), *sorted((ROOT / ".github/actions").glob("*/action.yml"))]:
             for uses, comment in USES.findall(path.read_text()):
                 if uses.startswith("./"):
                     continue
@@ -144,7 +144,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertRegex(comment, r"^ # v\d+\.\d+\.\d+$")
                 action, _, commit = uses.partition("@")
                 self.assertEqual(seen.setdefault("/".join(action.split("/")[:2]), (commit, comment)), (commit, comment))
-        self.assertEqual(len(seen), 6)
+        self.assertEqual(len(seen), 5)
 
     def test_no_checkout_keeps_the_token(self):
         for path in sorted((ROOT / ".github/workflows").iterdir()):

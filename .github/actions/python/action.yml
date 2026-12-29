@@ -1,0 +1,9 @@
+# The Python that runs the pipeline: the one of this project's images, whose build has a signed statement of origin,
+# and not the runner's, which has none (python_base/runner.sh). It is brought by digest, before the way out is closed.
+name: Python
+description: The CPython of the images, by digest
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash python_base/runner.sh

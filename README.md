@@ -196,6 +196,7 @@ make dq-history ARCHIVE_ONLY=1  # the same, with main's CI runs from the archive
 make dq-report            # the history as one HTML page, data/quality_report.html: no server, script or network
 make dq-report ARCHIVE=dir  # the same from a clone of the quality-history branch alone, without a lakehouse
 make dashboard-up         # optional and experimental: the same history in a dashboard at http://localhost:8501
+make dq-fetch             # what dq-history and dq-check read from GitHub, alone: with QUALITY_GITHUB=fetched they then need no network or token
 make dq-check             # check the snapshot, the history, the archive, the report and the dashboard against their sources (run the two above first)
 make dq-archive-verify    # clone the quality-history branch and verify it (hashes, GitHub digests, snapshots, add-only commits)
 make dq-archive-test      # self-test of the archive on temporary repositories

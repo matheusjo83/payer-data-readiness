@@ -11,6 +11,7 @@ mounts and limits of docker-compose.yml with docker-compose.probe.yml, in a Comp
 removes at the end. It needs the project's ports free."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -252,7 +253,17 @@ class Probe:
 
 
 def step_problems() -> list[str]:
-    found = [f"{host}:{port} answers" for host, port in OUTSIDE if reaches((host, port), 3)]
+    """Asked by a process that has loaded PyArrow, the one library whose build nobody has shown: what it can reach and read
+    is what every step that computes can, for they all have this shell (scripts/test_ci_supply.py)."""
+    import pyarrow
+    library = Path(pyarrow.lib.__file__)
+    loaded = sorted({line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines() if "libarrow" in line})
+    print(f"  pyarrow {pyarrow.__version__}, {library.name} {hashlib.sha256(library.read_bytes()).hexdigest()}, {len(loaded)} of its libraries")
+    found = [f"{name} is of another place" for name in loaded if library.parent != Path(name).parent]
+    found += [f"there is ~/{name}" for name in (".netrc", ".git-credentials", ".config/gh/hosts.yml") if (Path.home() / name).exists()]
+    headers = subprocess.run(["git", "config", "--get-regexp", r"^http\..*extraheader$"], cwd=ROOT, capture_output=True, text=True).stdout
+    found += ["git has a credential"] if headers else []
+    found += [f"{host}:{port} answers" for host, port in OUTSIDE if reaches((host, port), 3)]
     with socket.create_server(("127.0.0.1", 0)) as server:
         if not reaches(server.getsockname()):
             found.append("this machine does not answer")

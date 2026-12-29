@@ -3,9 +3,11 @@ snapshots alone, the same bytes each time, and each kind of defect in the page n
 
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -117,6 +119,41 @@ class Report(unittest.TestCase):
         for low, high, log in ((0, 0, False), (5, 5, False), (100, 100, False), (0.97, 0.99, False), (3, 1e6, False), (-2, 4, False), (1, 1, True), (7, 90000, True)):
             marks = qr.ticks(low, high, log)
             self.assertTrue(marks[0] <= low and marks[-1] >= high and 2 <= len(marks) <= 8 and marks == sorted(set(marks)), (low, high, marks))
+
+
+class FromFiles(unittest.TestCase):
+    """The history is computed without network or token, from what `fetch` kept."""
+
+    def test_the_same_answers_and_no_other(self):
+        def answer(self, path):
+            if path == "gone":
+                raise urllib.error.HTTPError(path, 404, "Not Found", None, None)
+            return {"path": path}
+        with tempfile.TemporaryDirectory() as temp, patch.object(qh, "FETCHED", Path(temp)):
+            with patch.object(qh.GitHub, "json", answer), patch.object(qh.GitHub, "download", lambda self, i: b"zip %d" % i):
+                live = qh.Fetching("o/r", "token")
+                self.assertEqual((live.json("runs?page=1"), live.download(7)), ({"path": "runs?page=1"}, b"zip 7"))
+                self.assertRaises(urllib.error.HTTPError, live.json, "gone")
+            with patch.dict("os.environ", {"QUALITY_GITHUB": "fetched", "GITHUB_REPOSITORY": "o/r"}), \
+                    patch.object(qh, "token", side_effect=AssertionError("asked for the token")), \
+                    patch("socket.socket.connect", side_effect=AssertionError("used the network")):
+                kept = qh.client()
+                self.assertEqual((kept.json("runs?page=1"), kept.download(7)), ({"path": "runs?page=1"}, b"zip 7"))
+                with self.assertRaises(urllib.error.HTTPError) as gone:
+                    kept.json("gone")
+                self.assertEqual(gone.exception.code, 404)
+                self.assertRaisesRegex(RuntimeError, "not brought", kept.json, "runs?page=2")
+                self.assertRaisesRegex(RuntimeError, "not brought", kept.download, 8)
+
+    def test_what_has_the_token_loads_only_pythons_library(self):
+        code = ("import sys; sys.path.insert(0, 'scripts'); import quality_history, quality_archive; "
+                "print([m for m in sys.modules if 'site-packages' in (getattr(sys.modules[m], '__file__', None) or '')])")
+        done = subprocess.run([sys.executable, "-S", "-c", code], cwd=qr.ROOT, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "[]"), done.stderr)
+
+    def test_the_ends_of_the_rebuilt_runs(self):
+        self.assertEqual(qh.rebuilt_ends([("b", "reports", 9), ("a", "reports", 2), ("c", "snapshot", 1), ("d", "reports", 5)]), [2, 9])
+        self.assertEqual((qh.rebuilt_ends([("a", "reports", 2)]), qh.rebuilt_ends([])), ([2], []))
 
 
 if __name__ == "__main__":

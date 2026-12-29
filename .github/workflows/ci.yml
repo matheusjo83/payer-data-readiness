@@ -497,11 +497,17 @@ jobs:
         shell: bash scripts/ci_offline.sh {0}
         run: make dq-snapshot
 
-      # This step and the last check are the ones with network and a token (read-only): they read the runs of main.
-      # What they run is this repository's; no service is given the token.
-      - name: Data quality history
+      # The only step after the way out is closed with network and a token (read-only): it reads the runs of main. It runs
+      # this repository's scripts and Python's own library, and computes nothing; the next ones read the files it leaves.
+      - name: Runs of main, from GitHub
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        run: make dq-fetch
+
+      - name: Data quality history
+        env:
+          QUALITY_GITHUB: fetched
+        shell: bash scripts/ci_offline.sh {0}
         run: make dq-history
 
       # The run's results as one page: it has no script and asks for nothing outside itself.
@@ -514,10 +520,11 @@ jobs:
         shell: bash scripts/ci_offline.sh {0}
         run: make dashboard-up
 
-      # The history is compared with the runs on GitHub, listed and downloaded again.
+      # The history is compared with the runs on GitHub, listed and downloaded a second time by dq-fetch.
       - name: Quality snapshot, history, report and dashboard against their sources
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          QUALITY_GITHUB: fetched
+        shell: bash scripts/ci_offline.sh {0}
         run: make dq-check
 
       - name: What the job used

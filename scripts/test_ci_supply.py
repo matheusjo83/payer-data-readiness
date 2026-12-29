@@ -289,17 +289,21 @@ class Isolation(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*(networks|ports|volumes|mem_limit|pids_limit|cap_\w+|security_opt|read_only|tmpfs|cpus|privileged):")
 
     def test_after_the_way_out_is_closed(self):
-        """Every step of the heavy jobs that works on data has the shell without network, but the two named here, which read GitHub."""
+        """Every step of the heavy jobs that works on data has the shell without network, but the one named here, which reads GitHub
+        and computes nothing."""
         action = yaml.safe_load((ROOT / ".github/actions/stack/action.yml").read_text())["runs"]["steps"]
         jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
         closed = next(i for i, s in enumerate(action) if s.get("name", "").startswith("Close the way out"))
         self.assertFalse([s["name"] for s in action[:closed] if "make " in s.get("run", "") or "compose create" in s.get("run", "")])
         offline = "bash scripts/ci_offline.sh {0}"
         steps = action[closed + 1:] + [s for j in ("data", "provider-api", "prior-auth", "validation", "closing") for s in jobs[j]["steps"]]
-        online = ["Data quality history", "Quality snapshot, history, report and dashboard against their sources"]
+        online = ["Runs of main, from GitHub"]
         network = [s["name"] for s in steps if "make " in s.get("run", "") and s.get("shell") != offline]
         self.assertEqual(network, online)
         self.assertEqual([s["name"] for s in steps if "token" in str(s.get("env", "")).lower()], online)
+        self.assertEqual([s["run"] for s in steps if s.get("name") in online], ["make dq-fetch"])
+        self.assertEqual([s["name"] for s in steps if s.get("env", {}).get("QUALITY_GITHUB") == "fetched"],
+                         ["Data quality history", "Quality snapshot, history, report and dashboard against their sources"])
         # The order in both places: rules, firewall and stand-ins before anything starts.
         for where in (action, jobs["inputs"]["steps"]):
             text = next(s["run"] for s in where if s.get("name", "").startswith("Close the way out"))
@@ -397,9 +401,31 @@ class Isolation(unittest.TestCase):
         """The Python that runs the pipeline on GitHub has the version of the one in this project's images."""
         ours = set(re.findall(r"cpython-(3\.\d+\.\d+)", (ROOT / "fhir/gateway/Dockerfile").read_text() + (ROOT / "dashboard/Dockerfile").read_text()))
         self.assertEqual(len(ours), 1)
-        asked = [v for p in (ROOT / ".github").glob("**/*.yml") for v in re.findall(r"python-version: *[\"']?([^\"'\s]+)", p.read_text())]
-        self.assertTrue(asked)
-        self.assertEqual(set(asked), ours)
+        workflows = "".join(p.read_text() for p in (ROOT / ".github").glob("**/*.yml"))
+        self.assertNotRegex(workflows, r"actions/setup-python|python-version:")
+        # Whoever installs packages or runs a script of the project asks for it first.
+        for path in ("scale", "perf", "inferno", "ducklake-stress", "quality-history"):
+            text = (ROOT / f".github/workflows/{path}.yml").read_text()
+            for job in re.split(r"(?m)^  (?=[a-z-]+:$)", text.split("\njobs:\n")[1])[1:]:
+                if use := re.search(r"\bpip install|\bpython3? |\bmake ", job):
+                    self.assertIn("uses: ./.github/actions/python", job[:use.start()], path)
+        stack = (ROOT / ".github/actions/stack/action.yml").read_text()
+        self.assertLess(stack.index("uses: ./.github/actions/python"), stack.index("uses: ./.github/actions/wheels"))
+
+    def test_the_python_of_a_job_is_the_file_with_that_digest(self):
+        """python_base/runner.sh, with a `curl` that gives another file: nothing is put in the PATH."""
+        address = re.search(r"https:\S*cpython-\S+", (ROOT / "fhir/gateway/Dockerfile").read_text())[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp, "bin")
+            tools.mkdir()
+            (tools / "curl").write_text('#!/bin/sh\necho "$@" > "$SAID"\nwhile [ "$1" != --output ]; do shift; done\necho other > "$2"\n')
+            (tools / "curl").chmod(0o755)
+            env = {"PATH": f"{tools}:/usr/bin:/bin", "RUNNER_TEMP": tmp, "GITHUB_PATH": f"{tmp}/path", "SAID": f"{tmp}/said"}
+            done = subprocess.run(["bash", str(ROOT / "python_base/runner.sh")], env=env, capture_output=True, text=True)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("FAILED", done.stdout)
+            self.assertIn(address, Path(tmp, "said").read_text())
+            self.assertFalse(Path(tmp, "path").exists() or Path(tmp, "python").exists())
 
     def test_our_images_take_files_only_by_digest(self):
         """What a Dockerfile brings in: a download with its checksum, another image by digest or one of its own stages."""

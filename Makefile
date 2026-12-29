@@ -229,6 +229,9 @@ dq-history: ## Collect the quality snapshots (the archive branch, CI runs of mai
 	$(PY) scripts/quality_history.py collect $(if $(ARCHIVE_ONLY),--archive-only)
 	cd dbt && env -u GITHUB_TOKEN dbt build --profiles-dir . -s quality_runs quality_history assert_quality_history_unique
 
+dq-fetch: ## Bring from GitHub what dq-history and dq-check read, alone: the token and the network are only here, and no library but Python's own; run those two with QUALITY_GITHUB=fetched (writes data/quality_history/)
+	$(PY) scripts/quality_history.py fetch
+
 dq-report: ## Write the quality report, the history as one static HTML page without scripts or network (after dq-history; ARCHIVE=dir makes it from a clone of the quality-history branch alone; writes data/quality_report.html)
 	$(PY) scripts/quality_report.py $(if $(ARCHIVE),--archive $(ARCHIVE))
 
