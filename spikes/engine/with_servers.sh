@@ -33,6 +33,8 @@ git -C "$root" archive HEAD | tar x -C "$out"
 git -C "$root" rev-parse HEAD > "$out/commit"
 [ "$4" = - ] || cp "$4"/{ducklake,postgres_scanner}.duckdb_extension "$out/home/.duckdb/extensions/v$version/linux_amd64/"
 cp -r "$5"/{terminology,sof_tests} "$out/data/"
+# The packages already built, if they are here: `make` checks their digests, and would build them all again without them.
+[ ! -d "$root/data/wheels" ] || cp -r "$root/data/wheels" "$out/data/"
 ln -s /synthea/fhir "$out/data/synthea/fhir"
 printf '#!/bin/sh\nexec %s -m dbt.cli.main "$@"\n' "$python" > "$out/bin/dbt"
 printf '#!/bin/sh\nexec %s "$@"\n' "$python" > "$out/bin/python"
