@@ -22,7 +22,7 @@ make wheels-prove   # builds each one twice, in two directories, and compares th
 - **The same bytes.** Two builds in two directories are equal, or their compiled code is equal and only the list of libraries, where the build tool writes the directory, differs.
   The digest in the manifest is of the build in the fixed directory.
 - **DuckDB** has DuckLake and the PostgreSQL extension inside, so nothing is downloaded when it runs. Its OpenSSL and libpq are the last corrections of the series that DuckDB names.
-  It needs 10 GB of memory and most of the time above. In six queries it took the same time as the published package, within 5%, with the same answers.
+  Its build takes up to 10 GB of memory and most of the time above: with 16 GB, run nothing else large meanwhile. In six queries it took the same time as the published package, within 5%, with the same answers.
 - **PyYAML is built without its optional native part.** It then uses its own code in Python.
 - **The system they need:** Linux on x86-64 with Python 3.12, and glibc 2.38 or later (Ubuntu 24.04, Debian 13). Airflow's image is older and takes the published files of
   cffi and DuckDB; it is not in the baseline.

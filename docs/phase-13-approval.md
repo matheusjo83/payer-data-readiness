@@ -12,8 +12,9 @@ The *computational baseline* is the data pipeline, the FHIR interfaces and their
 | The scale campaign at 1x, 10x and 30x, on the candidate | **yes** | the release rule asks for it, and memory and time change with the engine |
 | Which generator and which engine the baseline has | **yes** | everything after it is measured on them |
 | ~~The rule for programs without proof of their build~~ ([adopted](provenance-policy-proposal.md)) | no longer | contract 3.0.0 has it |
-| The identities of what is trusted, and one approval for each of the 19 packages and two extensions of level P3 | **yes** | the policy asks for a person's decision on each |
-| The three base images, whose build statement nobody signed | **yes** | level P4 |
+| The identities of what is trusted, and the approval of what stays at level P3: PyArrow in the pipeline, the only one that can have it | **yes** | the policy asks for a person's decision on each |
+| ~~The three base images, whose build statement nobody signed~~ | no longer | replaced by two whose build is attested |
+| The libraries inside HAPI's package, and four packages of the dashboard: only their publishers vouch for them, and they serve on the network | **yes** | P3 does not cover them ([ways to separate them](provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)) |
 | Inventory, scan and individual decisions of the baseline, with that rule | **yes** | the contract has only been run on a pilot |
 | Protection of `main` | no: it blocks the *merge* | it changes who can merge, and not what is computed |
 | CI under 20 minutes | no | an improvement |
@@ -129,8 +130,7 @@ DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one k
 
 ### What ties the evidence to the candidate
 
-The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the twelve packages built here; the versions of the engine, the catalog and the
-extensions; the fingerprint of the data at each factor; the version of the rules; and one run number for the three factors. `scripts/campaign_gate.py DIR SHA` checks them.
+The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the twelve packages built here; the versions of the engine, which has its extensions inside, and of the catalog; the fingerprint of the data at each factor; the version of the rules; and one run number for the three factors. `scripts/campaign_gate.py DIR SHA` checks them.
 The control has the same SHA and differs only in the engine's version.
 
 **What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. The content that was

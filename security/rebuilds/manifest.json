@@ -214,7 +214,7 @@
   },
   "cryptography": {
    "file": "cryptography-51.0.1-cp312-abi3-linux_x86_64.whl",
-   "sha256": "b5b20fd36c377d79ab8fb027b099e657e8c8ec42d3af00ec7e8fee93568f2876",
+   "sha256": "bc11bb7acd0de3f0be47e76354a04dcf3ec2e4dc8a0a2ffaa6916791ad7c1f34",
    "license": "Apache-2.0 OR BSD-3-Clause",
    "about": "Rust, with OpenSSL inside; its libraries are listed here with their licences.",
    "libraries": [
@@ -264,7 +264,7 @@
   },
   "duckdb": {
    "file": "duckdb-2.0.1-cp312-abi3-linux_x86_64.whl",
-   "sha256": "f0a0d4de655da62690d72ea5a0faeb9d7c4ee5664bc39fe536be8f11a7af4c98",
+   "sha256": "3abcd772eb3172111046853beeee746f84f05db5afef29dc3b292ad974643539",
    "license": "MIT",
    "about": "With DuckLake, the PostgreSQL extension, OpenSSL and PostgreSQL's client library inside: nothing is downloaded when it runs.",
    "libraries": [

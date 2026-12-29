@@ -693,7 +693,7 @@ One batch of corrections that change the content, made and tested here before an
 | PostgreSQL's image | the official one with changes, 665 MB | built from source on a base with only the C library, 50 MB. No package manager, Perl, OpenSSL, ICU or XML library |
 | Gateway | the official Python image, 223 MB | the same base and an attested CPython, 100 MB |
 | Dashboard | 1.05 GB | the same base, 650 MB |
-| FHIR servers | HAPI's image, 1.81 GB | HAPI's package on an attested image of Java, 1.1 GB, without the test page and the server of tools |
+| FHIR servers | HAPI's image, 1.81 GB | HAPI's package on an attested image of Java, 1.1 GB, without the test page, the page of the OpenAPI description and the server of tools |
 | DuckDB | the published package, and two extensions downloaded | one package built here, with the extensions inside |
 
 - **Existing volumes of PostgreSQL keep working.** The data, the order of 60,000 mixed strings and the replication slot are the same, and the earlier image reads the volume back. PostgreSQL warns that the C library's
@@ -703,3 +703,4 @@ One batch of corrections that change the content, made and tested here before an
 - **PyArrow 27 is above the limit that Streamlit declares** (below 27). The dashboard's 43 series show the same as before with it.
 - **The scanner knows less about the new base:** its publisher lists only what it corrected. So the base's libraries were compared also by their upstream versions, and that comparison is
   what the report of high findings counts.
+- **The scanner does not open compiled JavaScript.** The dashboard's is compared by Streamlit's published list of versions, and the report counts it. The FHIR servers no longer serve any page of a browser.

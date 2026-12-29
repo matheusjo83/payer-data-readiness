@@ -33,8 +33,10 @@ USER 65532:65532
 # The server writes its indexes under this directory.
 WORKDIR /app
 COPY --from=parts --chown=65532:65532 /new/ /app/
+# No page of the OpenAPI description: what it loads in a browser is taken out.
+ENV HAPI_FHIR_OPENAPIENABLED=false SPRINGDOC_SWAGGERUI_ENABLED=false SPRINGDOC_APIDOCS_ENABLED=false
 ENTRYPOINT ["java", "--class-path", "/app/main.war", "-Dloader.path=main.war!/WEB-INF/classes/,main.war!/WEB-INF/,/app/extra-classes", \
             "org.springframework.boot.loader.PropertiesLauncher"]
 LABEL org.opencontainers.image.title="HAPI FHIR JPA server, modified by payer-data-readiness" \
-      org.opencontainers.image.description="HAPI's v8.12.0-2 with other versions of some libraries, without its test page and its server of tools" \
+      org.opencontainers.image.description="HAPI's v8.12.0-2 with other versions of some libraries, without its test page, its OpenAPI page and its server of tools" \
       org.opencontainers.image.licenses="Apache-2.0"

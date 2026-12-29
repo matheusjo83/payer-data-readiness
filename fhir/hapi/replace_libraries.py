@@ -29,6 +29,8 @@ REMOVED_LIBRARIES = {
     # The test page and what its pages load in a browser.
     "hapi-fhir-testpage-overlay", "awesome-bootstrap-checkbox", "Eonasdan-bootstrap-datetimepicker", "jquery", "jstimezonedetect",
     "moment", "select2",
+    # The page of the OpenAPI description, which the image turns off, and libraries for a browser that nothing names.
+    "swagger-ui", "ace-builds", "bootstrap", "font-awesome", "popper.js",
     # The server of tools (Model Context Protocol).
     "mcp", "mcp-annotations", "mcp-core", "mcp-json-jackson2", "spring-ai-autoconfigure-mcp-server-common", "spring-ai-commons",
     "spring-ai-mcp", "spring-ai-mcp-annotations", "spring-ai-model", "spring-ai-starter-mcp-server", "spring-ai-template-st",

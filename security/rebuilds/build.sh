@@ -25,7 +25,8 @@ wheel() { pip wheel -q --no-deps --no-build-isolation --no-index -w /out "${1:-.
 openssl() {   # INPUT: static, with cryptography's authors' options and without the client of certificate management (CMP): nothing here uses it.
   unpack "$1" /tmp/openssl
   (cd /tmp/openssl
-   CFLAGS="-g0 -ffile-prefix-map=/tmp/openssl=." quiet ./Configure linux-x86_64 --prefix=/tmp/prefix --libdir=lib --openssldir=/etc/ssl \
+   # -O3 and -Wall are its own; naming CFLAGS takes them away.
+   CFLAGS="-Wall -O3 -g0 -ffile-prefix-map=/tmp/openssl=." quiet ./Configure linux-x86_64 --prefix=/tmp/prefix --libdir=lib --openssldir=/etc/ssl \
      no-shared no-module no-tests no-apps no-docs no-comp no-atexit no-cmp enable-ec_nistp_64_gcc_128
    quiet make -j"$jobs" build_libs
    quiet make install_dev)
