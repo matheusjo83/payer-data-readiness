@@ -15,7 +15,7 @@
 - Open the pull request as a **draft**: only the offline checks run, and `pipeline` fails on purpose.
   Marking it ready for review runs everything, with the scale benchmark at 1x, 10x and 30x.
 - Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
-  all offline, and `make security-contract-mutations` (1.5 minutes on 16 processors). All are in the job `offline` of the CI.
+  all offline, and `make security-contract-mutations` (1.5 minutes on 20 processors). All are in the job `offline` of the CI.
 - What was compared, how, and what was not: [equivalence matrix](../equivalence.md).
 - Evidence is in the user's local evidence directory, outside the repository.
 

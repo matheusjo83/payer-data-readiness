@@ -515,7 +515,7 @@ component for the pipeline or a release.
 
 - **Local only: no push, no CI, no campaign.** The user adopted the levels P1 to P4 and authorised the builds, the FHIR servers' image as a candidate, and Airflow outside the baseline.
 - **Contract 3.0.0.** The comparison with the source and the check of a publisher's signature are new programs of it. 149 negative controls, one or more for each condition, and
-  275 planted defects, all noticed, in one consolidated run of a minute and a half on 16 processors. The controls found an error of mine: the result's format refused the names of the new reasons.
+  275 planted defects, all noticed, in one consolidated run of a minute and a half on 20 processors. The controls found an error of mine: the result's format refused the names of the new reasons.
 - **cffi, PyYAML and pydantic-core** are built from source without network, with the same digests in every build. In dbt, in the tokens and in the servers' checks they do what the published ones do; pydantic-core
   takes 0.095 s where the published one takes 0.089 s, in one short measurement. The build of cffi does not load on Airflow's older system, so that image takes the published one, and its build now fails if it does not load.
 - **pydeck removed.** The dashboard shows the same for the 43 series: 1,040 charts and 86 tables, no exception.
