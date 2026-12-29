@@ -24,6 +24,10 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
+- **Newest, 2026-12-29:** the [complete CI on `b049564`](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259) passed every functional job. Before the scale campaign, one batch of
+  corrections that change the content is needed (images and superseded packages), and then another complete CI. The review files of the decisions, approvals and alternatives are in the private evidence.
+  The contract cannot read the present form of GitHub's release attestations, and a P3 approval cannot be given to a program that serves on the network or holds keys: those need P1 or P2.
+
 Priorities the user set for the next session (2026-12-27), in this order:
 
 1. **Done here, not on GitHub:** the codes are checked by tx.fhir.org through `scripts/tx_proxy.py` ([plan](../phase-13-plan.md#preparation-with-network-work-without-it)).

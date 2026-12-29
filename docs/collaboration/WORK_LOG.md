@@ -526,3 +526,17 @@ component for the pipeline or a release.
   FHIR image and Airflow's recipe.
 - Not done: Airflow loading its DAGs; the high findings one by one; a check of the kinds of signature that Tomcat's and Debian's files have.
 - The base images' build statements were read: nobody signed them, so they are P4.
+
+## 2026-12-29 — Phase 13, round 12: the frozen candidate on GitHub, and what an approval still needs
+
+- `b049564` was pushed without force, and one complete CI ran on it by hand
+  ([52468784259](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259)): every functional job is green. `campaign` and `pipeline` are red
+  only because there is no evidence of the scale campaign. The draft's light run is as expected.
+- **The packages built here gave the same three digests on GitHub's machine**, and the other jobs took them from the cache after checking them again.
+- 26 min 38 s, against 23 min 35 s. The build of the packages is a new first stage of 127 s. The job `data` was slower in every step, and used 1.8 times the processor time for the
+  same work; the other two jobs with servers were not slower, so the machine is the likely cause. It was not shown.
+- Checked again on the candidate's own files: the FHIR package gives the same digest when it is built from nothing. The image does not, so a decision has to name the file.
+- The high findings were consolidated: 193 distinct, 134 of them excluded with evidence. The detail is private. **Some of the others have published corrections that change the content,
+  so a scale campaign on this commit would not serve the release.**
+- The publishers' attestations of 18 packages were verified. Of the 21 possible approvals of level P3 none is ready, and 10 already have a later version published.
+- Not done: scale, merge, any approval, identity or exception. The contract was not changed.
