@@ -61,8 +61,11 @@ class Pins(unittest.TestCase):
                 self.assertRegex(service["image"], r"@sha256:[0-9a-f]{64}$", name)
         for path in subprocess.run(["git", "ls-files", "*Dockerfile"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split():
             if not path.startswith("spikes/"):
-                for image in re.findall(r"^FROM (\S+)", (ROOT / path).read_text(), re.M):
-                    self.assertRegex(image, r"@sha256:[0-9a-f]{64}$", path)
+                stages = set()
+                for image, stage in re.findall(r"^FROM (\S+)(?: AS (\S+))?", (ROOT / path).read_text(), re.M):
+                    # A stage already defined in the same file is one of those images.
+                    self.assertTrue(image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
+                    stages.add(stage)
 
     def test_the_fhir_servers_have_no_way_out(self):
         whole = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
@@ -352,8 +355,6 @@ class Isolation(unittest.TestCase):
         for path in ("fhir/hapi", "fhir/gateway", "legacy_db", "dashboard", "airflow"):
             text = re.sub(r"\\\n\s*", "", (ROOT / path / "Dockerfile").read_text())
             stages = set(re.findall(r"^FROM \S+ AS (\S+)", text, re.M))
-            for image in re.findall(r"^FROM (\S+)", text, re.M):
-                self.assertTrue(image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
             for options in re.findall(r"^ADD (.*)$", text, re.M):
                 self.assertRegex(options, r"^--checksum=sha256:[0-9a-f]{64} https://", path)
             for image in re.findall(r"^COPY --from=(\S+)", text, re.M):
