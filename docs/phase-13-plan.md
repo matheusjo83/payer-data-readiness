@@ -735,5 +735,17 @@ The CI makes it in each run, checks every value against gold and each chart of t
 - **Seen from inside each run:** only the local interface, no route to three outside addresses, no name resolved, no capability, no credential file, and nothing writable but its own output.
 - **What it embeds is loaded.** One of the embedded libraries with open findings is also compiled into PyArrow's main library, which the pipeline loads. So an answer for them cannot say that the library is not there: only that nothing here opens a connection through it.
 
-**The pipeline's Python is the machine's**, and not one of the project's images: `3.12` in the workflows, without the last number. The CI now writes which one it was, with its digest. Whether to fix the exact version is
-a decision to take before the scale campaign, because it changes a workflow.
+**The pipeline's Python is the machine's**, and not one of the project's images. The workflows now ask for the exact version of the images' (3.12.16), and the CI writes its digest. It is GitHub's build, without a proof of its
+origin that the contract has checked: it is in the scope, and still to be evaluated.
+
+**The complete CI on `4b1d81e`** ([run 52629171391](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52629171391), 33 minutes) **stopped at the job `inputs`**, so no functional job ran. A step still asked DuckDB to install its two extensions, which this project's
+build has inside; it tried to download them where there is no way out. The step now checks that they are inside, and a test reads the CI's steps for it.
+
+| Shown on GitHub before that | |
+|---|---|
+| The twelve packages | equal to the local ones. Ten, with DuckDB, were built in this run and again in the pull request's; two came from the cache of an earlier run, checked by digest |
+| Installed files, in Python and in the images | every one is the file that was built |
+| Images on the new bases | built, and started. Their own digests change at each build |
+| Isolation of the containers | every rule holds |
+
+**Tried here after the correction:** the slot drill, conformance, the lakehouse handed from one job to another (123 tables, the same after it is restored) and the scale benchmark's readings, all with the new images.

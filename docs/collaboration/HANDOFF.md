@@ -25,8 +25,8 @@ purpose, and does not block it.
 ### Next, each with its own approval
 
 - **Newest, 2026-12-29, round 14:** the static report, the scope (FHIR servers and dashboard apart, as experimental) and the comparison of PyArrow ([what and why](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)).
-  Nothing that computes changed since `2aa4b2f`. The user authorized one push to `phase-13-integration` and one complete CI by hand on the new frozen commit; the scale campaign waits for another approval.
-  Before the campaign, one decision: whether to fix the exact version of Python in the workflows.
+  Nothing that computes changed since `2aa4b2f`. The authorized push and complete CI were used on `4b1d81e`: the CI stopped at `inputs`, for a step that is corrected here and **not pushed**. Next, with the user's
+  approval: one push and one complete CI on the new commit, and then the scale campaign.
 - **Round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`: images on attested bases, PostgreSQL and twelve
   packages built from source ([what and why](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), [levels](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)), contract 3.1.0.
   That content was frozen at `2aa4b2f`.

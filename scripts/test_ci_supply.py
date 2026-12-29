@@ -393,6 +393,14 @@ class Isolation(unittest.TestCase):
         self.assertEqual(installed.extensions(), {"ducklake": "STATICALLY_LINKED", "postgres_scanner": "STATICALLY_LINKED"})
         self.assertEqual(json.loads((ROOT / "security/baseline.json").read_text())["baseline"]["extensions"], [])
 
+    def test_one_exact_python_everywhere(self):
+        """The Python that runs the pipeline on GitHub has the version of the one in this project's images."""
+        ours = set(re.findall(r"cpython-(3\.\d+\.\d+)", (ROOT / "fhir/gateway/Dockerfile").read_text() + (ROOT / "dashboard/Dockerfile").read_text()))
+        self.assertEqual(len(ours), 1)
+        asked = [v for p in (ROOT / ".github").glob("**/*.yml") for v in re.findall(r"python-version: *[\"']?([^\"'\s]+)", p.read_text())]
+        self.assertTrue(asked)
+        self.assertEqual(set(asked), ours)
+
     def test_our_images_take_files_only_by_digest(self):
         """What a Dockerfile brings in: a download with its checksum, another image by digest or one of its own stages."""
         for path in ("fhir/hapi", "fhir/gateway", "legacy_db", "dashboard", "airflow"):

@@ -577,4 +577,7 @@ component for the pipeline or a release.
 - **Correction of what was said before:** one library embedded in PyArrow is in its main library too, and not only in those for cloud storage. The pipeline's Python is not one of the evaluated images.
 - The contract did not change, so its 295 planted defects were not run again. Its own tests were.
 - Nothing in `dbt/`, `ingestion/`, `fhir/`, `legacy_db/`, the images or the locks changed since `2aa4b2f`.
-- Not done: the scale campaign; any approval, identity or exception.
+- **Complete CI on `4b1d81e`:** stopped at `inputs` ([what it showed, and the cause](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)). The mistake is from round 13, and the test that should have seen it did not read
+  the CI's own steps. Corrected here with that test; the parts that only the CI and the scale benchmark do with the new images were then tried locally.
+- The workflows ask for one exact Python, that of the images, and a test holds them to it.
+- Not done: a complete CI on the corrected commit; the scale campaign; any approval, identity or exception.
