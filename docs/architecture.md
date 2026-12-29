@@ -270,8 +270,8 @@ exported as a data-absent reason (`unknown`) instead of being left out.
 
 ## The FHIR API
 
-A HAPI FHIR server (`hapiproject/hapi:v8.12.0-2`, service `fhir-server`, profile `api` in
-`docker-compose.yml`) holds the gold resources, served at `http://localhost:8090/fhir` through a
+A HAPI FHIR server (`hapiproject/hapi:v8.12.0-2` with some of its libraries replaced, all by digest: `fhir/hapi/`;
+service `fhir-server`, profile `api` in `docker-compose.yml`) holds the gold resources, served at `http://localhost:8090/fhir` through a
 gateway that checks every caller's SMART access token (see [API security](#api-security-smart-on-fhir));
 the server itself has no port on the host. Since item 11.2 both servers keep their data on
 PostgreSQL 16 (service `fhir-db`, one database per server, volume `fhir_db_data`, port 5435 on the

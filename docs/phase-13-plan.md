@@ -419,7 +419,7 @@ everything that uses DuckDB in the sandbox, in UTC, with 4 threads, 16 for files
 
 - The content of the 77 tables was not compared again with 1.5.6: that was done in E3, for 246 tables.
 - Two runs before it were not valid, for faults of the test's own set-up: the sandbox did not have Docker's address, so two checks could not kill a container. The checks were not changed.
-- **A limit:** the lock files leave dbt's native parser out. An installation from `requirements.txt`, as the Airflow image and a local one do, still brings it, and the project does not use it.
+- **A limit:** the lock files leave dbt's native parser out. An installation from `requirements.txt`, as a local one does, still brings it, and the project does not use it. The Airflow image did too, [until it was corrected](#airflows-image-2026-12-28).
 
 **Not shown:** S3, 10 and 30 times the volume, ARM64. The pins are a candidate's, not an approval.
 
@@ -535,6 +535,37 @@ expected: `campaign`, because there is no campaign of this content, and `pipelin
 No job waited more than 3 s, and the most memory used was 7.9 GB. It is one run of each, on machines that differ: the load of the claims took 77 s in one job and 128 s in another
 of the same run, so not all of the difference is ours. The goal of 20 minutes is not reached.
 
+### Questions and codes
+
+The 175 are *requests* of three runs of the validator. They are not codes, nor all of them questions about one:
+
+| | Samples of three guides | Prior authorization | Payer-to-Payer | Total |
+|---|---:|---:|---:|---:|
+| Requests, all answered | 136 | 35 | 4 | **175** |
+| ... without a code in them (the server's description, definitions) | 4 | 11 | 3 | 18 |
+| Questions about a code | 132 | 24 | 1 | **157** |
+| ... confirmed | 75 | 15 | 0 | **90** |
+| ... CPT, not in the server's part of it: *not checked* | 36 | 3 | 0 | **39** |
+| ... of a system that the server does not have: *not checked* | 21 | 6 | 1 | **28** |
+| ... answered as wrong | 0 | 0 | 0 | **0** |
+
+The validator asks for one code several times, with other parameters. Each distinct code was asked again on its own, once:
+
+| Distinct codes | In the resources | Confirmed | Not checked |
+|---|---:|---:|---:|
+| CPT | 10 | 1 | **9** (four questions each in the samples: 36, and one of them three times more in prior authorization) |
+| Systems the server does not have: NUBC revenue 6, NCPDP 4, X12 9, this project's own 1 | 20 | 0 | **20** |
+
+So **29 distinct codes are not checked** by anybody outside this project. After a first refusal the validator does not ask about the other codes of an X12 system, which the 28 do not show.
+None of the 29 is counted as valid: the summaries have them apart (`terminology_unverified`).
+
+**The 22 known errors** are one defect of HRex 1.1.0, once for each of the 22 members of the match request. The guide requires `Consent.policy.uri` to be one of two addresses of its
+page (`#regular`, 21 members; `#sensitive`, 1), and the validator looks for a definition there and finds none. The guide's own examples fail in the same way. The
+exception accepts only that message, in that element, with those two addresses; any other error fails the run.
+
+**Accepted** when no request was unavailable, refused or a server error; no code was answered as wrong; the codes that are not checked are listed by system; and there is no error but the known
+one. `scripts/ci_jobs.py` and `fhir/validate.py` apply it.
+
 ### Protection of `main` (proposal, not applied)
 
 | Rule of the ruleset | Value |
@@ -549,6 +580,45 @@ A draft cannot pass, as its `pipeline` fails. **Dependent branches:** the second
 for `main`, so what counts is the last step: the first one is merged last, with everything in it, or the second one changes its base
 to `main` after the first is merged. Changing the base starts no run, so one more commit, or closing and opening it, is needed for a
 new `pipeline`. Nothing goes to `main` on a check that ran on another base.
+
+### Inventory and static scan (2026-12-28)
+
+Of everything the candidate runs, on this computer and without network: the packages of the lock, four images, and what is compiled into DuckDB, its two extensions, PyArrow, NumPy,
+cryptography, PyYAML and the Rust packages. Grype 0.124.0 with the database of the same day and the KEV catalogue 2026.12.28; its four canaries were found first.
+**This is not an evaluation by the contract:** no finding was classified there, and nothing is approved. The reports are kept apart from this repository.
+
+| Findings (package and advisory) | Critical before | Critical now | KEV before | KEV now | Unknown severity now |
+|---|---:|---:|---:|---:|---:|
+| Python packages of the pipeline | 1 | 0 | 0 | 0 | 0 |
+| Gateways' image | 2 | 2 | 0 | 0 | 0 |
+| Dashboard's image | 14 | 2 | 0 | 0 | 0 |
+| FHIR servers' image | 25 | 5 | 1 | 0 | 0 |
+| Legacy database's image | 12 | 12 | 0 | 0 | 0 |
+| Compiled into the packages and extensions | 4 | 3 | 1 | 1 | 0 |
+
+What is left is 13 distinct critical ones, one of them KEV. By what they need:
+
+| | Distinct | What is missing |
+|---|---:|---|
+| Corrected in the source that was compiled, but with the old version number (the KEV) | 1 | a record that the version is not affected, with that evidence |
+| In a function that is not in the binary, by its symbols | 1 | a record that the component is absent |
+| In programs of the base images that nothing here starts, or in a use that does not exist here | 6 | an individual decision for each, or an image without them |
+| Without a corrected version, and not yet analysed | 4 | analysis, or the authors' correction. **Inconclusive: they block** |
+| Corrected by the authors, but not yet in the extension | 1 | a new version of the extension, or a rebuild. **Inconclusive: it blocks** |
+
+- **How it was corrected.** The dashboard moved to newer packages, and one that it never loads was removed. The FHIR servers run on an image of ours: HAPI's, by digest,
+  with the embedded web server and two system libraries replaced, also by digest (`fhir/hapi/`). HAPI's own newer image was scanned too, and had more findings.
+- **Coverage is by reading, not by the scanner alone.** One package had a library that neither the scanner nor the package's own SBOM names; it was found by listing the files. DuckDB's and PyArrow's
+  libraries are known from their source at the release and from texts in the binaries, so their confidence is medium.
+- **Airflow is outside.** Its image has 35 distinct critical findings and two KEV, nearly all in the base. It is an optional profile that neither the CI nor the campaign starts. The slim image of 3.4.1 has
+  6 and none, but not the database provider that this project needs. Until that is solved it cannot be in the baseline.
+
+### Airflow's image (2026-12-28)
+
+It installed `requirements.txt` and resolved the rest by itself, which brought dbt's second parser, a native program without proof. It now installs `requirements.lock`, by digest and without
+resolving anything. Checked in the built image, without network: its environment has the 65 packages of the lock and `pip`, and nothing else; no file of the parser is there; dbt reads the
+project's 396 nodes. **Not checked:** that Airflow itself loads the DAGs. The three manual workflows that did the same now use the lock.
+The image is not part of the campaign, but its files are outside the CI's light list, so by the gate's rule the change asks for a campaign of the new commit.
 
 ## 8. Programs of others without proof of their build
 

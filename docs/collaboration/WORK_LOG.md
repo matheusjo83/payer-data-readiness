@@ -494,3 +494,19 @@ component for the pipeline or a release.
 - Docker Desktop started as the last run ended and took the socket, so the run's containers were not removed. The script now sees this, says so and touches nothing.
 - Recorded the user's decisions on dbt and on the generator, and completed the provenance proposal. The rule in force is unchanged.
 - One push to pull request 54 and one complete CI by hand on `5210050`: every functional job passed, in 23.6 minutes. No third run. This entry is later than that commit, and changes only documents.
+
+## 2026-12-28 — Phase 13, round 10: the packages without proof, the scan, and the scale campaign prepared
+
+- **Local only: no push, no CI, no campaign.** The candidate changed, so the complete CI of `5210050` does not cover it.
+- Of the eight packages without any proof, three were removed or replaced by a pure version (psycopg-binary, watchdog, protobuf), pandas moved to an attested version, and PyArrow's
+  signatures were found verified for the pinned file. cffi was rebuilt twice with the same bytes and PyYAML works without its native part; both wait for a place for our files. pydantic-core is open.
+- Airflow's image installs the lock by digest, without dbt's native parser. That Airflow loads the DAGs was not checked.
+- Scanned what the candidate runs, without network. Published corrections were taken: cryptography, certifi, msgpack, PostgreSQL's image, and an image of ours for the FHIR servers.
+  Pillow was removed from the dashboard. 13 distinct critical findings are left to decide on ([counts](../phase-13-plan.md#inventory-and-static-scan-2026-12-28)).
+- The old and the new dashboard show the same for the 43 series of the real history: 1,040 charts and 86 tables, no exception.
+- The same code on DuckDB 1.5.6 and on 2.0.1 at 1x: 238 of 246 tables equal, the other 8 only in Splink's scores (2e-14 at the most).
+- The project with its servers on the new images: 18 of 18 steps, on `a2215c2`: 143, 175, 112, 107 and 12 checks, CDC, the incremental publication and both audits.
+  The 77 tables equal those of round 9 but for times, load identifiers and log positions. Two earlier runs were stopped by me, because the candidate had changed under them.
+- The 175 questions of the CI were reconciled with the distinct codes, each asked again once: 29 codes are not checked ([table](../phase-13-plan.md#questions-and-codes)).
+- `scale.yml` has a control: the same commit with only DuckDB changed. The gate refuses it as a campaign.
+- One commit was made while a test of the CI's supply failed: the test did not know a Dockerfile with stages of its own. It was corrected in the next one.

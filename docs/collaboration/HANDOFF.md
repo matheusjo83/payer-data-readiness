@@ -28,14 +28,15 @@ Priorities the user set for the next session (2026-12-27), in this order:
 
 1. **Done here, not on GitHub:** the codes are checked by tx.fhir.org through `scripts/tx_proxy.py` ([plan](../phase-13-plan.md#preparation-with-network-work-without-it)).
 2. **Done here:** the correction of the Subscriptions Backport package (`b7e6da0`) ran with the validator.
-3. **Done:** the second complete CI ([result](../phase-13-plan.md#the-second-complete-run-2026-12-28)), on the frozen candidate `5210050`. Only `campaign` and `pipeline` are red, as expected. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
+3. **Done, but for an earlier content:** the second complete CI ([result](../phase-13-plan.md#the-second-complete-run-2026-12-28)), on `5210050`. The candidate changed in round 10 and needs another one. Only `campaign` and `pipeline` are red, as expected. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
    check that ran and stopped at one message, for that package.
 4. The longest way of the CI: 23.6 minutes, for a goal of 20.
 5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
    a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
-6. A proposal of a provenance policy for programs of others.
-7. Prepare the scale campaign, the protection of `main` and the conclusion of both pull requests. Also open: the inventory of
-   the whole baseline and the expected identities (`security/contract/trust.json`).
+6. The [proposal](../provenance-policy-proposal.md) of a provenance policy is complete, with a simulated evaluation. It is not adopted.
+7. The scale campaign is [prepared](../phase-13-approval.md#the-control-and-the-candidate): a control with DuckDB 1.5.6 and then the candidate. Neither was started.
+8. Open: wheels of our own for cffi, PyYAML and pydantic-core; 13 critical findings to decide on; Airflow's image, outside the baseline; the expected identities
+   (`security/contract/trust.json`). What changes a file outside the CI's light list has to come before the campaign.
 
 Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
 attestation of its build); whether to protect `main`, which today requires no check.

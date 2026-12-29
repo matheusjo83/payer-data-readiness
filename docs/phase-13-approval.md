@@ -41,8 +41,55 @@ A change in anything the pipeline reads goes back to step 2.
 - Each factor has a job of its own with a limit of 6 hours. 30x takes hours, and it is the one that can run out of memory. A factor that fails is investigated; the
   campaign counts only if all of its jobs passed in one run.
 - Artifacts expire. The package `scale-evidence` is downloaded the same day and checked with `make evidence-verify` and `scripts/campaign_gate.py DIR SHA`.
-- With a new engine the same campaign on the old one is the reference: the published 1x, 10x and 30x figures are of other data (another time zone), so they are not one.
-- Every run enters the quality history, which only grows. There should be no trial runs.
+- Every run enters the quality history, which only grows, the control's too. There should be no trial runs.
+
+### The control and the candidate
+
+| | Candidate | Control |
+|---|---|---|
+| Commit | the frozen SHA | the same |
+| Inputs of `scale.yml` | `scales: 1 10 30`, `stage: candidate` | the same, with `stage: control` and `control: true` |
+| Difference | none | DuckDB 1.5.6, and the extensions that belong to it, in place of 2.0.1 (`scripts/scale_control.lock`) |
+| Counts for the gate | yes | no: it refuses another version than the lock's |
+
+- **Equal by construction:** the code, dbt's rules, the seeds, the canonical Synthea files, UTC, the change batch and the limits (70% of the memory for DuckDB, on
+  `ubuntu-24.04` with 4 processors). Each package records them, and both have to show the same `dataset.fingerprint` and `rules_version` at each factor.
+- **The runner's processor is not ours to choose.** With one engine and one code, the full build at 30x took from 206 to 307 s in three campaigns, on three models.
+- **The history is not a control.** One of the 24 Synthea files of the campaigns of v3.10.0 differs from the canonical one. They give durations, not results.
+- The two runs are of the same branch, so one starts **after the other ends**: a second one cancels the first. The control goes first: if it does not end, the harness is
+  wrong, and the candidate has not been spent.
+
+- **Tried here at 1x** (2026-12-28), in the sandbox, with the candidate's code and packages and only the engine changed. Both ran whole, before and after a change batch: 238 of 246 tables
+  are equal, and dbt's 402 results the same. The other 8 differ in Splink's scores, by 2e-14 at the most, and in no decision. So the control is feasible, and shows what to expect.
+
+| | Each campaign | Both |
+|---|---:|---:|
+| Jobs | 3 factors and 2 short ones | 10 |
+| Machine time, as the last one | 43 min (1x 10, 10x 13, 30x 18 and the package) | about 90 min |
+| Whole run | about 20 min | about 40 min |
+| If a comparison of time has to be repeated | | 90 min more, once |
+
+| Risk | What is known | What is done |
+|---|---|---|
+| Memory at 30x | peak of 9.0 to 9.9 GB with 1.5.6, on 16 GB. 2.0.1 has more threads for files | the limit of DuckDB stays; the lowest free memory is recorded |
+| Disk | 2 GB of Parquet and 1 GB of database at 30x; the runner has 14 GB or more | recorded at each step |
+| The code systems change by the week | the NDC directory | both in the same ISO week, or `terminology_week` in both |
+| A download fails | the extensions and the code systems are fetched | the job fails; it is run again whole, and never in part |
+
+**Stop, and do not repeat without a cause found:** a job that ends for lack of memory or passes 60 minutes; free memory under 1 GB; a failure other than the two known quality
+gates at 10x and 30x; a fingerprint or rules that differ between the two.
+
+**Accepted** when, at each factor:
+
+1. every job passed in one run, `make evidence-verify` holds, and `scripts/campaign_gate.py DIR SHA` accepts the candidate and refuses the control;
+2. data, rules and row counts are the same in both, the current state equals PostgreSQL's, and the identity decisions are equal. Scores may differ as in the
+   [matrix](equivalence.md), and are listed;
+3. the same quality gates pass and fail in both;
+4. the peak memory of the full build is at most 12 GB, and at most 25% above the control's;
+5. the full build takes at most 1.5 times the control's. Between 1.2 and 1.5 it is reported; above 1.5 both are repeated once, and the medians decide.
+
+**What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. So what may still
+change has to be decided before: the wheels of ours for cffi, PyYAML and pydantic-core, a newer base image, and a correction of a finding.
 
 ## Protection of `main`
 
@@ -81,7 +128,7 @@ Never a squash or a rebase: the evidence names commits, and those hashes have to
 
 - [ ] One frozen SHA, with the versions and digests of everything that is used
 - [ ] Complete CI green on it, `campaign` and the codes included, and again on `main` after the merge
-- [ ] Every code question answered: none unavailable or refused. Codes of systems the server does not have are listed as not checked
+- [ ] Every code question answered ([criteria](phase-13-plan.md#questions-and-codes)): none unavailable or refused. Codes of systems the server does not have are listed as not checked
 - [ ] The [matrix](equivalence.md) with no row under *Not shown* that the baseline depends on; identity decisions equal; score differences reported and explained
 - [ ] The scale campaign complete, compared with a control on the same data
 - [ ] The contract evaluated on that SHA: no critical that applies, no inconclusive unknown, no KEV match, provenance by the rule that was adopted
