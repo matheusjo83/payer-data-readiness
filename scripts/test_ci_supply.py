@@ -38,12 +38,18 @@ class Pins(unittest.TestCase):
         self.assertEqual(len(lines), len(locked), "a line that is not name==version --hash=sha256:digest, or a package twice")
         for name, version in re.findall(r"^([\w-]+)(?:\[\w+\])?==(\S+)$", (ROOT / "requirements.txt").read_text(), re.M):
             self.assertEqual(locked.get(name.lower()), version, name)
-        self.assertIn("psycopg-binary", locked)
+        # Native copies of other libraries that nothing here needs (docs/provenance-policy-proposal.md).
+        for path in (".", "fhir/gateway", "dashboard"):
+            self.assertFalse({"psycopg-binary", "watchdog"} & campaign_gate.locked(ROOT / path / "requirements.lock").keys(), path)
         self.assertFalse([n for n in locked if n.startswith("dbt") and "parser" in n])
 
     def test_the_ci_installs_only_the_lock(self):
         action = (ROOT / ".github/actions/stack/action.yml").read_text()
         self.assertEqual(re.findall(r"pip install.*", action), ["pip install --no-deps --require-hashes -r requirements.lock"])
+        # The manual workflows too. scale.yml may run an earlier version, which has no lock of its own.
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            for line in re.findall(r"^.*pip install .*$", path.read_text(), re.M):
+                self.assertTrue("--no-deps --require-hashes -r requirements.lock" in line, f"{path.name}: {line.strip()}")
 
     def test_images_by_digest(self):
         for name, service in COMPOSE.items():
@@ -326,6 +332,7 @@ class Isolation(unittest.TestCase):
         self.assertLess(step["run"].index("start"), step["run"].index("check"))
 
     def test_our_images_install_only_locked_packages(self):
+        self.assertIn("--no-deps --require-hashes -r /tmp/requirements.lock", (ROOT / "airflow/Dockerfile").read_text())
         for path in ("fhir/gateway", "dashboard"):
             dockerfile = (ROOT / path / "Dockerfile").read_text()
             self.assertIn("--no-deps --require-hashes", dockerfile)

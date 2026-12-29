@@ -3,7 +3,7 @@
 #
 #   spikes/engine/with_servers.sh OUTPUT SYNTHEA PACKAGES EXTENSIONS REFERENCE
 #
-# The arguments are those of isolated_pipeline.sh. The services are the project's, in a Compose project of their own with new
+# The arguments are those of isolated_pipeline.sh; PACKAGES/lib has libpq, for a system without it. The services are the project's, in a Compose project of their own with new
 # volumes: they need the project's ports and container names free. The images have to be there. Everything that uses DuckDB runs in the
 # sandbox, without network: it reaches the services' ports and nothing else (ports.py), and Docker, because the checks restart containers.
 set -euo pipefail
@@ -53,7 +53,7 @@ python3 "$root/spikes/engine/ports.py" outside "$out/ports" "$bridge" & ports=$!
 python3 "$root/spikes/sandbox/run.py" --name servers --cpus 6 --memory 6G --tasks 2048 --disk 14G --tmp 1G --seconds 3000 \
   --ro "$out/passwd:/etc/passwd" --ro "$out/hosts:/etc/hosts" --ro "$root/spikes/engine:/work" --ro "$2:/synthea" --ro "$3:/env" --ro /run/docker.sock:/run/docker.sock \
   --rw "$out:$out" --chdir "$out" --report "$out/run.json" \
-  --env HOME="$out/home" --env TZ=UTC --env PATH="$out/bin:/usr/bin" --env PYTHONPATH=/work/hook:/env --env PYTHONDONTWRITEBYTECODE=1 \
+  --env HOME="$out/home" --env TZ=UTC --env PATH="$out/bin:/usr/bin" --env PYTHONPATH=/work/hook:/env --env LD_LIBRARY_PATH=/env/lib --env PYTHONDONTWRITEBYTECODE=1 \
   --env DBT_SEND_ANONYMOUS_USAGE_STATS=false --env DO_NOT_TRACK=1 --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
   --env DOCKER_HOST=unix:///run/docker.sock --env CONNECTIONS_LOG="$out/connections.jsonl" --env CONNECTION_DEFAULTS="{$limits}" \
   -- /usr/bin/python3 /work/ports.py inside "$out/ports" /usr/bin/python3 /work/servers_run.py

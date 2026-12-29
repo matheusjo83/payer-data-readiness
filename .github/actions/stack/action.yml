@@ -30,7 +30,10 @@ runs:
 
     - name: Install Python dependencies
       shell: bash
-      run: pip install --no-deps --require-hashes -r requirements.lock
+      run: |
+        pip install --no-deps --require-hashes -r requirements.lock
+        # The runner's own libpq, of its PostgreSQL packages: without it psycopg does not load.
+        python -c "import psycopg; print('psycopg', psycopg.__version__, psycopg.pq.__impl__, 'libpq', psycopg.pq.version())"
 
     # What is pinned (scripts/ci_inputs.json). A cache is not trusted: every file is checked where it is used.
     - name: Restore the inputs

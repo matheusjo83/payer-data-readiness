@@ -3,7 +3,8 @@
 duckdb==2.0.1
 dbt-core==1.12.5
 dbt-duckdb==1.11.0
-psycopg[binary]==3.3.6
+# With the system's libpq (Debian and Ubuntu: apt install libpq5), and not the copies of psycopg[binary].
+psycopg==3.3.6
 # Identity resolution (dbt Python model gold.identity_matches_splink).
 splink==5.0.0
 pyarrow==26.0.1

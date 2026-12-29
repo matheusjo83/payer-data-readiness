@@ -6,6 +6,8 @@ USER root
 RUN mkdir /opt/pipeline-venv && chown airflow:0 /opt/pipeline-venv
 USER airflow
 
-COPY requirements.txt /tmp/requirements.txt
+# The CI's own list, by version and digest and without dbt's native parser: nothing is resolved here. libpq is this image's.
+COPY requirements.lock /tmp/requirements.lock
 RUN python -m venv /opt/pipeline-venv \
-    && /opt/pipeline-venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+    && /opt/pipeline-venv/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.lock \
+    && /opt/pipeline-venv/bin/python -c "import psycopg, dbt.cli.main"

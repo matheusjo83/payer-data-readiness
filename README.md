@@ -126,7 +126,8 @@ catalog, Parquet data), **dbt** (transformations, tests, lineage),
 
 ## Quickstart
 
-Requirements: Docker, Python 3.11+, Java 17+ (for Synthea), `make`.
+Requirements: Docker, Python 3.11+, Java 17+ (for Synthea), `make` and PostgreSQL's client library
+(`libpq`; on Debian and Ubuntu, `apt install libpq5`).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate

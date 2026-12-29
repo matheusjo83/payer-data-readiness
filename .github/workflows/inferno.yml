@@ -79,7 +79,7 @@ jobs:
           key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        run: pip install --no-deps --require-hashes -r requirements.lock
 
       - name: Runner
         run: |

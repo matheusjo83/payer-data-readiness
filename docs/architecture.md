@@ -144,7 +144,7 @@ All DAGs start paused. Design choices:
 
 - **Airflow only orchestrates.** Tasks call the same scripts and `dbt build` used by `make`,
   through `BashOperator`. The loaders and dbt run in their own virtualenv inside the image, so
-  their dependencies never conflict with Airflow's. Versions are pinned in `requirements.txt`,
+  their dependencies never conflict with Airflow's. Versions are pinned in `requirements.lock`, by digest,
   because the host and the container write the same lakehouse with the same DuckDB (and DuckLake
   extension) version.
 - **dbt builds one at a time.** Until the move to DuckLake, every task that wrote the lakehouse

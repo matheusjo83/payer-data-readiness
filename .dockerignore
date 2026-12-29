@@ -1,6 +1,6 @@
 # Build context of the images built from the repository root: airflow/Dockerfile
-# needs requirements.txt, dashboard/Dockerfile the dashboard and the lakehouse connection.
+# needs requirements.lock, dashboard/Dockerfile the dashboard and the lakehouse connection.
 *
-!requirements.txt
+!requirements.lock
 !dashboard/
 !ingestion/lakehouse.py
