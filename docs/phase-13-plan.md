@@ -739,7 +739,8 @@ The CI makes it in each run, checks every value against gold and each chart of t
 baseline. The workflows now bring the CPython of the project's images, by the same digest (`python_base/runner.sh`), whose build is attested. The whole pipeline gives the same tables with both.
 
 **The token of GitHub and the computation are apart.** Two steps of the closing job loaded DuckDB and PyArrow with network and a read-only token. `make dq-fetch` now brings what they read, with Python's own library alone, and they run like the
-others, without network or token. The probe of the isolation (`scripts/ci_isolation.py step`) runs in a process that has PyArrow loaded. **The scale benchmark still computes with network**, without the token.
+others, without network or token. The steps that load PyArrow do not have Docker either, which could start a container with any network: none of them uses it.
+The probe of the isolation runs in a process that has PyArrow loaded, in the same shell. **The scale benchmark still computes with network**, without the token.
 
 **PyArrow 27.0.0 of two builders:** the published file and Arch Linux's signed package, on the same Python with everything else equal. Of 246 tables, counted before and after the changes, 137 are equal row by row and 61 differ only in times and
 identifiers of the run; the other 48 are the raw FHIR input, compared by their number of rows. It shows the same results for this pipeline, and not that the published file was built from its source.

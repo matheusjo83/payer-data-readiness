@@ -138,7 +138,7 @@ runs:
 
     - name: Ingest into bronze
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      shell: bash scripts/ci_offline.sh {0}
+      shell: bash scripts/ci_offline.sh --without-docker {0}
       run: make ingest
 
     # Pushes the CDC slot past its WAL cap and checks the alert, the loss and the
@@ -154,7 +154,7 @@ runs:
     # the reports: later steps run dbt on selections, which overwrite run_results.json.
     - name: dbt build
       if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
-      shell: bash scripts/ci_offline.sh {0}
+      shell: bash scripts/ci_offline.sh --without-docker {0}
       run: make dbt
 
     - name: Publish to the FHIR servers

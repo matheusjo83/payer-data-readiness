@@ -252,9 +252,9 @@ class Probe:
         self.say("processors: the limit is there", done.stdout.split()[:1] == ["400000"])
 
 
-def step_problems() -> list[str]:
-    """Asked by a process that has loaded PyArrow, the one library whose build nobody has shown: what it can reach and read
-    is what every step that computes can, for they all have this shell (scripts/test_ci_supply.py)."""
+def step_problems(with_docker: bool = True) -> list[str]:
+    """Asked by a process that has loaded PyArrow, the one library whose build nobody has shown. The steps that load it have
+    the shell without Docker, where this is asked too (scripts/test_ci_supply.py)."""
     import pyarrow
     library = Path(pyarrow.lib.__file__)
     loaded = sorted({line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines() if "libarrow" in line})
@@ -277,8 +277,8 @@ def step_problems() -> list[str]:
         found.append("it runs as root")
     if "NoNewPrivs:\t1" not in Path("/proc/self/status").read_text():
         found.append("it may gain privileges")
-    if docker("version", check=False).returncode:
-        found.append("Docker does not answer")
+    if (docker("version", check=False).returncode == 0) != with_docker:
+        found.append("Docker does not answer" if with_docker else "Docker answers")
     return found + [f"it is given {n}" for n in ("GITHUB_TOKEN", "GH_TOKEN", "ACTIONS_RUNTIME_TOKEN") if os.environ.get(n)]
 
 
@@ -297,7 +297,7 @@ def firewall() -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("config", "probe", "containers", "step", "firewall"))
+    ap.add_argument("command", choices=("config", "probe", "containers", "step", "step-without-docker", "firewall"))
     ap.add_argument("--project", default="pdr-isolation-probe", help="Compose project of the stand-ins")
     args = ap.parse_args()
     if args.command == "probe":
@@ -307,7 +307,8 @@ def main() -> int:
     if args.command == "config":
         problems = config_problems(json.loads(docker("compose", *PROFILES, "config", "--format", "json").stdout))
     else:
-        problems = {"containers": containers_problems, "step": step_problems, "firewall": firewall}[args.command]()
+        problems = {"containers": containers_problems, "step": step_problems, "step-without-docker": lambda: step_problems(False),
+                    "firewall": firewall}[args.command]()
     print("\n".join(problems) or "Every rule holds")
     return 1 if problems else 0
 

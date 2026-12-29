@@ -298,12 +298,26 @@ class Isolation(unittest.TestCase):
         offline = "bash scripts/ci_offline.sh {0}"
         steps = action[closed + 1:] + [s for j in ("data", "provider-api", "prior-auth", "validation", "closing") for s in jobs[j]["steps"]]
         online = ["Runs of main, from GitHub"]
-        network = [s["name"] for s in steps if "make " in s.get("run", "") and s.get("shell") != offline]
+        computing = "bash scripts/ci_offline.sh --without-docker {0}"
+        network = [s["name"] for s in steps if "make " in s.get("run", "") and s.get("shell") not in (offline, computing)]
         self.assertEqual(network, online)
         self.assertEqual([s["name"] for s in steps if "token" in str(s.get("env", "")).lower()], online)
         self.assertEqual([s["run"] for s in steps if s.get("name") in online], ["make dq-fetch"])
         self.assertEqual([s["name"] for s in steps if s.get("env", {}).get("QUALITY_GITHUB") == "fetched"],
                          ["Data quality history", "Quality snapshot, history, report and dashboard against their sources"])
+        # PyArrow is loaded by the targets below, and by no other: their steps do not have Docker, which none of them uses.
+        loads = {"fhir/reference_audit.py", "ingestion/load_terminology.py", "scripts/quality_history.py"}
+        code = {str(p.relative_to(ROOT)): p.read_text() for d in ("fhir", "ingestion", "scripts", "legacy_db") for p in (ROOT / d).rglob("*.py")
+                if not p.name.startswith("test_")}
+        elsewhere = {"scripts/ci_isolation.py", "scripts/quality_check.py", "scripts/scale_benchmark.py"}      # the probe, a program for the dashboard's container, the benchmark
+        self.assertEqual({p for p, text in code.items() if re.search(r"(?m)^\s*import pyarrow|to_arrow_table\(", text)}, loads | elsewhere)
+        self.assertFalse([p for p in loads if '"docker"' in code[p]])
+        targets = r"\bmake (ingest|dbt|fhir-reference-audit|dq-snapshot|dq-history|dq-report)\b"
+        apart = [s["name"] for s in steps if s.get("shell") == computing]
+        self.assertEqual(apart, [s["name"] for s in steps if re.search(targets, s.get("run", ""))])
+        self.assertEqual(len(apart), 8)
+        self.assertFalse([s["name"] for s in steps if s.get("name") in apart and s["run"].count("make ") != 1] if apart else ["none"])
+        self.assertIn("step-without-docker", next(s["run"] for s in jobs["inputs"]["steps"] if s.get("shell") == computing))
         # The order in both places: rules, firewall and stand-ins before anything starts.
         for where in (action, jobs["inputs"]["steps"]):
             text = next(s["run"] for s in where if s.get("name", "").startswith("Close the way out"))
@@ -311,10 +325,11 @@ class Isolation(unittest.TestCase):
 
     def test_the_wrapper(self):
         text = (ROOT / "scripts/ci_offline.sh").read_text()
-        for part in ("IPAddressDeny=any", "IPAddressAllow=127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16", "MemoryMax=", "TasksMax=", "--init-groups --no-new-privs", "MemorySwapMax=0"):
+        for part in ("IPAddressDeny=any", "IPAddressAllow=127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16", "MemoryMax=", "TasksMax=", "groups=--init-groups\n", '"$groups" --no-new-privs', "MemorySwapMax=0", "mount --bind /dev/null"):
             self.assertIn(part, text)
-        done = subprocess.run(["bash", "scripts/ci_offline.sh", "Makefile"], cwd=ROOT, env={"PATH": "/usr/bin:/bin", "GITHUB_TOKEN": "x"}, capture_output=True, text=True)
-        self.assertEqual((done.returncode, done.stderr), (1, "Not run: the step would have GITHUB_TOKEN\n"))
+        for option in ([], ["--without-docker"]):
+            done = subprocess.run(["bash", "scripts/ci_offline.sh", *option, "Makefile"], cwd=ROOT, env={"PATH": "/usr/bin:/bin", "GITHUB_TOKEN": "x"}, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (1, "Not run: the step would have GITHUB_TOKEN\n"))
 
     def test_the_validator_has_no_network(self):
         sys.path.insert(0, str(ROOT / "fhir"))

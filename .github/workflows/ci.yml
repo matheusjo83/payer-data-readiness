@@ -173,6 +173,10 @@ jobs:
           python security/rebuilds/installed.py extensions
           make conformance
 
+      - name: A step that loads PyArrow, without Docker either
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: python scripts/ci_isolation.py step-without-docker
+
       - name: Pack the NDC directory
         id: pack
         run: python scripts/ci_jobs.py pack inputs inputs.tar
@@ -264,7 +268,7 @@ jobs:
       # gateway and checked against gold and the reference contract. Blocking.
       - name: FHIR reference audit, initial publish
         timeout-minutes: 5
-        shell: bash scripts/ci_offline.sh {0}
+        shell: bash scripts/ci_offline.sh --without-docker {0}
         run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/initial
 
       - name: FHIR API checks (searches, Bulk $export)
@@ -280,15 +284,17 @@ jobs:
 
       # Item 11.2: gold rebuilt after the change batch, then published again: only the
       # changes are sent, a second publish sends nothing, and a HAPI restart keeps the data.
+      - name: Incremental dbt build
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make dbt
+
       - name: Incremental publish and HAPI restart
         shell: bash scripts/ci_offline.sh {0}
-        run: |
-          make dbt
-          make fhir-publish-check
+        run: make fhir-publish-check
 
       - name: FHIR reference audit, after the incremental publish and HAPI restart
         timeout-minutes: 5
-        shell: bash scripts/ci_offline.sh {0}
+        shell: bash scripts/ci_offline.sh --without-docker {0}
         run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/incremental
 
       - name: What the job used
@@ -494,7 +500,7 @@ jobs:
       # quality-snapshot artifact), the history of main's runs from GitHub with
       # this one, the static report, the dashboard, and the checks of all four.
       - name: Data quality snapshot
-        shell: bash scripts/ci_offline.sh {0}
+        shell: bash scripts/ci_offline.sh --without-docker {0}
         run: make dq-snapshot
 
       # The only step after the way out is closed with network and a token (read-only): it reads the runs of main. It runs
@@ -507,12 +513,12 @@ jobs:
       - name: Data quality history
         env:
           QUALITY_GITHUB: fetched
-        shell: bash scripts/ci_offline.sh {0}
+        shell: bash scripts/ci_offline.sh --without-docker {0}
         run: make dq-history
 
       # The run's results as one page: it has no script and asks for nothing outside itself.
       - name: Quality report
-        shell: bash scripts/ci_offline.sh {0}
+        shell: bash scripts/ci_offline.sh --without-docker {0}
         run: make dq-report
 
       # Optional and experimental (security/baseline.json). It is checked while it is here.
