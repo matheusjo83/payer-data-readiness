@@ -1,0 +1,23 @@
+{
+ "about": "Everything the rebuilds use from outside, by digest. Cargo.lock, inside pydantic-core's source, has the digest of each Rust library.",
+ "image": "python:3.12-trixie@sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31",
+ "files": {
+  "rust": {
+   "url": "https://static.rust-lang.org/dist/rust-1.88.0-x86_64-unknown-linux-gnu.tar.xz",
+   "sha256": "7b5437c1d18a174faae253a18eac22c32288dccfc09ff78d5ee99b7467e21bca",
+   "origin": "Rust's release, 1.88.0; its signature by the key 108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE was verified on 2026-12-28"
+  },
+  "maturin": {"pypi": "maturin==1.17.3", "file": "maturin-1.17.3-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl",
+   "sha256": "9b00f3605010486727a61e13927c01ea67f2028a1af50c6f72624c4726a4104f"},
+  "setuptools": {"pypi": "setuptools==80.9.0", "file": "setuptools-80.9.0-py3-none-any.whl",
+   "sha256": "062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922"},
+  "wheel": {"pypi": "wheel==0.45.1", "file": "wheel-0.45.1-py3-none-any.whl",
+   "sha256": "708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248"},
+  "cffi": {"pypi": "cffi==2.1.1", "file": "cffi-2.1.1.tar.gz",
+   "sha256": "dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be"},
+  "pyyaml": {"pypi": "pyyaml==6.0.3", "file": "pyyaml-6.0.3.tar.gz",
+   "sha256": "d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"},
+  "pydantic-core": {"pypi": "pydantic-core==2.46.5", "file": "pydantic_core-2.46.5.tar.gz",
+   "sha256": "10416c15b8839ecc4ef4d0885da76da6fd0f67333a0eb8aff6d93c4b8f2910fc"}
+ }
+}

@@ -30,7 +30,7 @@ x-gateway: &gateway
 services:
   legacy-db:
     <<: *database
-    build: ./legacy_db
+    build: {context: ./legacy_db, target: legacy}
     image: payer-legacy-db:16-wal2json
     container_name: payer-legacy-db
     # Logical decoding is required for log-based change data capture;
@@ -68,7 +68,8 @@ services:
   # Parquet under data/lakehouse/. Separate from the legacy source on purpose.
   lakehouse-catalog:
     <<: *database
-    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    build: {context: ./legacy_db, target: server}
+    image: payer-postgres:16
     container_name: payer-lakehouse-catalog
     environment:
       POSTGRES_DB: lakehouse
@@ -94,7 +95,8 @@ services:
     profiles: [api]
     # Also on the default network: the publication keeps its state here, through the port on the host.
     networks: [default, fhir-internal]
-    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    build: {context: ./legacy_db, target: server}
+    image: payer-postgres:16
     container_name: payer-fhir-db
     environment:
       POSTGRES_USER: hapi
@@ -168,7 +170,7 @@ services:
     <<: *gateway
     profiles: [api]
     networks: [default, fhir-internal]
-    build: ./fhir/gateway
+    build: {context: ./fhir/gateway, additional_contexts: {wheels: ./data/wheels}}
     image: payer-fhir-python:local
     container_name: payer-fhir-auth
     # Its keys, clients and grants are kept in the payer's database (schema smart_auth, item 10.1).
@@ -195,7 +197,7 @@ services:
     <<: *gateway
     profiles: [api]
     networks: [default, fhir-internal]
-    build: ./fhir/gateway
+    build: {context: ./fhir/gateway, additional_contexts: {wheels: ./data/wheels}}
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway-patient
     depends_on: [fhir-server, fhir-auth, legacy-db]
@@ -224,7 +226,7 @@ services:
     <<: *gateway
     profiles: [api]
     networks: [default, fhir-internal]
-    build: ./fhir/gateway
+    build: {context: ./fhir/gateway, additional_contexts: {wheels: ./data/wheels}}
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway
     depends_on: [fhir-server-provider, fhir-auth, legacy-db]
@@ -262,7 +264,7 @@ services:
     <<: *gateway
     profiles: [api]
     networks: [default, fhir-internal]
-    build: ./fhir/gateway
+    build: {context: ./fhir/gateway, additional_contexts: {wheels: ./data/wheels}}
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway-expiry
     depends_on: [fhir-server-provider, fhir-auth, legacy-db]
@@ -304,12 +306,14 @@ services:
       timeout: 5s
       retries: 10
 
+  # Not part of the baseline (security/baseline.json): local use only, started by its own profile and nothing else.
   airflow:
     networks: {default: {}, outside: {gw_priority: 1}}
     profiles: [airflow]
     build:
       context: .
       dockerfile: airflow/Dockerfile
+      additional_contexts: {wheels: ./data/wheels}
     image: payer-airflow:3.3.2
     container_name: payer-airflow
     # Run as the host user so files written to ./data and ./dbt keep their owner.

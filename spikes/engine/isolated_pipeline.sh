@@ -14,6 +14,9 @@
 # The code is the last commit's. The limits are the same for every run: 4 processors, 8 GB, 1,024 processes and
 # threads; each connection has 4 threads, 3 GB and, from DuckDB 2.0, 16 threads for files.
 set -euo pipefail
+# PYTHON_HOME: a Python of its own, for example the CI's version, with bin/ and lib/. Without it, the system's.
+python=/usr/bin/python3 own=()
+if [ -n "${PYTHON_HOME:-}" ]; then python=/python/bin/python3 own=(--ro "$(realpath "$PYTHON_HOME"):/python"); fi
 [ $# = 6 ] || { sed -n '2,17p' "${BASH_SOURCE[0]}"; exit 2; }
 root="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="$(realpath -m "$1")"
@@ -37,6 +40,6 @@ python3 "$root/spikes/sandbox/run.py" --name pipeline --cpus 4 --memory 8G --tas
   --ro "$stage:/project" --ro "$stage/passwd:/etc/passwd" --ro "$stage/hosts:/etc/hosts" --ro "$root/spikes/engine:/work" --ro "$2:/synthea" --ro "$3:/env" --ro "$4:/ext" \
   --ro "$5:/pg" --ro "$6:/reference" --rw "$out:/out" --chdir /out --report "$out/run.json" \
   --env HOME=/out/home --env TZ=UTC --env PYTHONPATH=/work/hook:/env --env PYTHONDONTWRITEBYTECODE=1 \
-  --env LD_LIBRARY_PATH=/pg/lib/x86_64-linux-gnu --env DBT_SEND_ANONYMOUS_USAGE_STATS=false --env DO_NOT_TRACK=1 \
+  --env LD_LIBRARY_PATH=/pg/lib/x86_64-linux-gnu:/python/lib --env DBT_SEND_ANONYMOUS_USAGE_STATS=false --env DO_NOT_TRACK=1 \
   --env CONNECTIONS_LOG=/out/connections.jsonl --env CONNECTION_DEFAULTS="{$limits}" \
-  -- /usr/bin/python3 /work/pipeline_run.py
+  "${own[@]}" -- "$python" /work/pipeline_run.py

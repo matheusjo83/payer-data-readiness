@@ -1,0 +1,18 @@
+# The Python packages this project builds from their authors' source (security/rebuilds/), before the lock is installed. Built
+# in a container without network and kept in the repository's cache. A file from the cache is not trusted: its digest is
+# checked here, and again by pip, because the lock names it. If the build gives another file, the job stops.
+name: Rebuilt packages
+description: Puts in data/wheels the packages that the lock files take from this project's own build
+runs:
+  using: composite
+  steps:
+    - name: Restore the rebuilt packages
+      id: kept
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: data/wheels
+        key: rebuilt-${{ hashFiles('security/rebuilds/*') }}
+
+    - name: Check them, or build them
+      shell: bash
+      run: python3 security/rebuilds/rebuild.py ensure

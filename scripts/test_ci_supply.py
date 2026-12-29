@@ -40,16 +40,16 @@ class Pins(unittest.TestCase):
             self.assertEqual(locked.get(name.lower()), version, name)
         # Native copies of other libraries that nothing here needs (docs/provenance-policy-proposal.md).
         for path in (".", "fhir/gateway", "dashboard"):
-            self.assertFalse({"psycopg-binary", "watchdog", "pillow"} & campaign_gate.locked(ROOT / path / "requirements.lock").keys(), path)
+            self.assertFalse({"psycopg-binary", "watchdog", "pillow", "pydeck"} & campaign_gate.locked(ROOT / path / "requirements.lock").keys(), path)
         self.assertFalse([n for n in locked if n.startswith("dbt") and "parser" in n])
 
     def test_the_ci_installs_only_the_lock(self):
         action = (ROOT / ".github/actions/stack/action.yml").read_text()
-        self.assertEqual(re.findall(r"pip install.*", action), ["pip install --no-deps --require-hashes -r requirements.lock"])
+        self.assertEqual(re.findall(r"pip install.*", action), ["pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock"])
         # The manual workflows too. scale.yml may run an earlier version, which has no lock of its own.
         for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
             for line in re.findall(r"^.*pip install .*$", path.read_text(), re.M):
-                self.assertRegex(line, r"--no-deps --require-hashes -r (requirements|scripts/scale_control)\.lock", f"{path.name}: {line.strip()}")
+                self.assertRegex(line, r"--no-deps --require-hashes (--find-links data/wheels/index\.html -r requirements|-r scripts/scale_control)\.lock", f"{path.name}: {line.strip()}")
         # The control changes the engine and nothing else, and the gate does not take it for the campaign.
         control, lock = campaign_gate.locked(ROOT / "scripts/scale_control.lock"), campaign_gate.locked()
         self.assertEqual(list(control), ["duckdb"])
@@ -339,7 +339,7 @@ class Isolation(unittest.TestCase):
         self.assertLess(step["run"].index("start"), step["run"].index("check"))
 
     def test_our_images_install_only_locked_packages(self):
-        self.assertIn("--no-deps --require-hashes -r /tmp/requirements.lock", (ROOT / "airflow/Dockerfile").read_text())
+        self.assertIn("--no-deps --require-hashes --find-links /tmp/wheels/index.html -r /tmp/requirements.lock", (ROOT / "airflow/Dockerfile").read_text())
         for path in ("fhir/gateway", "dashboard"):
             dockerfile = (ROOT / path / "Dockerfile").read_text()
             self.assertIn("--no-deps --require-hashes", dockerfile)
@@ -358,7 +358,9 @@ class Isolation(unittest.TestCase):
             for options in re.findall(r"^ADD (.*)$", text, re.M):
                 self.assertRegex(options, r"^--checksum=sha256:[0-9a-f]{64} https://", path)
             for image in re.findall(r"^COPY --from=(\S+)", text, re.M):
-                self.assertTrue(image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
+                # `wheels` is data/wheels: this project's own builds, and pip checks each one with the lock's digest.
+                own = image == "wheels" and "--require-hashes --find-links /tmp/wheels/index.html" in text
+                self.assertTrue(own or image in stages or re.search(r"@sha256:[0-9a-f]{64}$", image), f"{path}: {image}")
 
     def test_the_server_gets_only_the_libraries_named(self):
         """fhir/hapi: each library replaces one other version of itself, uncompressed; the rest of the package stays."""
@@ -381,6 +383,137 @@ class Isolation(unittest.TestCase):
                 Path(temp, wrong).write_bytes(b"x")
                 with self.assertRaises(SystemExit):
                     replace_libraries.replace(war, new, [Path(temp, wrong)])
+
+    def test_classes_that_nothing_uses_are_taken_out(self):
+        """fhir/hapi: the listed classes leave their library, and if anything else names one there is no new package."""
+        sys.path.insert(0, str(ROOT / "fhir/hapi"))
+        import replace_libraries as r
+
+        def compiled(*names):       # as a compiled class begins: its constants
+            return b"\xca\xfe\xba\xbe\0\0\0A" + (len(names) + 2).to_bytes(2, "big") + b"\x03\0\0\0\0" + b"".join(
+                b"\x01" + len(n).to_bytes(2, "big") + n.encode() for n in names)
+
+        def server(path, other):
+            jar = io.BytesIO()
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr("lib/gone/View.class", compiled("lib/gone/View"))
+                z.writestr("lib/Maker.class", compiled("()Llib/gone/View;"))
+                z.writestr("lib/Kept.class", compiled("lib/Kept"))
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("WEB-INF/lib/part-1.0.jar", jar.getvalue())
+                z.writestr("WEB-INF/classes/app/Main.class", compiled(other))
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(r, "UNUSED", {"part": {"lib/gone/": ("lib/Maker",)}}), \
+             patch.object(r, "UNCALLED", {"lib/Builder": "lib/"}):
+            old, new = Path(temp, "a.war"), Path(temp, "b.war")
+            for other, problems in (("lib/Kept", 0), ("[Llib/gone/View;", 1), ("lib/Builder", 1)):
+                server(old, other)
+                r.replace(old, new, [])
+                with zipfile.ZipFile(io.BytesIO(zipfile.ZipFile(new).read("WEB-INF/lib/part-1.0.jar"))) as jar:
+                    self.assertEqual(jar.namelist(), ["lib/Maker.class", "lib/Kept.class"])
+                self.assertEqual(len(r.still_named(new)), problems, other)
+            with patch.object(r, "UNUSED", {"part": {"lib/absent/": ()}}), self.assertRaises(SystemExit):
+                r.replace(old, new, [])
+
+
+class Baseline(unittest.TestCase):
+    """security/baseline.json: what is in, what is left out, and that what is left out does not come in by another door."""
+    def setUp(self):
+        self.scope = json.loads((ROOT / "security/baseline.json").read_text())
+        self.out = [s for o in self.scope["left_out"] for s in o["services"]]
+
+    def test_every_service_is_in_or_out(self):
+        self.assertEqual(sorted(self.scope["services"] + self.out), sorted(COMPOSE))
+        self.assertEqual(sorted(self.scope["locks"]), sorted(str(p.relative_to(ROOT)) for p in ROOT.glob("**/requirements.lock")
+                                                             if not {"data", ".venv"} & set(p.relative_to(ROOT).parts)))
+
+    def test_what_is_left_out_starts_only_by_its_own_profile(self):
+        for left in self.scope["left_out"]:
+            for name in left["services"]:
+                self.assertEqual(COMPOSE[name].get("profiles"), [left["profile"]], name)
+        for name in self.scope["services"]:
+            needs = COMPOSE[name].get("depends_on", [])
+            self.assertFalse(set(needs) & set(self.out), f"{name} needs something left out")
+            self.assertNotIn("airflow", COMPOSE[name].get("profiles", []))
+
+    def test_nothing_automatic_builds_or_starts_it(self):
+        for path in [*(ROOT / ".github").rglob("*.yml"), ROOT / "scripts/ci_images.sh", ROOT / "scripts/scale_benchmark.py"]:
+            self.assertNotRegex(path.read_text(), r"(?i)profile[= ]+airflow|airflow-up|airflow/Dockerfile|payer-airflow", path.name)
+        calls = [l for l in (ROOT / "Makefile").read_text().splitlines() if "airflow" in l and l.startswith("\t")]
+        self.assertTrue(all("--profile airflow" in l for l in calls))
+        self.assertNotRegex((ROOT / "Makefile").read_text(), r"(?m)^(?!airflow)[\w-]+:.*\bairflow-up\b(?!.*##)(?<!PHONY)")
+
+
+class Rebuilds(unittest.TestCase):
+    """security/rebuilds: what this project builds itself is what the lock files name, and nothing else is taken."""
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "security/rebuilds"))
+        import rebuild
+        self.rebuild, self.wheels = rebuild, rebuild.manifest()
+
+    def test_the_locks_name_the_rebuilt_files(self):
+        for path in json.loads((ROOT / "security/baseline.json").read_text())["locks"]:
+            for name, digest in re.findall(r"^([a-z0-9-]+)==\S+ --hash=sha256:([0-9a-f]{64})$", (ROOT / path).read_text(), re.M):
+                if name in self.wheels:
+                    self.assertEqual(digest, self.wheels[name]["sha256"], f"{path}: {name}")
+        self.assertLessEqual(set(self.wheels), set(campaign_gate.locked()))
+        for name, wheel in self.wheels.items():
+            self.assertEqual(wheel["file"].split("-")[1], campaign_gate.locked()[name])
+            self.assertTrue(wheel["license"])
+
+    def test_every_input_has_a_digest_and_an_origin(self):
+        self.assertRegex(self.rebuild.INPUTS["image"], r"@sha256:[0-9a-f]{64}$")
+        for name, item in self.rebuild.INPUTS["files"].items():
+            self.assertRegex(item["sha256"], r"^[0-9a-f]{64}$", name)
+            self.assertTrue(item.get("url", "").startswith("https://") or re.fullmatch(r"[\w-]+==[\w.]+", item["pypi"]), name)
+        self.assertEqual(set(self.wheels), set(self.rebuild.PACKAGES))
+
+    def test_the_build_has_no_network(self):
+        with patch.object(subprocess, "run") as run, tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(SystemExit):     # no wheel came out
+                self.rebuild.build("cffi", Path(temp), Path(temp, "out"), "/tmp/build")
+        command = run.call_args[0][0]
+        self.assertEqual(command[:4], ["docker", "run", "--rm", "--network=none"])
+        self.assertIn("--cap-drop=ALL", command)
+        self.assertIn("--read-only", command)
+
+    def test_a_file_with_another_digest_is_built_again_and_a_wrong_build_is_not_used(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target, made = Path(temp, "wheels"), Path(temp, "made.whl")
+            target.mkdir()
+            made.write_bytes(b"another file")
+            wheel = self.wheels["cffi"]
+            (target / wheel["file"]).write_bytes(b"changed in the cache")
+            self.assertEqual(set(self.rebuild.missing(target, self.wheels)), set(self.wheels))
+            with patch.object(self.rebuild, "DATA", Path(temp)), patch.object(self.rebuild, "fetch"), \
+                 patch.object(self.rebuild, "build", return_value=made):
+                self.assertEqual(self.rebuild.ensure(target), 1)
+            self.assertFalse((target / made.name).exists())
+            # Only what the manifest names stays for pip to find.
+            good = {"x": {"file": "x-1-py3-none-any.whl", "sha256": hashlib.sha256(b"x").hexdigest()}}
+            (target / "x-1-py3-none-any.whl").write_bytes(b"x")
+            with patch.object(self.rebuild, "manifest", return_value=good):
+                self.assertEqual(self.rebuild.ensure(target), 0)
+            self.assertEqual(sorted(p.name for p in target.iterdir()), ["index.html", "x-1-py3-none-any.whl"])
+            # Without its digest in the link, pip would prefer PyPI's file and then refuse it.
+            self.assertIn(f'href="x-1-py3-none-any.whl#sha256={good["x"]["sha256"]}"', (target / "index.html").read_text())
+
+    def test_a_download_with_another_digest(self):
+        with patch.object(self.rebuild.urllib.request, "urlopen") as opened:
+            opened.return_value.__enter__.return_value.read.return_value = b"wrong"
+            with self.assertRaises(SystemExit):
+                self.rebuild.download("https://files.example.invalid/x", "0" * 64)
+
+    def test_the_place_of_the_build_is_the_only_difference_forgiven(self):
+        with tempfile.TemporaryDirectory() as temp:
+            def wheel(name, place, code):
+                with zipfile.ZipFile(Path(temp, name), "w") as z:
+                    z.writestr("p/code.so", code)
+                    z.writestr("p-1.dist-info/sboms/p.json", f"built in {place}")
+                    z.writestr("p-1.dist-info/RECORD", name)
+                return self.rebuild.members(Path(temp, name), place)
+            self.assertEqual(wheel("a", "/one", b"same"), wheel("b", "/another", b"same"))
+            self.assertNotEqual(wheel("a", "/one", b"same"), wheel("b", "/another", b"other"))
 
 
 class Repeat(unittest.TestCase):

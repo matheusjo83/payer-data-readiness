@@ -157,7 +157,7 @@ class WorkflowTests(unittest.TestCase):
         """Neither here nor in the benchmark, the other workflow that a change of the pipeline starts."""
         for job in HELD:
             self.assertIn("needs.scope.outputs.held == 'false'", JOBS[job]["if"])
-        self.assertEqual({t for job in ("scope", "offline", "inputs", "pipeline") for t in targets(job)} &
+        self.assertEqual({t for job in ("scope", "wheels", "offline", "inputs", "pipeline") for t in targets(job)} &
                          {"up", "fhir-up", "synthea", "synthea-isolated", "seed", "ingest", "dbt", "fhir-publish", "dashboard-up"}, set())
         for path in sorted((ROOT / ".github/workflows").iterdir()):
             workflow = yaml.safe_load(path.read_text())
@@ -182,9 +182,12 @@ class WorkflowTests(unittest.TestCase):
         for job in HEAVY:
             self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), (["scope", "inputs", "synthea"], CONDITION))
         for job in ("synthea", "campaign"):
-            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), ("scope", CONDITION))
+            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), (["scope", "wheels"], CONDITION))
         self.assertNotIn("if", JOBS["offline"])
         self.assertNotIn("if", JOBS["inputs"])
+        # The packages built from source come first: every other job installs them.
+        self.assertNotIn("needs", JOBS["wheels"])
+        self.assertEqual((JOBS["offline"]["needs"], JOBS["inputs"]["needs"]), ("wheels", "wheels"))
 
     def test_the_reports_of_the_run(self):
         """The final artifact has what the jobs hand over, and each report comes from one job."""
@@ -304,7 +307,7 @@ class ResultTests(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertEqual(ci_jobs.result(needs, TX), [f"{job}: not among the jobs waited for"])
         self.assertEqual(ci_jobs.result(self.needs() | {"new": {"result": "success"}}, TX), ["new: not a job this program knows"])
-        self.assertEqual(len(ci_jobs.result({}, TX)), 10)
+        self.assertEqual(len(ci_jobs.result({}, TX)), 11)
 
     def test_a_scope_that_is_not_known(self):
         for outputs in ({}, None, {"full": "true"}, {"held": "false"}, {"full": "", "held": "false"}, {"full": "True", "held": "false"},

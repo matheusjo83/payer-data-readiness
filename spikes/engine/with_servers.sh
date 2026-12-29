@@ -8,6 +8,9 @@
 # volumes: they need the project's ports and container names free. The images have to be there. Everything that uses DuckDB runs in the
 # sandbox, without network: it reaches the services' ports and nothing else (ports.py), and Docker, because the checks restart containers.
 set -euo pipefail
+# PYTHON_HOME: a Python of its own, for example the CI's version, with bin/ and lib/. Without it, the system's.
+python=/usr/bin/python3 own=()
+if [ -n "${PYTHON_HOME:-}" ]; then python=/python/bin/python3 own=(--ro "$(realpath "$PYTHON_HOME"):/python"); fi
 [ $# = 5 ] || { sed -n '2,10p' "${BASH_SOURCE[0]}"; exit 2; }
 root="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="$(realpath -m "$1")"
@@ -30,8 +33,8 @@ git -C "$root" rev-parse HEAD > "$out/commit"
 cp "$4"/{ducklake,postgres_scanner}.duckdb_extension "$out/home/.duckdb/extensions/v$version/linux_amd64/"
 cp -r "$5"/{terminology,sof_tests} "$out/data/"
 ln -s /synthea/fhir "$out/data/synthea/fhir"
-printf '#!/bin/sh\nexec /usr/bin/python3 -m dbt.cli.main "$@"\n' > "$out/bin/dbt"
-printf '#!/bin/sh\nexec /usr/bin/python3 "$@"\n' > "$out/bin/python"
+printf '#!/bin/sh\nexec %s -m dbt.cli.main "$@"\n' "$python" > "$out/bin/dbt"
+printf '#!/bin/sh\nexec %s "$@"\n' "$python" > "$out/bin/python"
 chmod +x "$out/bin/"*
 echo "user:x:$(id -u):$(id -g)::$out/home:/bin/false" > "$out/passwd"
 echo "127.0.0.1 localhost" > "$out/hosts"
@@ -54,7 +57,7 @@ python3 "$root/spikes/engine/ports.py" outside "$out/ports" "$bridge" & ports=$!
 python3 "$root/spikes/sandbox/run.py" --name servers --cpus 6 --memory 6G --tasks 2048 --disk 14G --tmp 1G --seconds 3000 \
   --ro "$out/passwd:/etc/passwd" --ro "$out/hosts:/etc/hosts" --ro "$root/spikes/engine:/work" --ro "$2:/synthea" --ro "$3:/env" --ro /run/docker.sock:/run/docker.sock \
   --rw "$out:$out" --chdir "$out" --report "$out/run.json" \
-  --env HOME="$out/home" --env TZ=UTC --env PATH="$out/bin:/usr/bin" --env PYTHONPATH=/work/hook:/env --env LD_LIBRARY_PATH=/env/lib --env PYTHONDONTWRITEBYTECODE=1 \
+  --env HOME="$out/home" --env TZ=UTC --env PATH="$out/bin:/usr/bin" --env PYTHONPATH=/work/hook:/env --env LD_LIBRARY_PATH=/env/lib:/python/lib --env PYTHONDONTWRITEBYTECODE=1 \
   --env DBT_SEND_ANONYMOUS_USAGE_STATS=false --env DO_NOT_TRACK=1 --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
   --env DOCKER_HOST=unix:///run/docker.sock --env CONNECTIONS_LOG="$out/connections.jsonl" --env CONNECTION_DEFAULTS="{$limits}" \
-  -- /usr/bin/python3 /work/ports.py inside "$out/ports" /usr/bin/python3 /work/servers_run.py
+  "${own[@]}" -- "$python" /work/ports.py inside "$out/ports" "$python" /work/servers_run.py

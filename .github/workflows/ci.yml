@@ -27,6 +27,7 @@
 #                 nothing the heavy jobs read runs less than everything. In a draft
 #                 the heavy jobs, which run third-party servers and generators, are
 #                 held, and `pipeline` fails until it is marked ready for review
+#   wheels        the Python packages built from source here (security/rebuilds/)
 #   offline       every check without servers or data
 #   data          lakehouse, publication, Patient Access, CDC, incremental publish
 #   provider-api  Provider Access, Payer-to-Payer, API security
@@ -91,7 +92,19 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: python3 scripts/ci_jobs.py scope
 
+  # Built once and kept: the jobs after it find them in the cache.
+  wheels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/wheels
+
   offline:
+    needs: wheels
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -117,6 +130,7 @@ jobs:
   # What comes from outside, once per run, and the isolation tried with harmless stand-ins on a runner: no server,
   # generator or validator starts here. The jobs that need any of them wait for this one.
   inputs:
+    needs: wheels
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -168,7 +182,7 @@ jobs:
 
   # The generator runs once, in a container without network, and the other jobs take its files.
   synthea:
-    needs: scope
+    needs: [scope, wheels]
     if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -204,7 +218,7 @@ jobs:
   # The scale campaign is run by hand, once, on the candidate. Its evidence has to exist and to be of this
   # content: without it this job fails, and the run with it.
   campaign:
-    needs: scope
+    needs: [scope, wheels]
     if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -554,7 +568,7 @@ jobs:
   # Always runs and always reports, so requiring this check never leaves a pull request waiting for
   # a job that its changes did not need.
   pipeline:
-    needs: [scope, offline, inputs, synthea, campaign, data, provider-api, prior-auth, validation, closing]
+    needs: [scope, wheels, offline, inputs, synthea, campaign, data, provider-api, prior-auth, validation, closing]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -63,8 +63,10 @@ jobs:
             data/terminology/*.modified
           key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
 
+      - uses: ./.github/actions/wheels
+
       - name: Install Python dependencies
-        run: pip install --no-deps --require-hashes -r requirements.lock
+        run: pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock
 
       - name: Runner
         run: |

@@ -11,5 +11,7 @@ COPY --from=postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c966
     /usr/lib/x86_64-linux-gnu/libkeyutils.so.1 /usr/local/lib/
 RUN ldconfig
 COPY requirements.lock /tmp/requirements.lock
-RUN pip install --no-cache-dir --disable-pip-version-check --no-deps --require-hashes -r /tmp/requirements.lock \
+# cffi is this project's own build (security/rebuilds/), put in data/wheels by `make wheels`; the lock has its digest.
+COPY --from=wheels index.html cffi-*.whl /tmp/wheels/
+RUN pip install --no-cache-dir --disable-pip-version-check --no-deps --require-hashes --find-links /tmp/wheels/index.html -r /tmp/requirements.lock \
     && python -c "import psycopg; assert psycopg.pq.__impl__ == 'python', psycopg.pq.__impl__"

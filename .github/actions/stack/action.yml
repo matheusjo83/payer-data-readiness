@@ -28,10 +28,12 @@ runs:
         distribution: temurin
         java-version: "17"
 
+    - uses: ./.github/actions/wheels
+
     - name: Install Python dependencies
       shell: bash
       run: |
-        pip install --no-deps --require-hashes -r requirements.lock
+        pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock
         # The runner's own libpq, of its PostgreSQL packages: without it psycopg does not load.
         python -c "import psycopg; print('psycopg', psycopg.__version__, psycopg.pq.__impl__, 'libpq', psycopg.pq.version())"
 

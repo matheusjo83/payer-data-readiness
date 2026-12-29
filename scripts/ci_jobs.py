@@ -85,7 +85,7 @@ NDC = ["data/terminology/ndctext.zip", "data/terminology/ndctext.modified"]
 # Jobs that must run, or be held, with those of REPORTS.
 HEAVY = {"synthea", "campaign", "closing"}
 # Every job of the workflow but the one that asks for the result.
-ALWAYS = {"scope", "offline", "inputs"}
+ALWAYS = {"scope", "wheels", "offline", "inputs"}
 POSTGRES = ["docker", "compose", "exec", "-T", "lakehouse-catalog"]
 
 

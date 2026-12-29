@@ -164,6 +164,10 @@ jobs:
             data/terminology/*.modified
           key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
 
+      # An earlier version (pipeline_ref) installs its own requirements instead of the lock.
+      - uses: ./.github/actions/wheels
+        if: inputs.pipeline_ref == ''
+
       - name: Install Python dependencies
         env:
           REF: ${{ inputs.pipeline_ref }}
@@ -171,7 +175,7 @@ jobs:
         run: |
           if [ "$CONTROL" = true ] && [ -n "$REF" ]; then echo "::error::control and pipeline_ref are two different comparisons"; exit 1; fi
           # Another ref brings its own requirements, for which there may be no lock.
-          if [ -n "$REF" ]; then pip install -r requirements.txt; else pip install --no-deps --require-hashes -r requirements.lock; fi
+          if [ -n "$REF" ]; then pip install -r requirements.txt; else pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock; fi
           if [ "$CONTROL" = true ]; then pip install --no-deps --require-hashes -r scripts/scale_control.lock; fi
           python -c "import duckdb; print('duckdb', duckdb.__version__)"
 

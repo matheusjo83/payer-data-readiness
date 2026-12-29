@@ -9,7 +9,13 @@ FHIR_TX ?= https://tx.fhir.org
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: wheels wheels-prove ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+
+wheels:    ## The Python packages this project builds from their authors' source, in data/wheels: checked, or built in a container without network (needs Docker; about 2 minutes the first time)
+	$(PY) security/rebuilds/rebuild.py ensure
+
+wheels-prove: ## Build each of them twice, in two places, and compare the bytes
+	$(PY) security/rebuilds/rebuild.py prove
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d $(COMPOSE_UP) --wait legacy-db lakehouse-catalog
@@ -84,7 +90,7 @@ coverage:  ## Documentation and test coverage of the dbt models (writes dbt/targ
 	cd dbt && dbt docs generate --profiles-dir .
 	$(PY) scripts/dbt_coverage.py
 
-airflow-up:   ## Build and start Airflow (UI at http://localhost:8080)
+airflow-up: wheels   ## Build and start Airflow (UI at http://localhost:8080)
 	AIRFLOW_UID=$$(id -u) docker compose --profile airflow up -d $(COMPOSE_UP) airflow
 
 airflow-down: ## Stop Airflow (the legacy database keeps running)
@@ -114,7 +120,7 @@ fhir-validate-all: ## The five validations above in one HL7 validator run (loadi
 fhir-validate-gold: ## The three validations of samples of gold (CARIN, PDex, Provider Access) in one HL7 validator run; the messages of the exchanges apart, with fhir-validate-p2p and fhir-validate-prior-auth (Java)
 	$(PY) fhir/validate.py --ig carin-bb pdex provider-access --top 60 --tx $(FHIR_TX)
 
-fhir-up:   ## Start the HAPI FHIR servers (on PostgreSQL, fhir-db: their data kept across restarts), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
+fhir-up: wheels   ## Start the HAPI FHIR servers (on PostgreSQL, fhir-db: their data kept across restarts), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
 	mkdir -p data/fhir_auth/endpoints data/fhir_auth/gateway
 	docker compose --profile api up -d $(COMPOSE_UP) --force-recreate fhir-server fhir-server-provider fhir-auth fhir-gateway-patient fhir-gateway \
 		fhir-gateway-expiry

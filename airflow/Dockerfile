@@ -7,7 +7,10 @@ RUN mkdir /opt/pipeline-venv && chown airflow:0 /opt/pipeline-venv
 USER airflow
 
 # The CI's own list, by version and digest and without dbt's native parser: nothing is resolved here. libpq is this image's.
+# Three of them are this project's own builds (security/rebuilds/), put in data/wheels by `make wheels`.
+# This image is not part of the baseline (security/baseline.json).
 COPY requirements.lock /tmp/requirements.lock
+COPY --from=wheels index.html *.whl /tmp/wheels/
 RUN python -m venv /opt/pipeline-venv \
-    && /opt/pipeline-venv/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.lock \
+    && /opt/pipeline-venv/bin/pip install --no-cache-dir --no-deps --require-hashes --find-links /tmp/wheels/index.html -r /tmp/requirements.lock \
     && /opt/pipeline-venv/bin/python -c "import psycopg, dbt.cli.main"

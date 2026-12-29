@@ -1,6 +1,7 @@
 # The gateways' and the authorization server's packages, by version and digest, for Python 3.12 on
 # x86-64 Linux. Installed with --no-deps --require-hashes: nothing else comes along.
-cffi==2.1.1 --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf
+# cffi is this project's own build: security/rebuilds/manifest.json.
+cffi==2.1.1 --hash=sha256:5f7856af64bb71eef26d726e472f1f6960bc7a5d41701d1df61013161172c1e7
 cryptography==51.0.1 --hash=sha256:aed7bd2c5880af4e8dca50e56433c2f796a024fd6320f6eec904e228fccecae9
 psycopg==3.3.6 --hash=sha256:a1db9f7148b06a28606767efaca51fa6f9398c5c0a3810519be69d7000bdb631
 pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
