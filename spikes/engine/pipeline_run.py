@@ -91,10 +91,10 @@ def main() -> int:
         (OUT / name).mkdir(parents=True)
     subprocess.run(["cp", "-r", "/project", str(PROJECT)], check=True)
     version = subprocess.run([PY, "-c", "import duckdb; print(duckdb.__version__)"], capture_output=True, text=True, check=True).stdout.strip()
-    # Where INSTALL by name finds them, so that nothing has to be downloaded.
+    # Where DuckDB looks for them, so that nothing has to be downloaded. This project's own build has them inside.
     place = OUT / f"home/.duckdb/extensions/v{version}/linux_amd64"
     place.mkdir(parents=True)
-    for name in ("ducklake", "postgres_scanner"):
+    for name in ("ducklake", "postgres_scanner") if Path("/ext").is_dir() else ():
         subprocess.run(["cp", f"/ext/{name}.duckdb_extension", str(place)], check=True)
     (PROJECT / "data/synthea").mkdir(parents=True)
     (PROJECT / "data/synthea/fhir").symlink_to("/synthea/fhir")

@@ -100,6 +100,10 @@ gates at 10x and 30x; a fingerprint or rules that differ between the two.
 | Distance from a score to a threshold of a decision | must be **more than 1e-9** | otherwise the tolerance could hide a decision that changed. A closer one is listed and read |
 | Times of loading, run identifiers, positions in the log | not compared | they are of the run and not of the data |
 
+**Also asked by the user (2026-12-29):** no change in any identity decision and none in the pairs selected, one by one; the greatest numerical difference is recorded for each column
+and factor, also when it is within the tolerance; and the report says why 1e-9 is accepted when the greatest difference at 1x was 2e-14: the limit is what the number of terms at 30x allows, not what is
+expected. A difference above 1e-12 is explained in the report even if it is accepted.
+
 A difference above a tolerance is not accepted by widening it. Its cause is found, or the campaign is not accepted.
 
 ### Limits
@@ -125,13 +129,12 @@ DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one k
 
 ### What ties the evidence to the candidate
 
-The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the three packages built here; the versions of the engine, the catalog and the
+The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the twelve packages built here; the versions of the engine, the catalog and the
 extensions; the fingerprint of the data at each factor; the version of the rules; and one run number for the three factors. `scripts/campaign_gate.py DIR SHA` checks them.
 The control has the same SHA and differs only in the engine's version.
 
-**What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. What was still
-to change before it is done: this project's builds of three packages, the corrected images and the policy. A base image with a signed statement would be the next one, and would need a new campaign
-only if it is one of the pipeline's: the data pipeline runs on the runner's own Python.
+**What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. The content that was
+to change before it, the images and the packages built from source, changed in round 13.
 
 ## Protection of `main`
 

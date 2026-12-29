@@ -264,14 +264,14 @@
   },
   "duckdb": {
    "file": "duckdb-2.0.1-cp312-abi3-linux_x86_64.whl",
-   "sha256": "62be2291f3040fdebdc9ca3b3c1e99187685f8bd1ba77bee98e97455e10ad208",
+   "sha256": "f0a0d4de655da62690d72ea5a0faeb9d7c4ee5664bc39fe536be8f11a7af4c98",
    "license": "MIT",
    "about": "With DuckLake, the PostgreSQL extension, OpenSSL and PostgreSQL's client library inside: nothing is downloaded when it runs.",
    "libraries": [
     "croaring v4.7.1|Apache-2.0 OR MIT",
     "duckdb-postgres 8b9d0bbe|MIT",
     "ducklake 08089b16|MIT",
-    "libpq v18.4|PostgreSQL",
+    "libpq v18.7|PostgreSQL",
     "nanobind v3.1.0|BSD-3-Clause",
     "openssl v3.6.5|Apache-2.0",
     "brotli v1.1.0|MIT",

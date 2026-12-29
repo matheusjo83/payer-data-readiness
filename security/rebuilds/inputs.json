@@ -123,10 +123,10 @@
    "origin": "The commit that dbt-extractor's Cargo.lock names"
   },
   "postgresql": {
-   "url": "https://ftp.postgresql.org/pub/source/v18.4/postgresql-18.4.tar.bz2",
-   "file": "postgresql-18.4.tar.bz2",
-   "sha256": "81a81ec695fb0c7901407defaa1d2f7973617154cf27ba74e3a7ab8e64436094",
-   "origin": "For the client library in postgres_scanner: the version and the digest that its authors' build names"
+   "url": "https://ftp.postgresql.org/pub/source/v18.7/postgresql-18.7.tar.bz2",
+   "file": "postgresql-18.7.tar.bz2",
+   "sha256": "441dfae4280cae3e0425e5f876f80559fb0731c140f1aae22b3e5a54d0411bfd",
+   "origin": "For the client library in postgres_scanner: the last corrections of the series that its authors' build names"
   },
   "database-connector": {
    "url": "https://codeload.github.com/duckdb/database-connector/tar.gz/c305670b5729cc6dbda8d395eeb63b4d1487c064",

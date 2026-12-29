@@ -202,7 +202,7 @@ not reopened in the same process.
 1. **Before installing:** digests, signatures and attestations of the exact files, for this
    architecture. What was shown for one architecture is not used for another.
 2. **Extensions:** the files already verified go into a local directory, and are loaded from there.
-   The project's code calls `INSTALL`, which would look for them on the network: the run needs the local
+   (The project's code called `INSTALL` then; since round 13 the extensions are inside its own build of DuckDB.) The run needs the local
    directory as its repository, and `autoinstall_known_extensions` and `autoload_known_extensions`
    set to false.
 3. **Do those settings work?** With no network and an empty extension directory: a query that needs a
@@ -683,3 +683,23 @@ HAPI's image modified here is a candidate for the baseline, under the same rules
 [`security/baseline.json`](../security/baseline.json) lists what is in the baseline and what is left out, and a test compares it with Compose, the lock files and the workflows.
 **Airflow is out**: 35 distinct critical findings and two KEV in its base image, no provenance, and nobody has checked that it loads the DAGs. No workflow builds or starts it, no
 service of the baseline depends on it, and it starts only by its own profile. Its code and its image recipe stay, and still build.
+
+## 11. The images and packages of round 13 (2026-12-29)
+
+One batch of corrections that change the content, made and tested here before another complete CI and the scale campaign.
+
+| | Before | Now |
+|---|---|---|
+| PostgreSQL's image | the official one with changes, 665 MB | built from source on a base with only the C library, 50 MB. No package manager, Perl, OpenSSL, ICU or XML library |
+| Gateway | the official Python image, 223 MB | the same base and an attested CPython, 100 MB |
+| Dashboard | 1.05 GB | the same base, 650 MB |
+| FHIR servers | HAPI's image, 1.81 GB | HAPI's package on an attested image of Java, 1.1 GB, without the test page and the server of tools |
+| DuckDB | the published package, and two extensions downloaded | one package built here, with the extensions inside |
+
+- **Existing volumes of PostgreSQL keep working.** The data, the order of 60,000 mixed strings and the replication slot are the same, and the earlier image reads the volume back. PostgreSQL warns that the C library's
+  collation version changed (2.41 to 2.44); once per database, `REINDEX DATABASE name` and `ALTER DATABASE name REFRESH COLLATION VERSION` end the warning.
+- **Java 27 is not a release with long support.** The Java base with a signed statement and without open high findings has it. The free images of that publisher have only the latest version, so the base must be renewed at least
+  every six months. The publisher says that old digests stay available, without a formal guarantee, and it does not correct them. The alternative, Java 21 with long support, had 21 high findings on the day it was looked at (28 December).
+- **PyArrow 27 is above the limit that Streamlit declares** (below 27). The dashboard's 43 series show the same as before with it.
+- **The scanner knows less about the new base:** its publisher lists only what it corrected. So the base's libraries were compared also by their upstream versions, and that comparison is
+  what the report of high findings counts.

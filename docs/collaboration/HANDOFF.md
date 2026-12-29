@@ -24,9 +24,11 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
-- **Newest, 2026-12-29:** the [complete CI on `b049564`](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259) passed every functional job. Before the scale campaign, one batch of
-  corrections that change the content is needed (images and superseded packages), and then another complete CI. The review files of the decisions, approvals and alternatives are in the private evidence.
-  The contract cannot read the present form of GitHub's release attestations, and a P3 approval cannot be given to a program that serves on the network or holds keys: those need P1 or P2.
+- **Newest, 2026-12-29, round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`, and **not pushed**: images on attested bases, PostgreSQL and twelve
+  packages built from source ([what and why](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), [levels](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)), contract 3.1.0.
+  Next, each with the user's approval: push, one complete CI, then the scale campaign (control and candidate).
+- The first `make wheels` takes about 25 minutes and 10 GB of memory, for DuckDB. After that the files are checked and reused.
+- Before that, the [complete CI on `b049564`](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259) passed every functional job. It is of the earlier content.
 
 Priorities the user set for the next session (2026-12-27), in this order:
 
@@ -37,12 +39,12 @@ Priorities the user set for the next session (2026-12-27), in this order:
 4. The longest way of the CI: 23.6 minutes, for a goal of 20.
 5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
    a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
-6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.0.0). No artifact is approved, and `trust.json` is empty.
+6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.1.0). No artifact is approved, and `trust.json` is empty.
 7. The scale campaign is [prepared](../phase-13-approval.md#the-control-and-the-candidate): a control with DuckDB 1.5.6 and then the candidate. Neither was started.
-8. **Done here:** cffi, PyYAML and pydantic-core are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
+8. **Done here:** twelve packages are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
    `make fhir-up` and the CI do it by themselves. Airflow is outside the baseline (`security/baseline.json`).
-9. Open: the user's decisions on the [13 critical findings](../phase-13-plan.md#9-the-13-critical-findings-2026-12-28), with drafts in the private evidence; the high ones, not reviewed; the expected identities and
-   the approvals of level P3; the three base images, of level P4. None of them stops the push, the CI or the campaign. They stop the approval.
+9. Open, for the user: the critical items that are left (four in the FHIR servers' package and the known exploited one, all with evidence bound to the final files); exceptions for the high findings without a corrected version;
+   the identities for `trust.json`; and how to separate the dashboard and the FHIR servers' other libraries, which only their publishers vouch for. They stop the approval, not the push, the CI or the campaign.
 
 Decisions for the user: those of point 9; whether to protect `main`, which today requires no check.
 

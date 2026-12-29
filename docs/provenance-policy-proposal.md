@@ -1,6 +1,6 @@
 # Proposal: official programs without proof of their build
 
-**Status: adopted by the user on 2026-12-28, P3 with its five conditions, and implemented** in the contract 3.0.0
+**Status: adopted by the user on 2026-12-28, P3 with its five conditions, and implemented** in the contract 3.0.0 (now 3.1.0)
 ([ADR 0013](adr/0013-security-contract.md#four-levels-of-provenance)). What came of it is in [round 11](#round-11-the-policy-in-force-2026-12-28). The rest is the
 proposal as it was, with the counts of that day. **Adopting the policy approved no artifact.**
 
@@ -187,6 +187,46 @@ What is not a Python package:
 | Base images: `postgres`, `python`, HAPI's | **P4** | each has a build statement, and nobody signed it. **This blocks an approved baseline** |
 
 **In the evaluation, everything is still P4:** a level needs the identity in `trust.json`, which is empty until the user reviews them.
+
+## Round 13: fewer that depend on P3 (2026-12-29)
+
+P3 asks for runs without network, so what serves on the network cannot use it. The work of this round was to move packages and images to P1 and P2.
+
+| Level that the evidence supports | Packages before | Packages now |
+|---|---:|---:|
+| P1 | 0 | 0 |
+| P2 | 67 | 79 |
+| P3 | 19 | 4 |
+| P4 | 0 | 0 |
+
+There are 83 now and were 86, because the environments share more versions. Nine more are built here, and the three others that moved equal their source, one of them with one file explained.
+
+| What is not a Python package | Before | Now | Why |
+|---|---|---|---|
+| Base images | P4 | **P1 possible** | the C library's base and the Java base have a statement of their build, signed by the workflow that made them. The contract's own program verified it, for the image and for its x86-64 part, and refused another repository |
+| CPython in the gateways and the dashboard | part of a P4 image | **P1 possible** | its builder attests the build. Verified by the same program |
+| PostgreSQL and wal2json | P4 | **P2** | built here from their authors' source |
+| DuckDB's two extensions | P3 | **P2** | inside the DuckDB built here |
+| Tomcat's three libraries | P4 | **P2** | rebuilt without network, equal byte for byte |
+| Two Debian libraries in the FHIR image | P4 | gone | the new base has its own |
+| HAPI's own package | not counted apart | **P2 for its own part** | see [the rebuilds](../security/rebuilds/README.md#proofs-of-what-others-built) |
+| The other libraries inside HAPI's package | not counted apart | **publisher only** | Maven Central has their authors' signatures and no proof of the build |
+
+**What still depends on P3, and whether it can have it:**
+
+| | Where | Can P3 apply? |
+|---|---|---|
+| PyArrow | the pipeline, without network | possibly: it is the only one. It needs the complete inventory, a recorded run without network and answers for its open findings |
+| PyArrow, pandas, NumPy, Streamlit | the dashboard, which serves on the network | **no** |
+| The libraries inside HAPI's package | the FHIR servers, which serve on the network | **no** |
+
+**Ways to separate them, for the user to choose.** None was applied, and nothing was left out of the evaluation:
+
+1. **Dashboard:** the offline pipeline writes a static report with the same figures, and the page that serves it has no Python package. The dashboard would stay as an optional tool outside the baseline.
+2. **FHIR servers:** build the libraries of HAPI's package from source (hundreds), keep the servers out of the baseline as `pending`, or run the published data through a smaller server of the project's own.
+3. **PyArrow in the pipeline:** keep it with P3, or build it from source, which takes hours and dozens of libraries.
+
+**In the evaluation, everything is still P4**, because `trust.json` is empty until the user reviews the identities.
 
 ## Recommendation
 

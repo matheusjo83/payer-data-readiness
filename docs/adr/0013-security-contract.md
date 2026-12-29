@@ -1,6 +1,6 @@
 # ADR 0013: A security contract for the baseline, independent of the cloud
 
-- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user); not in operation: it is not a CI gate yet
+- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user), and on 2026-12-29 (contract 3.1.0: two more kinds of publisher's statement are read; no rule changed); not in operation: it is not a CI gate yet
 - **Date:** 2026-12-24
 - **Decided by:** Matheus Julio de Oliveira (the policy and the scope); the design below was prepared by Claude Code
 - **Implements:** item 13.3 of the [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline), its first part
@@ -59,6 +59,9 @@ by version and architecture, with the level each one is for. It is changed only 
 
 - **It is not renewed by itself.** The evidence has to be from the 30 days before the approval, so a new one needs new evidence.
 - **It holds in one context.** `--context` names where the evaluation holds: a CI, an account of a cloud. Nothing passes from one to another, and the final approval names it too.
+- **The publisher's statements that are read:** PyPI's attestation of a publication, GitHub's attestation of an immutable release in its two formats, DuckDB's signature
+  of an extension, and an OpenPGP signature next to the file, by the one key in `trust.json`. All of them show who published, and never the build. A key that expired or was revoked, a weak
+  digest, another file, repository, release or architecture are refused, each with its own test.
 - **No level releases a finding.** A critical one that applies, a KEV, an unknown one or an incomplete inventory block at every level.
 - **The program approves nothing.** The policy is in force; no artifact has been approved, and `trust.json` names nobody.
 
@@ -189,7 +192,8 @@ equivalence is explained in that file. A program that does not load is not a det
   digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
 - `executions` and `publications` are statements with evidence, like the others: the program does not watch the runs or look for new versions.
-- The base images carry a build statement that nobody signed, which is P4 here.
+- GitHub signs the statement of every release with the same certificate. The repository is taken from the signed text, not from the certificate.
+- A program that serves on the network cannot meet the conditions of P3. It needs P1 or P2, or it stays out.
 - Versions of Maven, RPM and Debian packages are not ordered here: for those, only the scanner
   decides, and advisories by library stay inconclusive.
 - One real artifact has been read, for two architectures, as a pilot. No release of the project has been

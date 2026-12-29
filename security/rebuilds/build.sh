@@ -130,7 +130,8 @@ case "$package" in
     echo "openssl v4.1.1|Apache-2.0" >> /out/libraries.txt ;;
   duckdb)
     # Its authors' engine, with DuckLake and the PostgreSQL extension inside the package: nothing is downloaded later, and nothing is
-    # loaded from a file. The versions are those that DuckDB 2.0.1 names; OpenSSL is a later one of the same series.
+    # loaded from a file. The versions are those that DuckDB 2.0.1 names; OpenSSL and libpq are the last
+    # corrections of the same series.
     openssl openssl-3
     for name in bison flex m4; do dpkg-deb -x "$(file $name)" /tmp/debian; done
     export PATH=/tmp/debian/usr/bin:$PATH BISON_PKGDATADIR=/tmp/debian/usr/share/bison M4=/tmp/debian/usr/bin/m4
@@ -182,7 +183,7 @@ import duckdb
 linked = duckdb.sql(\"SELECT extension_name FROM duckdb_extensions() WHERE install_mode = 'STATICALLY_LINKED' AND loaded\").fetchall()
 assert {'ducklake', 'postgres_scanner', 'parquet', 'icu', 'json'} <= {name for name, in linked}, linked"
     # Those put in here, and those that DuckDB's authors keep in their own source and compile in.
-    printf '%s\n' "croaring v4.7.1|Apache-2.0 OR MIT" "duckdb-postgres 8b9d0bbe|MIT" "ducklake 08089b16|MIT" "libpq v18.4|PostgreSQL" \
+    printf '%s\n' "croaring v4.7.1|Apache-2.0 OR MIT" "duckdb-postgres 8b9d0bbe|MIT" "ducklake 08089b16|MIT" "libpq v18.7|PostgreSQL" \
       "nanobind v3.1.0|BSD-3-Clause" "openssl v3.6.5|Apache-2.0" \
       "brotli v1.1.0|MIT" "cpp-httplib v0.53.1|MIT" "fmt v6.1.2|MIT" "jemalloc v5.3.0-196|BSD-2-Clause" "lz4 v1.9.4|BSD-2-Clause" "mbedtls v3.6.7|Apache-2.0 OR GPL-2.0-or-later" \
       "miniz v10.0.3|MIT" "utf8proc v2.9.0|MIT" "yyjson v0.9.0|MIT" "zstd v1.5.6|BSD-3-Clause OR GPL-2.0-only" > /out/libraries.txt
