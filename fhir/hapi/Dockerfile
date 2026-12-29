@@ -1,4 +1,4 @@
-# The FHIR servers: HAPI's own image, with corrected versions of the web server it embeds and of a system library, which
+# The FHIR servers: HAPI's own image, with corrected versions of the web server it embeds and of two system libraries, which
 # the image does not have yet. Everything is by digest. To be dropped when HAPI publishes an image with them.
 FROM hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e AS published
 
@@ -10,15 +10,18 @@ ADD --checksum=sha256:f0c0c32113e13909cbd8cafd79a7eb52e43e4744b53eee9af6ab2e761b
 ADD --checksum=sha256:dad7b90a12c2aad225bb2107290e132d299d361d4a813c2075967db9a49af4e7 \
     https://repo1.maven.org/maven2/org/apache/tomcat/embed/tomcat-embed-websocket/10.1.63/tomcat-embed-websocket-10.1.63.jar /parts/
 ADD --checksum=sha256:db46824c60fee46aff3cc0be3e5f736bc606cae669b1fb17516a41e8073251a9 \
-    https://snapshot.debian.org/archive/debian-security/20261023T210712Z/pool/updates/main/b/brotli/libbrotli1_1.1.0-2+deb13u1_amd64.deb /parts/brotli.deb
+    https://snapshot.debian.org/archive/debian-security/20261023T210712Z/pool/updates/main/b/brotli/libbrotli1_1.1.0-2+deb13u1_amd64.deb /parts/libbrotli1.deb
+ADD --checksum=sha256:0f8034d1c2547760430c81e8d87e5d6acd533a3493c80cf76dbecd0343b6773c \
+    https://snapshot.debian.org/archive/debian-security/20261001T183713Z/pool/updates/main/libp/libpng1.6/libpng16-16t64_1.6.48-1+deb13u6_amd64.deb /parts/libpng16-16t64.deb
 COPY --from=published /app/main.war /parts/main.war
 COPY replace_libraries.py /parts/
 # With the package's own record, in the place where this kind of image keeps them.
-RUN mkdir -p /new/app /new/var/lib/dpkg/status.d /parts/control \
+RUN mkdir -p /new/app /new/var/lib/dpkg/status.d \
     && python /parts/replace_libraries.py /parts/main.war /new/app/main.war /parts/tomcat-embed-*.jar \
-    && dpkg-deb -x /parts/brotli.deb /new && dpkg-deb -e /parts/brotli.deb /parts/control \
-    && cp /parts/control/control /new/var/lib/dpkg/status.d/libbrotli1 \
-    && cp /parts/control/md5sums /new/var/lib/dpkg/status.d/libbrotli1.md5sums \
+    && for name in libbrotli1 libpng16-16t64; do \
+         dpkg-deb -x /parts/$name.deb /new && dpkg-deb -e /parts/$name.deb /parts/$name \
+         && cp /parts/$name/control /new/var/lib/dpkg/status.d/$name && cp /parts/$name/md5sums /new/var/lib/dpkg/status.d/$name.md5sums \
+         || exit 1; done \
     # Not used here: an empty file in its place.
     && touch /new/app/opentelemetry-javaagent.jar
 

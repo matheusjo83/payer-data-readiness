@@ -49,7 +49,11 @@ class Pins(unittest.TestCase):
         # The manual workflows too. scale.yml may run an earlier version, which has no lock of its own.
         for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
             for line in re.findall(r"^.*pip install .*$", path.read_text(), re.M):
-                self.assertTrue("--no-deps --require-hashes -r requirements.lock" in line, f"{path.name}: {line.strip()}")
+                self.assertRegex(line, r"--no-deps --require-hashes -r (requirements|scripts/scale_control)\.lock", f"{path.name}: {line.strip()}")
+        # The control changes the engine and nothing else, and the gate does not take it for the campaign.
+        control, lock = campaign_gate.locked(ROOT / "scripts/scale_control.lock"), campaign_gate.locked()
+        self.assertEqual(list(control), ["duckdb"])
+        self.assertNotEqual(control["duckdb"], lock["duckdb"])
 
     def test_images_by_digest(self):
         for name, service in COMPOSE.items():

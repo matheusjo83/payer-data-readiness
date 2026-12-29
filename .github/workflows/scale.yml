@@ -61,6 +61,10 @@ on:
       api_budget_minutes:
         description: Time allowed for each database's publish (the load stops there and reports how far it got)
         default: "120"
+      control:
+        description: The control of a campaign, this commit with the last release's DuckDB (scripts/scale_control.lock); does not count as a campaign
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -163,9 +167,13 @@ jobs:
       - name: Install Python dependencies
         env:
           REF: ${{ inputs.pipeline_ref }}
+          CONTROL: ${{ inputs.control }}
         run: |
+          if [ "$CONTROL" = true ] && [ -n "$REF" ]; then echo "::error::control and pipeline_ref are two different comparisons"; exit 1; fi
           # Another ref brings its own requirements, for which there may be no lock.
           if [ -n "$REF" ]; then pip install -r requirements.txt; else pip install --no-deps --require-hashes -r requirements.lock; fi
+          if [ "$CONTROL" = true ]; then pip install --no-deps --require-hashes -r scripts/scale_control.lock; fi
+          python -c "import duckdb; print('duckdb', duckdb.__version__)"
 
       - name: Runner
         run: |

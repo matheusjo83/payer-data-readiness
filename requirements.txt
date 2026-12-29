@@ -10,4 +10,4 @@ splink==5.0.0
 pyarrow==26.0.1
 # SMART on FHIR clients (fhir/smart_client.py, fhir/auth/clients.py): signed JWT assertions.
 pyjwt==2.15.1
-cryptography==50.0.2
+cryptography==51.0.1
