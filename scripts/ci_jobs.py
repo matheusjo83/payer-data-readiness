@@ -44,6 +44,7 @@ TESTED_OFFLINE = {
         # Its content is pinned in test_policy.py: a new identity changes that test too.
         "trust.json",
         "fixtures/base.json", "fixtures/canaries.cdx.json", "fixtures/controls.json", "fixtures/mutations.json",
+        "fixtures/openpgp.json",
         "test_policy.py", "test_collect.py", "test_scan.py", "test_sources.py", "test_verify.py", "test_versions.py")},
     "security/baseline.json": ("ci-test",),
     "scripts/reset_data.sh": ("reset-test",), "scripts/test_reset_data.py": ("reset-test",),

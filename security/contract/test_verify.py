@@ -32,10 +32,23 @@ ANSWER = {"verificationResult": {
     "signature": {"certificate": {"issuer": EXPECTED["issuer"], "sourceRepositoryURI": EXPECTED["repository"],
                                   "sourceRepositoryDigest": "r1", "buildSignerURI": EXPECTED["build"]}},
     "statement": {"predicateType": "https://slsa.dev/provenance/v1", "subject": [{"digest": {"sha256": DIGEST}}]}}}
+# As GitHub signs a release: its own certificate, the same for every repository, and the release named in the statement.
+PACKAGE = "pkg:github/synthetic/tool@v1"
+RELEASED = EXPECTED | {"level": "P3", "sha256": DIGEST, "statement": "release", "issuer": "https://releases.example.invalid", "revision": "5" * 40, "build": PACKAGE}
+RELEASE = {"verificationResult": {
+    "signature": {"certificate": {"subjectAlternativeName": RELEASED["issuer"], "certificateIssuer": "CN=synthetic"}},
+    "statement": {"predicateType": "https://in-toto.io/attestation/release/v0.2",
+                  "predicate": {"purl": PACKAGE, "repository": "synthetic/tool", "tag": "v1"},
+                  "subject": [{"uri": PACKAGE, "digest": {"sha1": "5" * 40}}, {"name": "artifact", "digest": {"sha256": DIGEST}}]}}}
+PGP = json.loads((policy.HERE / "fixtures/openpgp.json").read_text())
+ISSUER = f"openpgp:{PGP['fingerprints']['good']}"
+SIGNED = EXPECTED | {"level": "P3", "sha256": DIGEST, "statement": "detached-signature", "public_key": PGP["keys"]["good"], "issuer": ISSUER,
+                     "repository": verify.NOT_SHOWN, "revision": "signed at 2026-06-01T00:00:00Z", "build": verify.NOT_SHOWN}
+IDENTITY = ("issuer", "repository", "revision", "build")
 GOOD = {"statement": "build", "subject_sha256": DIGEST} | {k: EXPECTED[k] for k in ("issuer", "repository", "revision", "build")}
 
 
-class VerifyTests(unittest.TestCase):
+class WithStandIn(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -45,6 +58,8 @@ class VerifyTests(unittest.TestCase):
         self.tool.chmod(0o755)
         self.file.write_bytes(DATA)
 
+
+class VerifyTests(WithStandIn):
     def ask(self, answer, code=0, expected=EXPECTED):
         (self.dir / "answer").write_text(answer if isinstance(answer, str) else json.dumps(answer))
         (self.dir / "exit").write_text(str(code))
@@ -80,15 +95,82 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(self.ask([other])["statement"], "other")
 
     def test_the_publisher_is_asked_about_by_its_own_kind(self):
-        for statement, predicate in (("publication", "https://docs.pypi.org/attestations/publish/v1"),
-                                     ("release", "https://in-toto.io/attestation/release/v0.1")):
-            with self.subTest(statement):
-                other = copy.deepcopy(ANSWER)
-                other["verificationResult"]["statement"]["predicateType"] = predicate
-                expected = EXPECTED | {"level": "P3", "statement": statement}
-                self.assertEqual(self.ask([ANSWER, other], expected=expected), GOOD | {"statement": statement})
-                call = json.loads((self.dir / "call.json").read_text())
-                self.assertEqual(call[call.index("--predicate-type") + 1], predicate)
+        predicate, other = "https://docs.pypi.org/attestations/publish/v1", copy.deepcopy(ANSWER)
+        other["verificationResult"]["statement"]["predicateType"] = predicate
+        self.assertEqual(self.ask([ANSWER, other], expected=EXPECTED | {"level": "P3", "statement": "publication"}), GOOD | {"statement": "publication"})
+        call = json.loads((self.dir / "call.json").read_text())
+        self.assertEqual(call[call.index("--predicate-type") + 1], predicate)
+
+    def test_a_release(self):
+        """What GitHub states of an immutable release: one answer, not a list, and the identity is in the signed statement."""
+        good = {"statement": "release", "subject_sha256": DIGEST} | {k: RELEASED[k] for k in IDENTITY}
+        self.assertEqual(self.ask(RELEASE, expected=RELEASED), good)
+        self.assertEqual(json.loads((self.dir / "call.json").read_text()),
+                         ["release", "verify-asset", "v1", str(self.file), "--repo", "synthetic/tool", "--format", "json"])
+        for kind, expected in (("release/v0.1", "release"), ("release/v0.3", "other"), ("another/v0.2", "other")):
+            other = copy.deepcopy(RELEASE)
+            other["verificationResult"]["statement"]["predicateType"] = f"https://in-toto.io/attestation/{kind}"
+            self.assertEqual(self.ask([other], expected=RELEASED), good | {"statement": expected}, kind)
+        # Another repository's release may have the same file: it is reported as it is, for the policy to refuse.
+        other = json.loads(json.dumps(RELEASE).replace("pkg:github/synthetic/tool@", "pkg:github/another/tool@"))
+        self.assertEqual(self.ask(other, expected=RELEASED), good | {"repository": "https://github.com/another/tool", "build": "pkg:github/another/tool@v1"})
+
+    def test_a_release_not_understood(self):
+        def without(change):
+            other = copy.deepcopy(RELEASE)
+            change(other["verificationResult"])
+            return other
+        changes = {"no file": lambda r: r["statement"]["subject"].pop(1), "another file": lambda r: r["statement"]["subject"][1].update(digest={"sha256": "0" * 64}),
+                   "no release": lambda r: r["statement"]["subject"].pop(0), "two releases": lambda r: r["statement"]["subject"].append(r["statement"]["subject"][0]),
+                   "no name of the release": lambda r: r["statement"]["predicate"].pop("purl"),
+                   "a package of another kind": lambda r: r["statement"]["predicate"].update(purl="pkg:pypi/tool@v1"),
+                   "no signer": lambda r: r["signature"]["certificate"].pop("subjectAlternativeName")}
+        for name, change in changes.items():
+            with self.subTest(name):
+                self.assertEqual(set(self.ask(without(change), expected=RELEASED)), {"error"})
+        self.assertEqual(set(self.ask(RELEASE, 1, RELEASED)), {"error"})
+        (self.dir / "call.json").unlink()
+        for build in ("v1", "pkg:github/another/tool@v1", "pkg:github/synthetic/tool@--help", "pkg:github/synthetic/tool@"):
+            with self.subTest(build):
+                self.assertEqual(set(self.ask(RELEASE, expected=RELEASED | {"build": build})), {"error"})
+        self.assertFalse((self.dir / "call.json").exists(), "nothing was asked")
+
+    def test_a_signature_next_to_the_file(self):
+        """Real OpenPGP signatures by synthetic keys. The system's gpgv ends well for most of the bad ones."""
+        def ask(signature="good", key="good", data=DATA):
+            self.file.write_bytes(data)
+            self.file.with_name("artifact.asc").write_text(PGP["signatures"].get(signature, signature))
+            return verify.openpgp(self.file, SIGNED | {"public_key": PGP["keys"].get(key, key)})
+        self.assertEqual(ask(), {"statement": "detached-signature", "subject_sha256": DIGEST} | {k: SIGNED[k] for k in IDENTITY})
+        self.assertEqual(ask("other", "other")["issuer"], f"openpgp:{PGP['fingerprints']['other']}")
+        for name, given in {"another file": {"data": DATA + b"."}, "another key's": {"signature": "other"}, "revoked": {"signature": "other", "key": "revoked"},
+                            "expired": {"signature": "expired", "key": "expired"}, "SHA-1": {"signature": "sha1", "key": "rsa"},
+                            "SHA-224": {"signature": "sha224", "key": "rsa"}, "not a signature": {"signature": "synthetic"}, "nothing": {"signature": ""},
+                            "not a key": {"key": "a2V5"}, "a key not in base64": {"key": "?"},
+                            "two signatures": {"signature": PGP["signatures"]["good"] + PGP["signatures"]["other"]}}.items():
+            with self.subTest(name):
+                self.assertEqual(set(ask(**given)), {"error"})
+        self.file.with_name("artifact.asc").unlink()
+        self.assertEqual(verify.openpgp(self.file, SIGNED), {"error": "no signature next to the file"})
+        self.file.with_name("artifact.asc").write_text(PGP["signatures"]["good"])
+        self.assertEqual(verify.openpgp(self.file, SIGNED, str(self.dir / "absent")), {"error": "FileNotFoundError"})
+
+    def test_what_the_status_lines_have_to_say(self):
+        """With a stand-in that always ends well: one signature, good and of a strong digest."""
+        good = f"[GNUPG:] GOODSIG 1 x\n[GNUPG:] VALIDSIG {'A' * 40} 2026-06-01 1780272000 0 4 0 22 10 00 {'B' * 40}\n"
+        new = "[GNUPG:] NEWSIG\n"
+        self.file.with_name("artifact.asc").write_text("x")
+        self.tool.write_text("#!/usr/bin/env python3\nimport pathlib, sys\nsys.stdout.write((pathlib.Path(__file__).parent / 'answer').read_text())\n")
+        for name, said, ok in (("good", new + good, True), ("two", new + new + good + good, False), ("one of two", new + good + new + "[GNUPG:] ERRSIG 2\n", False),
+                               ("not good", new + good.replace("GOODSIG", "EXPSIG"), False), ("not valid", new + "[GNUPG:] GOODSIG 1 x\n", False),
+                               ("cut", new + good[:-42] + "\n", False), ("weak", new + good.replace(" 10 00", " 2 00"), False), ("silent", "", False),
+                               ("only words", (new + good).replace("[GNUPG:] ", ""), False)):
+            with self.subTest(name):
+                (self.dir / "answer").write_text(said)
+                answer = verify.openpgp(self.file, SIGNED, str(self.tool))
+                self.assertEqual("error" not in answer, ok)
+                if ok:      # a subkey signs: the identity is that of the whole key
+                    self.assertEqual(answer["issuer"], "openpgp:" + "B" * 40)
 
     def test_a_signed_file(self):
         """Made here with a key of its own: all the bytes are covered, those that say what it is included."""
@@ -111,6 +193,14 @@ class VerifyTests(unittest.TestCase):
             with self.subTest(name):
                 self.file.write_bytes(data)
                 self.assertEqual(set(verify.signature(self.file, expected | ({"public_key": key} if key else {}))), {"error"})
+
+    def test_a_verifier_that_ends_badly(self):
+        """Whatever it wrote before that."""
+        self.file.with_name("artifact.asc").write_text("x")
+        self.tool.write_text(f"#!/bin/sh\nprintf '[GNUPG:] NEWSIG\\n[GNUPG:] GOODSIG 1 x\\n[GNUPG:] VALIDSIG {'A' * 40} d 1780272000 0 4 0 22 10 00 {'B' * 40}\\n'\nexit $(cat {self.dir}/exit)\n")
+        for code, ok in ((0, True), (1, False), (2, False)):
+            (self.dir / "exit").write_text(str(code))
+            self.assertEqual("error" not in verify.openpgp(self.file, SIGNED, str(self.tool)), ok, code)
 
     def test_no_success_without_an_answer(self):
         other = copy.deepcopy(ANSWER)
@@ -140,6 +230,134 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(ask(None), {})
         documents["inventory"] = None
         self.assertEqual(ask(), {})
+
+
+class RefusedTests(WithStandIn):
+    """From the verifier's answer to the decision, for each kind of statement: with everything in order the file is accepted, and
+    each thing that may be wrong with it is enough to refuse it."""
+    KINDS = {"build": EXPECTED, "publication": EXPECTED | {"level": "P3", "sha256": DIGEST, "statement": "publication"}, "release": RELEASED,
+             "detached-signature": SIGNED}
+
+    def decide(self, kind, expected=None, architecture="amd64", answer=None, code=0, asc="good", record=None, late=False, data=DATA):
+        identity = self.KINDS[kind] | {"artifact": "library", "version": "1.0.0"} | (expected or {})
+        documents, sboms, now, execution = policy.base_case()
+        documents = json.loads(json.dumps(documents).replace("d" * 64, DIGEST))
+        outside = json.loads(json.dumps(policy.base_outside()).replace("d" * 64, DIGEST))
+        sboms = {name: content.replace(b"d" * 64, DIGEST.encode()) for name, content in sboms.items()}
+        library, stated = documents["inventory"]["artifacts"][3], self.KINDS[kind]
+        library["architecture"] = architecture
+        library["sbom"]["sha256"] = policy.sha256(sboms[library["sbom"]["path"]])
+        for scan in documents["scans"]["scans"]:
+            if scan["artifact_sha256"] == DIGEST:
+                scan["sbom_sha256"] = library["sbom"]["sha256"]
+        entry = next(r for r in documents["provenance"]["records"] if r["artifact_sha256"] == DIGEST)
+        entry["attestation"]["statement"] = kind
+        entry["issuer"]["observed"], entry["build"]["observed"] = stated["issuer"], stated["build"]
+        entry["source"] |= {"observed_repository": stated["repository"], "observed_revision": stated["revision"]}
+        if record:
+            record(entry)
+        for approval in documents["p3_approvals"]["approvals"]:
+            approval |= {"architecture": architecture, "inventory_sha256": policy.sha256(policy.encode(library)),
+                         "identity": {"issuer": identity["issuer"], "repository": identity["repository"], "statement": kind if kind != "build" else "publication"}}
+            if late:
+                approval["expires_at"] = policy.format_time(now)
+        outside["trust"]["identities"][2] = identity
+        if answer is None:
+            answer = {"build": [ANSWER], "release": RELEASE}.get(kind)
+        if kind == "publication" and answer is None:
+            answer = json.loads(json.dumps([ANSWER]).replace("https://slsa.dev/provenance/v1", verify.PREDICATES["publication"]))
+        files = self.dir / f"files-{len(list(self.dir.iterdir()))}"
+        files.mkdir()
+        (files / "artifact").write_bytes(data)
+        if asc:
+            (files / "artifact.asc").write_text(PGP["signatures"].get(asc, asc))
+        (self.dir / "answer").write_text(json.dumps(answer))
+        (self.dir / "exit").write_text(str(code))
+        self.assertEqual(policy.structure_errors("trust", outside["trust"]), [])
+        outside["verification"].pop(DIGEST)
+        outside["verification"] |= policy.verify_artifacts(files, documents, outside["trust"], str(self.tool))
+        result = policy.evaluate(documents=documents, sboms=sboms, now=now, execution=execution, **outside)
+        return result["artifacts"][3]
+
+    def test_in_order(self):
+        for kind in self.KINDS:
+            with self.subTest(kind):
+                result = self.decide(kind)
+                self.assertEqual((result["provenance"], result["eligible"], result["blocking"]), ("verified", True, []))
+
+    def refused(self, kind, state, **given):
+        result = self.decide(kind, **given)
+        self.assertFalse(result["eligible"], kind)
+        self.assertIn(result["provenance"], state, kind)
+        self.assertEqual([r["code"] for r in result["blocking"] if not r["code"].startswith("provenance")], [], kind)
+
+    def test_another_identity(self):
+        """The document says the same as the trusted file, and the signature says another: the signature counts."""
+        for kind in self.KINDS:
+            issuer = {"expected": {"issuer": "openpgp:" + "0" * 40 if kind == "detached-signature" else "https://another.example.invalid"}}
+            self.refused(kind, {"invalid"}, record=lambda r, i=issuer: r["issuer"].update(observed=i["expected"]["issuer"]), **issuer)
+
+    def test_another_digest(self):
+        other = lambda a: json.loads(json.dumps(a).replace(DIGEST, "0" * 64))    # noqa: E731
+        published = json.loads(json.dumps([ANSWER]).replace("https://slsa.dev/provenance/v1", verify.PREDICATES["publication"]))
+        for kind, answer in (("build", [ANSWER]), ("publication", published), ("release", RELEASE)):
+            self.refused(kind, {"inconclusive"}, answer=other(answer))
+        # The file itself is another: it is not the inventoried one, so nothing is verified about that one.
+        for kind in self.KINDS:
+            self.refused(kind, {"declared"}, data=DATA + b".")
+            if kind != "build":
+                self.refused(kind, {"invalid"}, expected={"sha256": "0" * 64})
+
+    def test_another_architecture(self):
+        for kind in self.KINDS:
+            self.refused(kind, {"inconclusive"}, architecture="arm64")
+
+    def test_another_repository(self):
+        text = {"build": [ANSWER], "release": RELEASE,
+                "publication": json.loads(json.dumps([ANSWER]).replace("https://slsa.dev/provenance/v1", verify.PREDICATES["publication"]))}
+        for kind, answer in text.items():
+            self.refused(kind, {"invalid"}, answer=json.loads(json.dumps(answer).replace("synthetic/tool", "another/tool")))
+        # An OpenPGP signature shows none, so none can be expected of it.
+        self.refused("detached-signature", {"invalid"}, expected={"repository": "https://github.com/synthetic/tool"},
+                     record=lambda r: r["source"].update(observed_repository="https://github.com/synthetic/tool"))
+
+    def test_a_signature_that_does_not_verify(self):
+        for kind in ("build", "publication", "release"):
+            self.refused(kind, {"inconclusive"}, code=1)
+        for asc in ("other", "sha1", "synthetic"):
+            self.refused("detached-signature", {"inconclusive"}, asc=asc)
+
+    def test_a_publication_presented_as_a_build(self):
+        """The file is the right one and the signature is good, and still nobody showed how it was built."""
+        for kind in ("publication", "release"):
+            answer = json.loads(json.dumps([ANSWER]).replace("https://slsa.dev/provenance/v1", {"publication": verify.PREDICATES["publication"]}.get(kind, "https://in-toto.io/attestation/release/v0.2")))
+            self.refused("build", {"invalid"}, answer=answer)
+            self.refused("build", {"inconclusive"}, answer=answer, record=lambda r, k=kind: r["attestation"].update(statement=k))
+        self.refused("build", {"inconclusive"}, answer=[], record=lambda r: r["attestation"].update(statement="detached-signature"))
+
+    def test_expired(self):
+        for kind in ("publication", "release", "detached-signature"):
+            result = self.decide(kind, late=True)
+            self.assertEqual((result["provenance"], result["eligible"]), ("verified", False))
+            self.assertEqual([r["code"] for r in result["blocking"]], ["p3-expired"])
+        self.refused("detached-signature", {"inconclusive"}, asc="expired", expected={"public_key": PGP["keys"]["expired"]})
+
+    def test_incomplete(self):
+        def without(answer, *path):
+            answer = copy.deepcopy(answer)
+            node = answer["verificationResult"]
+            for part in path[:-1]:
+                node = node[part]
+            del node[path[-1]]
+            return answer
+        published = json.loads(json.dumps(ANSWER).replace("https://slsa.dev/provenance/v1", verify.PREDICATES["publication"]))
+        for kind, answer in (("build", ANSWER), ("publication", published)):
+            self.refused(kind, {"inconclusive"}, answer=[without(answer, "signature", "certificate", "sourceRepositoryDigest")])
+        self.refused("release", {"inconclusive"}, answer=without(RELEASE, "statement", "predicate", "purl"))
+        self.refused("detached-signature", {"inconclusive"}, asc=None)
+        for kind in self.KINDS:
+            self.refused(kind, {"inconclusive"}, record=lambda r: r["build"].update(observed=None))
+            self.refused(kind, {"inconclusive"}, record=lambda r: r["source"].update(status="absent"))
 
 
 if __name__ == "__main__":

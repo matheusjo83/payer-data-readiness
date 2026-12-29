@@ -45,7 +45,7 @@ import sources
 import verify
 
 HERE = Path(__file__).resolve().parent
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 DOCUMENTS = ("inventory", "scans", "kev", "provenance", "decisions", "exceptions", "p3_approvals", "executions", "publications",
              "evidence", "controls")
 MAX_AGE = timedelta(hours=24)       # scanner database, KEV, the scan itself and the controls' run
@@ -693,6 +693,7 @@ def verify_artifacts(directory: Path | None, documents: dict, trust: dict, tool:
             path = files[a["sha256"]]
             found[a["sha256"]] = (sources.compare(path, identity, source_archives, builds or {}) if identity["level"] == "P2" else
                                   verify.signature(path, identity) if identity.get("statement") == "signature" else
+                                  verify.openpgp(path, identity) if identity.get("statement") == "detached-signature" else
                                   verify.attestation(path, identity, tool))
     return found
 

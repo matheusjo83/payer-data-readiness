@@ -130,8 +130,8 @@ class WorkflowTests(unittest.TestCase):
         # No paths: the result is always reported. The usual events, and the end of a draft.
         self.assertEqual(WORKFLOW[True]["pull_request"], {"types": ["opened", "synchronize", "reopened", "ready_for_review"]})
         self.assertNotIn("continue-on-error", TEXT + str(ACTION))
-        for job in JOBS.values():
-            self.assertTrue(job["timeout-minutes"] <= 30 and job["runs-on"] == "ubuntu-24.04")
+        for name, job in JOBS.items():      # only the job that compiles DuckDB, when the cache does not have it, may take longer
+            self.assertTrue(job["timeout-minutes"] <= (90 if name == "wheels" else 30) and job["runs-on"] == "ubuntu-24.04")
 
     def test_actions_are_pinned(self):
         """By commit, with the version in a comment, and one version of each in these files."""

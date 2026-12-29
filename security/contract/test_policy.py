@@ -209,7 +209,8 @@ class PolicyTests(unittest.TestCase):
         """And only a signed file: the other statements are checked with the publisher's certificate."""
         trust = policy.base_outside()["trust"]
         identity = trust["identities"][2]
-        for statement, key, good in (("signature", "a2V5", True), ("signature", None, False), ("publication", "a2V5", False)):
+        for statement, key, good in (("signature", "a2V5", True), ("signature", None, False), ("publication", "a2V5", False),
+                                     ("detached-signature", "a2V5", True), ("detached-signature", None, False), ("release", "a2V5", False)):
             with self.subTest(statement=statement, key=key):
                 identity["statement"] = statement
                 identity.pop("public_key", None)
@@ -297,13 +298,14 @@ class PolicyTests(unittest.TestCase):
         """The comparison with the source for P2, the verifier for the others: neither stands in for the other."""
         documents, files = policy.base_case()[0], {a["sha256"]: Path(a["name"]) for a in policy.base_case()[0]["inventory"]["artifacts"]}
         with (patch.object(policy, "by_digest", return_value=files), patch.object(policy.verify, "attestation", return_value="verifier"),
-              patch.object(policy.verify, "signature", return_value="signature"),
+              patch.object(policy.verify, "signature", return_value="signature"), patch.object(policy.verify, "openpgp", return_value="openpgp"),
               patch.object(policy.sources, "compare", return_value="source")):
             found = policy.verify_artifacts(Path(), documents, OUTSIDE["trust"], "gh")
             self.assertEqual(found, {ENGINE: "verifier", PANEL: "verifier", LIBRARY: "verifier", HELPER: "source"})
             trust = policy.base_outside()["trust"]
-            trust["identities"][2] |= {"statement": "signature", "public_key": "synthetic"}
-            self.assertEqual(policy.verify_artifacts(Path(), documents, trust, "gh")[LIBRARY], "signature")
+            for statement, asked in (("signature", "signature"), ("detached-signature", "openpgp"), ("release", "verifier")):
+                trust["identities"][2] |= {"statement": statement, "public_key": "synthetic"}
+                self.assertEqual(policy.verify_artifacts(Path(), documents, trust, "gh")[LIBRARY], asked)
 
     # --- Identity of the components
 

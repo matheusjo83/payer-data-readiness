@@ -3,7 +3,7 @@
  "now": "2030-01-02T12:00:00Z",
  "execution": "run-1",
  "trust": {
-  "contract_version": "3.0.0",
+  "contract_version": "3.1.0",
   "identities": [
    {
     "level": "P1",
@@ -87,7 +87,7 @@
  },
  "documents": {
   "inventory": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "artifacts": [
     {
      "name": "engine",
@@ -338,7 +338,7 @@
    ]
   },
   "scans": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "scans": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -470,7 +470,7 @@
    ]
   },
   "kev": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "source": "https://catalog.example.invalid",
    "catalog_version": "1",
    "retrieved_at": "2030-01-02T06:00:00Z",
@@ -481,7 +481,7 @@
    ]
   },
   "provenance": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "records": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -594,7 +594,7 @@
    ]
   },
   "decisions": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "decisions": [
     {
      "id": "d-1",
@@ -631,7 +631,7 @@
    ]
   },
   "exceptions": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "exceptions": [
     {
      "id": "e-1",
@@ -654,7 +654,7 @@
    ]
   },
   "p3_approvals": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "approvals": [
     {
      "id": "p3-1",
@@ -689,7 +689,7 @@
    ]
   },
   "executions": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "records": [
     {
      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -704,7 +704,7 @@
    ]
   },
   "publications": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "records": [
     {
      "artifact": "library",
@@ -717,7 +717,7 @@
    ]
   },
   "evidence": {
-   "contract_version": "3.0.0",
+   "contract_version": "3.1.0",
    "records": [
     {
      "id": "ev-package",
