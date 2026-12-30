@@ -24,6 +24,8 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
+- **Newest, 2026-12-29, round 17:** the candidate is `fc6d6302bb73bbcdeaa1c2f5057b9533cb4c9411`, with a complete CI all green (run 52654980286) and both scale campaigns done, with [one accepted deviation](../phase-13-approval.md#result-of-the-two-campaigns-2026-12-29).
+  What is left is for the user: the identities, the decisions, the exceptions, PyArrow at level P3 and the digest of the final result. Later commits here are documents only and are not pushed. The scale evidence on GitHub expires on 2027-03-30.
 - **Newest, 2026-12-29, round 14:** the static report, the scope (FHIR servers and dashboard apart, as experimental) and the comparison of PyArrow ([what and why](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)).
   Nothing that computes changed since `2aa4b2f`. Then the images' Python and the isolation of whatever computes, in the CI and in the scale campaign
   (rounds 15 and 16). **The user authorized one push, one complete CI, and, if it is green but for the campaign, the control, the candidate and the CI that reads their evidence.**

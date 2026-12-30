@@ -599,3 +599,8 @@ component for the pipeline or a release.
 - The machines of the two campaigns had different processors, so their times do not compare the engines.
 - **PostgreSQL:** two more builds of the recipe, in other conditions, gave the same files, which are those in the images.
 - Not done: the CI that reads the evidence, which waits for that decision; any approval, identity or exception.
+- **Round 17, the CI that reads the campaign's evidence** (run 52654980286, by hand, on `fc6d630`, no push): all twelve jobs green, `campaign` and `pipeline` included, in 26 minutes. The gate names the candidate's run; the control is refused by the same program.
+- **The user accepted the seven differences in the number shown** as [one specific deviation](../phase-13-approval.md#result-of-the-two-campaigns-2026-12-29). The original criterion stays not passed. The double rounding is in the backlog; no model changed.
+- **PyArrow compared again with the exact file of the baseline:** the earlier comparison had used another file of the same version. The 246 tables are equal but for times and identifiers of a run. No new run: the ones that were kept were compared.
+- **A correction:** the steps of the CI and of the campaign have no internet, and do reach the databases. That is not the isolation that level P3 asks for, so its approval can only be for the local context.
+- Everything a person has to decide is prepared in the private evidence. Not done: any approval, identity, exception, push, merge or release.

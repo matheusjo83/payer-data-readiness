@@ -140,6 +140,40 @@ Until round 16 the campaign computed with network, and downloaded the code syste
 
 Tried here at 1x with both engines (2026-12-29), whole and isolated: no decision differs, and the greatest difference of a score is 1.1e-14.
 
+### Result of the two campaigns (2026-12-29)
+
+On `fc6d6302bb73bbcdeaa1c2f5057b9533cb4c9411`: control [52646539372](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52646539372) and candidate
+[52650684275](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52650684275), whole and isolated at 1x, 10x and 30x. The gate refuses the control and accepts the candidate.
+
+**By the criteria as they were written before, the comparison did not pass.** One column is above 1e-9: the probability shown in `gold.identity_review_queue`, in one row of 2,681 at 10x and six of 19,087 at 30x.
+Everything else is within the criteria: no identity decision, pair, status, reason, precision or recall differs, nor any of dbt's results. The scores behind differ by 9.3e-14 at the most.
+
+**Cause, reproduced on both engines:** the probability is rounded to 6 decimals in `pbm_duplicate_pairs` and then to 4 in the queue. The first rounding makes exact decimal ties, and the two versions of `round()` settle a tie of a `DOUBLE` differently.
+
+| Factor | Pair | Shown, 1.5.6 | Shown, 2.0.1 | At 6 decimals, both | Score, 1.5.6 | Score, 2.0.1 |
+|---|---|---:|---:|---:|---:|---:|
+| 10x | `RX000012456`, `RX000033154` | 0.8603 | 0.8602 | 0.86025 | 0.8602499918147134 | 0.8602499918147226 |
+| 30x | `RX000001956`, `RX000060521` | 0.9893 | 0.9892 | 0.98925 | 0.9892504125010749 | 0.9892504125010751 |
+| 30x | `RX000008988`, `RX000045937` | 0.9893 | 0.9892 | 0.98925 | 0.9892504125010749 | 0.9892504125010751 |
+| 30x | `RX000021287`, `RX000025380` | 0.9893 | 0.9892 | 0.98925 | 0.9892504125010749 | 0.9892504125010751 |
+| 30x | `RX000025938`, `RX000099443` | 0.9995 | 0.9994 | 0.99945 | 0.9994496118073972 | 0.9994496118073972 |
+| 30x | `RX000040098`, `RX000058108` | 0.9893 | 0.9892 | 0.98925 | 0.9892504125010749 | 0.9892504125010751 |
+| 30x | `RX000091334`, `RX000101370` | 0.6758 | 0.6757 | 0.67575 | 0.6757502312920084 | 0.6757502312920084 |
+
+**Accepted by the user on 2026-12-29 as one specific deviation, found after the experiment ran:**
+
+- it is these seven occurrences, on this commit, and nothing else: it is no tolerance, and another difference of the same kind needs its own decision;
+- the result by the original criterion stays *not passed*, and the criteria are not changed: the limit for the scores is still 1e-9;
+- no program of the project decides anything with the number that is shown;
+- it does not pass to AWS, GCP or Azure.
+
+The double rounding goes to the [backlog](backlog.md#found-along-the-way). The model was not changed.
+
+**The times do not compare the engines:** the two campaigns had different processors, and the step that makes the data, which does not use DuckDB, was also about 25% faster in the second one at 10x and 30x.
+
+**What the isolation is, in the contract's words.** The steps of the CI and of the campaign have no internet, but they reach Docker's networks, where the databases are. The contract calls that `named-services`, and level P3 asks for `none`.
+So they validate the candidate, and are not a context in which PyArrow can be approved. The context that can is the local one, where PostgreSQL runs inside the same isolation as the pipeline.
+
 ### Isolation of the control engine
 
 DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one kind of compressed file. It is in the control for its results, and nowhere else.

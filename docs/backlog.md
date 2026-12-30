@@ -427,6 +427,12 @@ Problems outside the current items. They are not added to a release automaticall
   in item 11.3: the cause was the validator killed for memory after the warm-up; restarted before
   each kit, every test reaches it.
 
+- Phase 13 (scale campaigns, 2026-12-29): the probability shown in `identity_review_queue` is rounded twice, to 6 and then to 4 decimals, so a tie can be shown
+  differently by two versions of the engine ([seven cases](phase-13-approval.md#result-of-the-two-campaigns-2026-12-29)). **To do:** round once, from the score itself, by one explicit and deterministic rule
+  for what is shown (for example a decimal type, with ties away from zero), used wherever a score is shown; with tests for exact ties, for values on both sides of a tie and on every engine in use. It changes a model, so it needs a new campaign.
+- Phase 13: `CITATION.cff` is not on the CI's light list, so changing its version asks for a new scale campaign. **To do:** decide whether it is light, together with the next change that needs a campaign anyway.
+- Phase 13: the CI does not compare the content of the PostgreSQL images that it builds with the proven one, only its recipe and inputs. **To do:** compute the normalized digest there and refuse another; and leave `pgbench` out of the images.
+
 ## Status
 
 | ID | Status |
