@@ -14,8 +14,11 @@ The project is under the [MIT licence](LICENSE). These files come from others, o
 whoever runs the project, under their own licences. Whoever publishes an image or a package made with it distributes them, and has those licences to follow: among them
 LGPL for psycopg and the C library, MPL 2.0 for certifi, pathspec and the certificates, and the Artistic License or GPL for text-unidecode.
 
+**Changed builds:** `make wheels` makes builds of this project's own of dbt-core (Apache License 2.0) and Splink (MIT) without their browser and Java files, and of DuckDB (MIT) with OpenSSL 3.5 (Apache License 2.0). Each has the licence and notices
+of its authors inside, and the first two say what was left out in `PROJECT_BUILD.json`. They are not the authors' files, are not distributed here, and their authors do not answer for them.
+
 **The page of dbt:** `make docs-static` writes it on the machine of whoever runs it, and it is not in the repository since version 3.11.0. It has JavaScript and CSS libraries inside and names a
-file with their licences (`main.js.LICENSE.txt`) that dbt does not deliver. Whoever publishes the page has those notices to add. The versions before 3.11.0 have it.
+file with their licences (`main.js.LICENSE.txt`) that dbt does not deliver. Whoever publishes the page has those notices to add; this project advises against publishing it ([why](dbt_docs/README.md)). The versions before 3.11.0 have it.
 
 ## Apache License 2.0
 

@@ -142,8 +142,9 @@ make ingest    # CDC snapshot of the legacy tables + FHIR, PBM and code system l
 make dbt       # build silver/gold layers and run data tests
 make review    # optional: work the identity review queue as a simulated reviewer (rewrites the decisions seed)
 make coverage  # documentation and test coverage of the dbt models
+make docs-env  # once: dbt's official package apart from the baseline, for its page (experimental: dbt_docs/README.md)
 make docs      # browse models and the lineage graph
-make docs-static  # write the dbt docs as one static page (dbt/static_index.html, not kept in the repository)
+make docs-static  # write the dbt docs as one static page (dbt/static_index.html, not kept in the repository, not to be published)
                   # both are experimental and use an environment of their own, outside the baseline (dbt_docs/README.md)
 make local-sandbox  # the whole pipeline in a closed context, without network (docs/local-sandbox.md)
 ```

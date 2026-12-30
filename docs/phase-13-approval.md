@@ -232,7 +232,7 @@ DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one k
 
 ### What ties the evidence to the candidate
 
-The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the twelve packages built here; the versions of the engine, which has its extensions inside, and of the catalog; the fingerprint of the data at each factor; the version of the rules; and one run number for the three factors. `scripts/campaign_gate.py DIR SHA` checks them.
+The package counts for one commit if all of these are the candidate's: the full SHA; the digests of `requirements.lock`, so also of the fourteen packages built here; the versions of the engine, which has its extensions inside, and of the catalog; the fingerprint of the data at each factor; the version of the rules; and one run number for the three factors. `scripts/campaign_gate.py DIR SHA` checks them.
 The control has the same SHA and differs only in the engine's version.
 
 **What a change does to it.** Any file outside the CI's light list (Markdown and the pictures of `docs/`) asks for a new campaign, by the gate's rule. The content that was

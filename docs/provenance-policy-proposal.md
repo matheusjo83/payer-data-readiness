@@ -1,6 +1,6 @@
 # Proposal: official programs without proof of their build
 
-**Status: adopted by the user on 2026-12-28, P3 with its five conditions, and implemented** in the contract 3.0.0 (now 3.3.0)
+**Status: adopted by the user on 2026-12-28, P3 with its five conditions, and implemented** in the contract 3.0.0 (now 3.4.0)
 ([ADR 0013](adr/0013-security-contract.md#four-levels-of-provenance)). What came of it is in [round 11](#round-11-the-policy-in-force-2026-12-28). The rest is the
 proposal as it was, with the counts of that day. **Adopting the policy approved no artifact.**
 
