@@ -13,7 +13,7 @@
   },
   "pipeline": {
    "tag": "payer-local-pipeline:1",
-   "content_sha256": "d250fc8fab654a4fb85c457a13d372bbad992e1b606aa012631cd7e046989464"
+   "content_sha256": "58981c77bb6fec9bf7cd78c69c2809abdae7e339650d11d5f75b3ef92592fcf1"
   }
  }
 }

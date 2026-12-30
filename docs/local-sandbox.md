@@ -39,7 +39,7 @@ Whoever can write that file can invent it: it shows what ran to who trusts the m
 
 | | Source database | Catalog | Pipeline |
 |---|---|---|---|
-| Image, by its content | `211608f5df1b22840a0f51a5c029743d0c7b9f0fcdfd21277f897718e83a1378` | `201016d5964d62e5941fb4e919df53170bc0079666c47fc820bee6c3a71fad49` | `d250fc8fab654a4fb85c457a13d372bbad992e1b606aa012631cd7e046989464` |
+| Image, by its content | `211608f5df1b22840a0f51a5c029743d0c7b9f0fcdfd21277f897718e83a1378` | `201016d5964d62e5941fb4e919df53170bc0079666c47fc820bee6c3a71fad49` | `58981c77bb6fec9bf7cd78c69c2809abdae7e339650d11d5f75b3ef92592fcf1` |
 | Base | a minimal one with the C and C++ libraries, by the digest of its amd64 manifest; its build is attested | the same | the same |
 | Network | one namespace for the three, with only `lo`. No way out, no names, no port published | the same | the same |
 | Capabilities, new privileges | none, none | none, none | none, none |
