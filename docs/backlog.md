@@ -435,6 +435,11 @@ Problems outside the current items. They are not added to a release automaticall
 - Phase 13: `pgbench` is in PostgreSQL's images only because the local context tries a thread with it. **To do:** a smaller program for that, and leave it out.
 - Phase 13: with one thread, DuckDB 2.0.1 waits for ever on a recursive query that reads Parquet in its recursive part, unless `disable_parquet_prefetching` is on. **To do:** report it to its authors with the small case.
 - Phase 13: the CI and the campaign run Python on the runner's system. **To do:** run them in the pipeline's image, so that what is measured and what is evaluated have the same libraries.
+- Phase 13 (2026-12-30): in one run of the CI the HL7 validator could not open its session with the public terminology server, and stopped before it read a message. The server probably did not answer for a moment;
+  the proxy's log was not kept, so the cause is not proved. **To do**, after v3.11.0: a few more tries, with a wait that grows and varies; a failure of the service told apart from a failure of the validation, and still red;
+  the proxy's log kept, without contents; measure how often the service answers and how fast; and see whether answers can be kept, with their version and an end date.
+- Phase 13 (2026-12-30): the engine is built with a series of OpenSSL whose support ended, and what a scanner says about such a series is incomplete: new advisories do not name it. **To do:** build it with a series
+  that is supported, preferably a long-term one; and let the evaluation ask, of each native library, whether its series is still supported, so that silence does not count as an answer.
 
 ## Status
 

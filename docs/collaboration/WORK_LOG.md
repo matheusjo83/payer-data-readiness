@@ -643,3 +643,11 @@ component for the pipeline or a release.
 - **What ties what ran to what was evaluated:** the content digest of each image is in the launcher's list, in the record of the run and in the decision that names the images. Another content is refused by the launcher and by the contract.
   The record is not signed, and who can write on the machine can write it. The contract was not changed, so its planted defects were not run again.
 - `CITATION.cff` has no `date-released`: valid by the format's schema, where it is optional.
+
+## 2026-12-30 — Phase 13, round 20: the frozen candidate is run
+
+- `8c081ab` pushed once, without force. Complete CI 52739616720: attempt 1 red in `prior-auth` (the HL7 validator could not open its session with the public terminology server) and, as expected, in `campaign`.
+  With the user's authorization only the failed jobs ran again, once: green but for `campaign` and `pipeline`. The ten messages of the exchange were validated, without errors, and all 35 terminology requests were answered.
+- Scale: control 52747467254, then candidate 52751918331, both with the same NDC directory. Within the criteria; one setting of the control's 1x was a different number, and why is in the result.
+- Complete CI 52756749634 on the same commit: all twelve jobs green, `campaign` by the evidence of run 52751918331. 27.3 minutes, 75.2 of runner. Nothing was run again.
+- Not run: anything local that needs Docker (the native daemon does not answer, and it was left alone), the mutation campaign (the contract did not change), and nothing in a cloud.

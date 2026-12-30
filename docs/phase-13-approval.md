@@ -180,6 +180,24 @@ The double rounding goes to the [backlog](backlog.md#found-along-the-way). The m
 
 **The times do not compare the engines:** the two campaigns had different processors, and the step that makes the data, which does not use DuckDB, was also about 25% faster in the second one at 10x and 30x.
 
+### Result of the two campaigns of the new candidate (2026-12-30)
+
+On `8c081aba5894241b25cbaef0af970f28a9e61e52`: control [52747467254](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52747467254) and candidate
+[52751918331](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52751918331), whole and isolated, with the same NDC directory. The gate refuses the control and accepts the candidate. **Within the criteria.**
+
+| Control → candidate | 1x | 10x | 30x |
+|---|---:|---:|---:|
+| Full build (s) | 32 → 28 | 138 → 111 | 348 → 373 |
+| Against the control, first and second build | 0.88, 0.92 | 0.80, 0.81 | 1.07, 1.10 |
+| Peak memory of the build (MB) | 3,082 → 2,922 | 5,648 → 6,204 | 9,982 → 10,672 |
+
+- Rows, candidate pairs, decisions, reasons, dbt's 402 results, precision and recall are equal at each factor. The greatest difference of a score is 9.3e-14.
+- The seven roundings of the table above came back, and no other. Each one was checked against the [rule set before the campaigns](#tolerances), by a program written before them.
+- The same quality gates fail in both: linkage at 10x, linkage and deduplication at 30x.
+- **One setting was not the same number:** the limit of DuckDB is 70% of the machine's memory. The control's 1x got a machine of 15.3 GB, and the others have 15.6, so it was 10,991 MB and not 11,188. The peak there was 3,082 MB. The comparing program asked for the same number and said *not accepted* for it;
+  the criteria ask for the same share, and that is what was applied. The program's answer is kept.
+- The processors were different at every factor. At 30x the candidate was 7% slower here and 15% faster in the campaign before: the times do not say which engine is faster.
+
 ### What the CI and the campaigns show
 
 They are experimental validation: that the candidate computes what it should, at three sizes. **They are not a security approval, and not a level P3 one.** What each question has as an answer, for the campaigns on `fc6d630`:
