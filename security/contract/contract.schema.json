@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Security contract documents, version 3.3.0",
+  "title": "Security contract documents, version 3.4.0",
   "$defs": {
     "text": {"type": "string", "pattern": "\\S"},
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
-    "version": {"const": "3.3.0"},
+    "version": {"const": "3.4.0"},
     "evidence_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
     "some_evidence": {"$ref": "#/$defs/evidence_ids", "minItems": 1},
     "role": {"enum": ["required", "candidate", "pending", "experiment"]},
@@ -38,6 +38,17 @@
         "confidence": {"enum": ["high", "medium", "low"]},
         "coverage": {"enum": ["covered", "cpe-only", "not-covered", "inconclusive"]},
         "other_check": {"$ref": "#/$defs/some_evidence"},
+        "copy": {
+          "description": "For a copy that names no version (version: null): the digest of its files in the source it was built from. The version of what contains it is not its version.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files_sha256", "nearest_release", "evidence"],
+          "properties": {
+            "files_sha256": {"$ref": "#/$defs/sha256"},
+            "nearest_release": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+            "evidence": {"$ref": "#/$defs/some_evidence"}
+          }
+        },
         "evidence": {"$ref": "#/$defs/some_evidence"}
       }
     },
@@ -102,7 +113,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["artifact_sha256", "sbom_sha256", "scanner", "database", "finished_at", "outcome",
-        "components_identified", "findings"],
+        "components_identified", "components_with_data", "findings"],
       "properties": {
         "artifact_sha256": {"$ref": "#/$defs/sha256"},
         "sbom_sha256": {"$ref": "#/$defs/sha256"},
@@ -131,6 +142,10 @@
         "finished_at": {"$ref": "#/$defs/time"},
         "outcome": {"enum": ["completed", "failed"]},
         "components_identified": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "components_with_data": {
+          "description": "The components for which the scanner's database has data: their kind of package, or their product. For the others its silence says nothing.",
+          "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}
+        },
         "findings": {
           "type": "array",
           "items": {
@@ -160,12 +175,87 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["evidence", "source", "sha256", "retrieved_at"],
+            "required": ["evidence", "source", "sha256", "retrieved_at", "components", "answers", "set_aside"],
             "properties": {
+              "components": {
+                "description": "The components it was asked about, by a name it knows, and gave all it has.",
+                "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}
+              },
+              "answers": {
+                "description": "Every advisory in it that is about a version that a component has, or that could not be compared.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["component", "vulnerability"],
+                  "properties": {"component": {"$ref": "#/$defs/id"}, "vulnerability": {"$ref": "#/$defs/vulnerability"}}
+                }
+              },
+              "set_aside": {
+                "description": "Answers that are not findings, each with the reason: another product of the same name, for example.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["component", "vulnerability", "reason", "evidence"],
+                  "properties": {
+                    "component": {"$ref": "#/$defs/id"},
+                    "vulnerability": {"$ref": "#/$defs/vulnerability"},
+                    "reason": {"$ref": "#/$defs/text"},
+                    "evidence": {"$ref": "#/$defs/some_evidence"}
+                  }
+                }
+              },
               "evidence": {"$ref": "#/$defs/id"},
               "source": {"$ref": "#/$defs/text"},
               "sha256": {"$ref": "#/$defs/sha256"},
               "retrieved_at": {"$ref": "#/$defs/time"}
+            }
+          }
+        }
+      }
+    },
+    "content": {
+      "description": "What each artifact has inside, with the components that each thing in it belongs to, or the reason why it is of none. For one file, one inventory and one observation (observe.py). policy.py makes the observation again and compares.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "records"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/version"},
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["artifact_sha256", "inventory_sha256", "observation_sha256", "files", "names"],
+            "properties": {
+              "artifact_sha256": {"$ref": "#/$defs/sha256"},
+              "inventory_sha256": {"$ref": "#/$defs/sha256"},
+              "observation_sha256": {"$ref": "#/$defs/sha256"},
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path", "sha256", "components", "evidence"],
+                  "properties": {"path": {"$ref": "#/$defs/text"}, "sha256": {"$ref": "#/$defs/sha256"},
+                    "components": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+                    "reason": {"$ref": "#/$defs/text"}, "evidence": {"$ref": "#/$defs/some_evidence"}},
+                  "if": {"properties": {"components": {"maxItems": 0}}}, "then": {"required": ["reason"]}
+                }
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "version", "components", "evidence"],
+                  "properties": {"name": {"$ref": "#/$defs/text"}, "version": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+                    "components": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+                    "reason": {"$ref": "#/$defs/text"}, "evidence": {"$ref": "#/$defs/some_evidence"}},
+                  "if": {"properties": {"components": {"maxItems": 0}}}, "then": {"required": ["reason"]}
+                }
+              }
             }
           }
         }

@@ -48,7 +48,7 @@ def clean_input() -> dict[str, dict]:
                                 for f in scan["findings"] if f["component"] == covered[0]["id"]]}]}
         collection["runs"].append({
             "artifact_sha256": a["sha256"], "architecture": a["architecture"], "format": "trivy",
-            "report": {"path": name}, "sbom": None, "sbom_sha256": a["sbom"]["sha256"], "exit_code": 0,
+            "report": {"path": name}, "sbom": None, "products": None, "sbom_sha256": a["sbom"]["sha256"], "exit_code": 0,
             "finished_at": scan["finished_at"], "scanner": scan["scanner"] | {"name": "trivy"}, "database": scan["database"]})
     files["collection.json"] = collection
     return files
@@ -104,8 +104,9 @@ class CollectTests(unittest.TestCase):
 
     def evaluate(self, collected):
         documents, sboms, now, execution = policy.base_case()
-        return policy.evaluate(documents | {k: collected[k] for k in ("inventory", "scans", "kev")}, sboms, now, execution,
-                               **policy.base_outside())
+        documents, outside = documents | {k: collected[k] for k in ("inventory", "scans", "kev")}, policy.base_outside()
+        policy.bind_content(documents, outside["observations"])
+        return policy.evaluate(documents, sboms, now, execution, **outside)
 
     def refused(self, message):
         self.write()
@@ -226,18 +227,77 @@ class CollectTests(unittest.TestCase):
         collected = self.collect()
         self.assertEqual([c["coverage"] for c in collected["coverage"]["artifacts"][0]["components"]], ["covered", "not-covered"])
         self.assertEqual(collected["scans"]["scans"][0]["components_identified"], 2)
+        self.assertEqual(collected["scans"]["scans"][0]["components_with_data"], ["engine"], "to be in its list is not to have an answer")
         # With a CPE, Grype compares a library of no package manager by that name.
         engine = self.files["inventory.json"]["artifacts"][0]
         sbom["components"][1]["cpe"] = "cpe:2.3:a:synthetic:codec:2.0.0:*:*:*:*:*:*:*"
-        digest = policy.sha256(policy.encode(sbom))
-        engine["sbom"]["sha256"] = self.files["collection.json"]["runs"][0]["sbom_sha256"] = digest
-        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["coverage"], "cpe-only")
+        run = self.files["collection.json"]["runs"][0]
+        engine["sbom"]["sha256"] = run["sbom_sha256"] = policy.sha256(policy.encode(sbom))
+        # But not a product that the database never heard of, nor one that nobody looked for: its silence is no answer.
+        found = self.collect()["coverage"]["artifacts"][0]["components"][1]
+        self.assertEqual((found["coverage"], found["answer"], found["evaluated"]), ("not-covered", "no-coverage", False))
+        self.assertIn("product-not-known", found["limitations"])
+        run["products"] = {"path": "products.json"}
+        known = self.files["products.json"] = {"database_sha256": run["database"]["sha256"], "sbom_sha256": run["sbom_sha256"], "known": ["synthetic:other"]}
+        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["coverage"], "not-covered")
+        known["known"].append("synthetic:codec")
+        collected = self.collect()
+        self.assertEqual(collected["coverage"]["artifacts"][0]["components"][1]["coverage"], "cpe-only")
+        self.assertEqual(collected["scans"]["scans"][0]["components_with_data"], ["codec", "engine"])
+        for field in ("database_sha256", "sbom_sha256"):
+            self.files["products.json"] = known | {field: "9" * 64}
+            self.refused("read from another database, or for another SBOM")
+        self.files["products.json"] = known
         # A package URL of the kind "generic" says no more than none.
         engine["components"][1]["purl"] = sbom["components"][1]["purl"] = "pkg:generic/synthetic-codec@2.0.0"
-        engine["sbom"]["sha256"] = self.files["collection.json"]["runs"][0]["sbom_sha256"] = policy.sha256(policy.encode(sbom))
+        engine["sbom"]["sha256"] = run["sbom_sha256"] = known["sbom_sha256"] = policy.sha256(policy.encode(sbom))
         for sources, coverage in ((["nvd"], "cpe-only"), (["github"], "inconclusive")):
             self.files["engine.grype.json"]["descriptor"]["db"]["providers"] = {s: {} for s in sources}
             self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["coverage"], coverage)
+
+    def test_the_product_of_a_cpe(self):
+        for cpe, expected in {"cpe:2.3:a:one:two:1:*:*:*:*:*:*:*": "one:two", "cpe:2.3:a:one:c\\+\\+\\:x:1:*:*:*:*:*:*:*": "one:c++:x", "": "", None: "", "cpe:2.3": ""}.items():
+            self.assertEqual(collect.product(cpe), expected)
+
+    def test_a_copy_without_a_version(self):
+        """Everything the source has about the library is a finding of the copy: with that, the source did answer."""
+        codec = self.files["inventory.json"]["artifacts"][0]["components"][1]
+        codec |= {"version": None, "copy": {"files_sha256": "4" * 64, "nearest_release": "1.9", "evidence": ["ev-binary"]}}
+        collected = self.collect()
+        line = collected["coverage"]["artifacts"][0]["components"][1]
+        self.assertEqual((line["identity"], line["answer"], line["coverage"], line["evaluated"]), ("copy-without-version", "findings", "not-covered", True))
+        self.assertEqual({a["vulnerability"] for a in collected["scans"]["advisory_sources"][0]["answers"]}, {"SYN-2030-0002", "SYN-2030-0009"})
+        self.assertIn("critical", self.codes(collected))
+        self.assertNotIn("component-not-covered", self.codes(collected))
+        self.files["collection.json"]["advisories"] = []
+        self.assertIn("component-not-covered", self.codes(self.collect()))
+
+    def test_what_is_known_of_each_component(self):
+        def line(**change):
+            self.files = clean_input()
+            self.files["inventory.json"]["artifacts"][0]["components"][0] |= change
+            return self.collect()["coverage"]["artifacts"][0]["components"][0]
+        self.assertEqual((line()["identity"], line()["answer"]), ("component-and-version", "findings"))
+        self.assertEqual(line(confidence="low")["identity"], "not-confident")
+        self.assertEqual(line(presence="inconclusive")["identity"], "not-confident")
+        self.files = clean_input()
+        self.files["engine.trivy.json"]["Results"][0]["Vulnerabilities"] = []
+        self.files["advisories.json"]["libraries"][0]["advisories"] = []
+        found = self.collect()["coverage"]["artifacts"][0]["components"]
+        self.assertEqual([c["answer"] for c in found], ["no-known-findings", "no-known-findings"])
+        self.files["collection.json"]["runs"][0]["exit_code"] = 1
+        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][0]["answer"], "inconclusive")
+        self.files = clean_input()
+        self.files["collection.json"]["advisories"] = []
+        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["answer"], "no-coverage")
+        self.files["inventory.json"]["artifacts"][0]["components"][1]["version"] = "in-engine-1.0"
+        self.assertEqual(self.collect()["coverage"]["artifacts"][0]["components"][1]["identity"], "component-only")
+
+    def test_what_each_source_was_asked_and_answered(self):
+        source = self.collect()["scans"]["advisory_sources"][0]
+        self.assertEqual((source["components"], source["answers"]), (["codec"], [{"component": "codec", "vulnerability": "SYN-2030-0002"}]))
+        self.files["advisories.json"]["libraries"][0]["complete"] = False
+        self.assertEqual(self.collect()["scans"]["advisory_sources"][0]["components"], [], "a part of it is not an answer")
 
     def test_the_sbom_given_is_the_one_scanned(self):
         as_grype(self.files)

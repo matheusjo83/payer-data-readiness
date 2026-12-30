@@ -3,7 +3,7 @@
  "now": "2030-01-02T12:00:00Z",
  "execution": "run-1",
  "trust": {
-  "contract_version": "3.3.0",
+  "contract_version": "3.4.0",
   "identities": [
    {
     "level": "P1",
@@ -94,7 +94,7 @@
  },
  "documents": {
   "inventory": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "artifacts": [
     {
      "name": "engine",
@@ -345,7 +345,7 @@
    ]
   },
   "scans": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "scans": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -398,6 +398,9 @@
        "severity": "medium",
        "found_by": "scanner"
       }
+     ],
+     "components_with_data": [
+      "engine"
      ]
     },
     {
@@ -420,7 +423,10 @@
      "finished_at": "2030-01-02T06:00:00Z",
      "outcome": "completed",
      "components_identified": 1,
-     "findings": []
+     "findings": [],
+     "components_with_data": [
+      "panel"
+     ]
     },
     {
      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -442,7 +448,10 @@
      "finished_at": "2030-01-02T06:00:00Z",
      "outcome": "completed",
      "components_identified": 1,
-     "findings": []
+     "findings": [],
+     "components_with_data": [
+      "library"
+     ]
     },
     {
      "artifact_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
@@ -464,7 +473,10 @@
      "finished_at": "2030-01-02T06:00:00Z",
      "outcome": "completed",
      "components_identified": 1,
-     "findings": []
+     "findings": [],
+     "components_with_data": [
+      "helper"
+     ]
     }
    ],
    "advisory_sources": [
@@ -472,12 +484,22 @@
      "evidence": "ev-advisories",
      "source": "https://advisories.example.invalid",
      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-     "retrieved_at": "2030-01-02T06:00:00Z"
+     "retrieved_at": "2030-01-02T06:00:00Z",
+     "components": [
+      "codec"
+     ],
+     "answers": [
+      {
+       "component": "codec",
+       "vulnerability": "SYN-2030-0002"
+      }
+     ],
+     "set_aside": []
     }
    ]
   },
   "kev": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "source": "https://catalog.example.invalid",
    "catalog_version": "1",
    "retrieved_at": "2030-01-02T06:00:00Z",
@@ -488,7 +510,7 @@
    ]
   },
   "provenance": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "records": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -601,7 +623,7 @@
    ]
   },
   "decisions": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "decisions": [
     {
      "id": "d-1",
@@ -656,7 +678,7 @@
    ]
   },
   "exceptions": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "exceptions": [
     {
      "id": "e-1",
@@ -687,7 +709,7 @@
    ]
   },
   "p3_approvals": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "approvals": [
     {
      "id": "p3-1",
@@ -722,7 +744,7 @@
    ]
   },
   "executions": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "records": [
     {
      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -767,7 +789,7 @@
    ]
   },
   "publications": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "records": [
     {
      "artifact": "library",
@@ -788,7 +810,7 @@
    ]
   },
   "evidence": {
-   "contract_version": "3.3.0",
+   "contract_version": "3.4.0",
    "records": [
     {
      "id": "ev-package",
@@ -877,6 +899,61 @@
      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
      "collected_at": "2030-01-02T05:00:00Z",
      "sanitized": true
+    }
+   ]
+  },
+  "content": {
+   "contract_version": "3.4.0",
+   "records": [
+    {
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "inventory_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "observation_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "files": [
+      {
+       "path": "engine.so",
+       "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+       "components": [
+        "engine",
+        "codec"
+       ],
+       "evidence": [
+        "ev-binary"
+       ]
+      }
+     ],
+     "names": [
+      {
+       "name": "synthetic-compiler",
+       "version": "9.0.0",
+       "components": [],
+       "reason": "It compiled the file, and left no code in it.",
+       "evidence": [
+        "ev-binary"
+       ]
+      }
+     ]
+    },
+    {
+     "artifact_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "inventory_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "observation_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "files": [],
+     "names": []
+    },
+    {
+     "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "inventory_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "observation_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "files": [],
+     "names": []
+    },
+    {
+     "artifact_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "inventory_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "observation_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "files": [],
+     "names": []
     }
    ]
   }
@@ -1014,5 +1091,67 @@
     }
    ]
   }
- ]
+ ],
+ "observations": {
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+   "subject_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "names": [
+    {
+     "name": "synthetic-engine",
+     "version": "1.0.0",
+     "where": "engine-1.0.0.dist-info/METADATA"
+    },
+    {
+     "name": "synthetic_codec",
+     "version": null,
+     "where": "engine.so"
+    },
+    {
+     "name": "synthetic-compiler",
+     "version": "9.0.0",
+     "where": "engine.so"
+    }
+   ],
+   "files": [
+    {
+     "path": "engine.so",
+     "kind": "native",
+     "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+   ]
+  },
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+   "subject_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "names": [
+    {
+     "name": "synthetic-panel",
+     "version": "1.0.0",
+     "where": "panel-1.0.0.dist-info/METADATA"
+    }
+   ],
+   "files": []
+  },
+  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd": {
+   "subject_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+   "names": [
+    {
+     "name": "synthetic-library",
+     "version": "1.0.0",
+     "where": "library-1.0.0.dist-info/METADATA"
+    }
+   ],
+   "files": []
+  },
+  "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
+   "subject_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+   "names": [
+    {
+     "name": "synthetic-helper",
+     "version": "1.0.0",
+     "where": "helper-1.0.0.dist-info/METADATA"
+    }
+   ],
+   "files": []
+  }
+ }
 }

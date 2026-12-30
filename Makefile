@@ -9,7 +9,7 @@ FHIR_TX ?= https://tx.fhir.org
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: wheels wheels-prove local-sandbox local-sandbox-images local-sandbox-test ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-report dq-report-test dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: wheels wheels-prove local-sandbox local-sandbox-images local-sandbox-test ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-report dq-report-test dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs-env docs docs-static airflow-up airflow-down all
 
 wheels:    ## The Python packages this project builds from their authors' source, in data/wheels: checked, or built in a container without network (needs Docker and 10 GB of memory; about 20 minutes the first time, most of them for DuckDB)
 	$(PY) security/rebuilds/rebuild.py ensure
@@ -97,7 +97,7 @@ review:    ## Work the identity review queue as a simulated reviewer (ground tru
 	done; echo "The review queue is not empty after 5 rounds"; exit 1
 
 coverage:  ## Documentation and test coverage of the dbt models (writes dbt/target/coverage.json)
-	cd dbt && dbt docs generate --profiles-dir .
+	cd dbt && $(PY) ../scripts/dbt_catalog.py --profiles-dir .
 	$(PY) scripts/dbt_coverage.py
 
 airflow-up: wheels   ## Build and start Airflow (UI at http://localhost:8080)
@@ -169,6 +169,7 @@ security-contract-test: ## Test the security contract offline: schema, policy, a
 	$(PY) security/contract/test_verify.py
 	$(PY) security/contract/test_sources.py
 	$(PY) security/contract/test_scan.py
+	$(PY) security/contract/test_observe.py
 
 security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (1.5 minutes on 20 processors, more on fewer)
 	$(PY) security/contract/mutation_check.py
@@ -292,11 +293,15 @@ scale-api: ## The FHIR APIs at one scale factor (item 9.0, measured only): publi
 scale-check: ## Check the scale benchmark's results, their place in the quality history and the dashboard's Scale tab (after scale, dq-history, dashboard-up; writes data/scale/check.json)
 	$(PY) scripts/scale_check.py
 
-docs:      ## Generate and serve dbt docs (lineage graph)
-	cd dbt && dbt docs generate --profiles-dir . && dbt docs serve --profiles-dir .
+docs-env: wheels   ## The environment of the two targets below, apart from the baseline (dbt_docs/README.md)
+	test -x .venv-docs/bin/dbt || { $(PY) -m venv .venv-docs && .venv-docs/bin/pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock \
+	  && .venv-docs/bin/pip uninstall -y dbt-core && .venv-docs/bin/pip install --no-deps --require-hashes -r dbt_docs/requirements.lock; }
 
-docs-static: ## Write the dbt docs as one static page (dbt/static_index.html), with the local path removed
-	cd dbt && dbt docs generate --static --profiles-dir .
+docs: docs-env     ## Experimental: generate and serve dbt docs (lineage graph) on this machine only; not in the baseline (dbt_docs/README.md)
+	cd dbt && ../.venv-docs/bin/dbt docs generate --profiles-dir . && ../.venv-docs/bin/dbt docs serve --host 127.0.0.1 --profiles-dir .
+
+docs-static: docs-env ## Experimental: write the dbt docs as one static page (dbt/static_index.html), with the local path removed; not to be distributed (dbt_docs/README.md)
+	cd dbt && ../.venv-docs/bin/dbt docs generate --static --profiles-dir .
 	sed 's#$(CURDIR)/dbt#.#g' dbt/target/static_index.html > dbt/static_index.html
 
 all: up seed pbm synthea-if-missing ingest dbt

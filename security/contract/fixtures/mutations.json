@@ -2,382 +2,2825 @@
  "about": "Defects planted one at a time in a copy of the program (mutation_check.py). The first occurrence of `find` is replaced.",
  "equivalent": {},
  "mutations": [
-  {"id": "P01", "file": "policy.py", "find": "RELEASES = {\"component-absent\"", "replace": "RELEASES = {\"accepted-risk\", \"component-absent\""},
-  {"id": "P02", "file": "policy.py", "find": "RELEASES = {\"component-absent\"", "replace": "RELEASES = {\"reduced-exposure\", \"component-absent\""},
-  {"id": "P03", "file": "policy.py", "find": "RELEASES_EXPLOITED = {\"component-absent\",", "replace": "RELEASES_EXPLOITED = {\"not-applicable\", \"component-absent\","},
-  {"id": "P04", "file": "policy.py", "find": "WEAK_BASES = {\"not-loaded-at-run-time\", \"scanner-silence\"}", "replace": "WEAK_BASES = {\"scanner-silence\"}"},
-  {"id": "P05", "file": "policy.py", "find": "WEAK_BASES = {\"not-loaded-at-run-time\", \"scanner-silence\"}", "replace": "WEAK_BASES = {\"not-loaded-at-run-time\"}"},
-  {"id": "P06", "file": "policy.py", "find": "timedelta(hours=24)", "replace": "timedelta(hours=240)"},
-  {"id": "P07", "file": "policy.py", "find": "age < timedelta(0)", "replace": "False"},
-  {"id": "P08", "file": "policy.py", "find": "age > MAX_AGE", "replace": "False"},
-  {"id": "P09", "file": "policy.py", "find": "if i not in self.evidence:\n", "replace": "if False:\n"},
-  {"id": "P10", "file": "policy.py", "find": "if not self.evidence[i][\"sanitized\"]", "replace": "if False"},
-  {"id": "P11", "file": "policy.py", "find": "parse_time(statement[\"expires_at\"]) <= self.now", "replace": "False"},
-  {"id": "P12", "file": "policy.py", "find": "<= self.now:\n            return \"expired\"", "replace": "< self.now:\n            return \"expired\""},
-  {"id": "P13", "file": "policy.py", "find": "parse_time(statement[start]) > self.now", "replace": "False"},
-  {"id": "P14", "file": "policy.py", "find": "controls[\"policy_sha256\"] != policy_sha256()", "replace": "False"},
-  {"id": "P15", "file": "policy.py", "find": "ran.get(control[\"id\"]) != \"detected\"", "replace": "ran.get(control[\"id\"]) == \"missed\""},
-  {"id": "P16", "file": "policy.py", "find": "ran.get(control[\"id\"]) != \"detected\"", "replace": "control[\"id\"] not in ran"},
-  {"id": "P17", "file": "policy.py", "find": "a[\"completeness\"] != \"complete\" or a[\"gaps\"]", "replace": "a[\"gaps\"]"},
-  {"id": "P18", "file": "policy.py", "find": "a[\"completeness\"] != \"complete\" or a[\"gaps\"]", "replace": "a[\"completeness\"] != \"complete\""},
-  {"id": "P19", "file": "policy.py", "find": "if not bases - WEAK_BASES:\n                    out", "replace": "if False:\n                    out"},
-  {"id": "P20", "file": "policy.py", "find": "c[\"presence\"] == \"inconclusive\" or c[\"version\"] is None or", "replace": "c[\"version\"] is None or"},
-  {"id": "P21", "file": "policy.py", "find": "c[\"version\"] is None or", "replace": "False or"},
-  {"id": "P22", "file": "policy.py", "find": "or c[\"confidence\"] == \"low\"", "replace": ""},
-  {"id": "P23", "file": "policy.py", "find": "c[\"coverage\"] == \"inconclusive\" or (", "replace": "("},
-  {"id": "P24", "file": "policy.py", "find": "and not c.get(\"other_check\")", "replace": "and False"},
-  {"id": "P25", "file": "policy.py", "find": "sha256(data) != sbom[\"sha256\"]", "replace": "False"},
-  {"id": "P26", "file": "policy.py", "find": "subject != {a[\"sha256\"]} or", "replace": ""},
-  {"id": "P27", "file": "policy.py", "find": "or sbom[\"subject_sha256\"] != a[\"sha256\"]", "replace": ""},
-  {"id": "P28", "file": "policy.py", "find": "not is_cyclonedx or", "replace": ""},
-  {"id": "P29", "file": "policy.py", "find": "sorted((listed - inventoried) + (inventoried - listed), key=str)", "replace": "sorted(listed - inventoried, key=str)"},
-  {"id": "P30", "file": "policy.py", "find": "sorted((listed - inventoried) + (inventoried - listed), key=str)", "replace": "sorted(inventoried - listed, key=str)"},
-  {"id": "P31", "file": "policy.py", "find": "scan[\"outcome\"] != \"completed\"", "replace": "False"},
-  {"id": "P32", "file": "policy.py", "find": "scan[\"components_identified\"] == 0", "replace": "False"},
-  {"id": "P33", "file": "policy.py", "find": "0 < (scan[\"components_identified\"] or 0) < covered", "replace": "False"},
-  {"id": "P34", "file": "policy.py", "find": "scan[\"sbom_sha256\"] != a[\"sbom\"][\"sha256\"]", "replace": "False"},
-  {"id": "P35", "file": "policy.py", "find": "{f[\"vulnerability\"], *f[\"aliases\"]}", "replace": "{f[\"vulnerability\"]}"},
-  {"id": "P36", "file": "policy.py", "find": "if component is None:", "replace": "if False:"},
-  {"id": "P37", "file": "policy.py", "find": "s[\"component\"] == component[\"id\"]\n", "replace": "True\n"},
-  {"id": "P38", "file": "policy.py", "find": "and s[\"component_version\"] == component[\"version\"]", "replace": ""},
-  {"id": "P39", "file": "policy.py", "find": "and s[\"artifact_sha256\"] == a[\"sha256\"]]", "replace": "]"},
-  {"id": "P40", "file": "policy.py", "find": "exploited or f[\"severity\"] != \"high\"", "replace": "f[\"severity\"] != \"high\""},
-  {"id": "P41", "file": "policy.py", "find": "exploited or f[\"severity\"] != \"high\"", "replace": "exploited"},
-  {"id": "P42", "file": "policy.py", "find": "self.execution not in s[\"scope\"]", "replace": "False"},
-  {"id": "P43", "file": "policy.py", "find": "        if exploited:\n            return line, reason(\"known", "replace": "        if False:\n            return line, reason(\"known"},
-  {"id": "P44", "file": "policy.py", "find": "if f[\"severity\"] == \"critical\":", "replace": "if False:"},
-  {"id": "P45", "file": "policy.py", "find": "if f[\"severity\"] == \"unknown\":", "replace": "if False:"},
-  {"id": "P46", "file": "policy.py", "find": "return line, reason(\"high-not-reviewed\", what)", "replace": "return line, None"},
-  {"id": "P47", "file": "policy.py", "find": "if state != \"verified\":", "replace": "if state == \"invalid\":"},
-  {"id": "P48", "file": "policy.py", "find": "if state != \"verified\":", "replace": "if state not in (\"verified\",\"inconclusive\"):"},
-  {"id": "P49", "file": "policy.py", "find": "if state != \"verified\":", "replace": "if state not in (\"verified\",\"absent\"):"},
-  {"id": "P50", "file": "policy.py", "find": "attestation[\"subject_sha256\"] not in (None, artifact[\"sha256\"])", "replace": "False"},
-  {"id": "P51", "file": "policy.py", "find": "stated = {\"issuer\": record[\"issuer\"][\"observed\"], ", "replace": "stated = {"},
-  {"id": "P52", "file": "policy.py", "find": "\"repository\": source[\"observed_repository\"],\n                  \"revision\": source[\"observed_revision\"], ", "replace": ""},
-  {"id": "P53", "file": "policy.py", "find": "if status != \"verified\" and (name, status)", "replace": "if status != \"verified\" and name != \"integrity\" and (name, status)"},
-  {"id": "P54", "file": "policy.py", "find": "if status != \"verified\" and (name, status)", "replace": "if status != \"verified\" and name != \"issuer\" and (name, status)"},
-  {"id": "P55", "file": "policy.py", "find": "if status != \"verified\" and (name, status)", "replace": "if status != \"verified\" and name != \"source\" and (name, status)"},
-  {"id": "P56", "file": "policy.py", "find": "if status == \"invalid\"", "replace": "if False"},
-  {"id": "P57", "file": "policy.py", "find": "if a[\"role\"] == \"required\":\n                out", "replace": "if False:\n                out"},
-  {"id": "P58", "file": "policy.py", "find": "else \"not shown to be isolated and left out\"", "replace": "else None"},
-  {"id": "P59", "file": "policy.py", "find": "if not any(a[\"role\"] == \"required\" for a in artifacts)", "replace": "if False"},
-  {"id": "P60", "file": "policy.py", "find": "\"pending\": reason(\"evaluation-pending\"", "replace": "\"waiting\": reason(\"evaluation-pending\""},
-  {"id": "P61", "file": "policy.py", "find": "if any(s[\"artifact_sha256\"] not in known", "replace": "if False and any(s[\"artifact_sha256\"] not in known"},
-  {"id": "P62", "file": "policy.py", "find": "return 0 if result[\"baseline_eligible\"] else 1", "replace": "return 0"},
-  {"id": "P63", "file": "policy.py", "find": "output.unlink(missing_ok=True)", "replace": "pass"},
-  {"id": "P64", "file": "policy.py", "find": "approval[\"result_sha256\"] != sha256(result_bytes)", "replace": "False"},
-  {"id": "P65", "file": "policy.py", "find": "if not result[\"baseline_eligible\"]:\n        errors", "replace": "if False:\n        errors"},
-  {"id": "P66", "file": "policy.py", "find": "set(approval[\"artifacts\"]) - eligible", "replace": "False"},
-  {"id": "P67", "file": "policy.py", "find": "required - set(approval[\"artifacts\"])", "replace": "False"},
-  {"id": "P68", "file": "policy.py", "find": "if record and (problem := self.evidence_problem(record[\"evidence\"])):", "replace": "if False:"},
-  {"id": "P69", "file": "policy.py", "find": "if problem := self.evidence_problem(scan[\"database\"][\"update_evidence\"]):", "replace": "if False:"},
-  {"id": "P70", "file": "policy.py", "find": "if problem := self.evidence_problem(c[\"evidence\"] + c.get(\"other_check\", [])):", "replace": "if False:"},
-  {"id": "P71", "file": "policy.py", "find": "if status != \"verified\" and (name, status)", "replace": "if status != \"verified\" and name != \"build\" and (name, status)"},
-  {"id": "P72", "file": "policy.py", "find": "if status != \"verified\" and (name, status)", "replace": "if status != \"verified\" and name != \"attestation\" and (name, status)"},
-  {"id": "P73", "file": "policy.py", "find": "if attestation[\"statement\"] != statement:", "replace": "if False:"},
-  {"id": "P74", "file": "policy.py", "find": ", \"build\": record[\"build\"][\"observed\"]}\n", "replace": "}\n"},
-  {"id": "C01", "file": "collect.py", "find": "error = next(iter(jsonschema.Draft202012Validator(schema).iter_errors(document)), None)", "replace": "error = None"},
-  {"id": "C02", "file": "collect.py", "find": "if policy.sha256(data) != file[\"sha256\"]:", "replace": "if False:"},
-  {"id": "C03", "file": "collect.py", "find": "\"unknown\")", "replace": "\"low\")"},
-  {"id": "C04", "file": "collect.py", "find": "re.sub(r\"[-_.]+\", \"-\", name).lower()", "replace": "name"},
-  {"id": "C05", "file": "collect.py", "find": "\"identified\": None,", "replace": "\"identified\": [(m[\"artifact\"][\"name\"], m[\"artifact\"][\"version\"]) for m in report[\"matches\"]],"},
-  {"id": "C06", "file": "collect.py", "find": "listed = all(\"Packages\" in r for r in results)", "replace": "results = [{\"Packages\": []} | r for r in results]; listed = True"},
-  {"id": "C07", "file": "collect.py", "find": "for r in m.get(\"relatedVulnerabilities\") or []]", "replace": "for r in []]"},
-  {"id": "C08", "file": "collect.py", "find": "(normal_name(read[\"scanner\"]), read[\"version\"]) != (normal_name(run[\"scanner\"][\"name\"]), run[\"scanner\"][\"version\"])", "replace": "False"},
-  {"id": "C09", "file": "collect.py", "find": "read[\"database_built\"] is not None and read[\"database_built\"][:19] != run[\"database\"][\"built_at\"][:19]", "replace": "False"},
-  {"id": "C10", "file": "collect.py", "find": "not ids or count != len(ids) or", "replace": "not ids or"},
-  {"id": "C11", "file": "collect.py", "find": "or len(set(ids)) != len(ids)", "replace": ""},
-  {"id": "C12", "file": "collect.py", "find": "if not ids or", "replace": "if"},
-  {"id": "C13", "file": "collect.py", "find": "released_at > policy.parse_time(entry[\"retrieved_at\"])", "replace": "False"},
-  {"id": "C14", "file": "collect.py", "find": "released_at.tzinfo is None or", "replace": ""},
-  {"id": "C15", "file": "versions.py", "find": "not_fixed = True if r[\"fixed\"] is None else before(version, r[\"fixed\"], scheme)", "replace": "not_fixed = True if r[\"fixed\"] is None or version == r[\"fixed\"] else before(version, r[\"fixed\"], scheme)"},
-  {"id": "C16", "file": "versions.py", "find": "too_early = False if r[\"introduced\"] is None else before(version, r[\"introduced\"], scheme)", "replace": "too_early = False if r[\"introduced\"] is None else version == r[\"introduced\"] or before(version, r[\"introduced\"], scheme)"},
-  {"id": "C17", "file": "versions.py", "find": "key(version, scheme) is None:\n        return None", "replace": "key(version, scheme) is None:\n        return False"},
-  {"id": "C18", "file": "collect.py", "find": "affected = None if c[\"version\"] is None else", "replace": "affected = False if c[\"version\"] is None else"},
-  {"id": "C19", "file": "collect.py", "find": "if affected is not False:", "replace": "if affected:"},
-  {"id": "C20", "file": "collect.py", "find": "for owner in owners or [outside]:", "replace": "for owner in owners or [artifact[\"components\"][0][\"id\"]]:"},
-  {"id": "C21", "file": "collect.py", "find": "if k != \"other_check\"}", "replace": "}"},
-  {"id": "C22", "file": "collect.py", "find": "    if identified is None:\n        return steps | {\"identified\": None}, \"inconclusive\"", "replace": "    if identified is None:\n        return {\"identified\": True, \"queried\": True, \"evaluated\": True}, \"covered\""},
-  {"id": "C23", "file": "collect.py", "find": "if self.version != other.version or (", "replace": "if ("},
-  {"id": "C24", "file": "collect.py", "find": "steps | {\"identified\": None}, \"inconclusive\"", "replace": "steps | {\"identified\": None}, \"covered\""},
-  {"id": "C25", "file": "collect.py", "find": "(checked if library[\"complete\"] else partial).append(evidence)", "replace": "(checked if library[\"complete\"] else partial).append(evidence); break"},
-  {"id": "C26", "file": "collect.py", "find": "\"evaluated\": steps[\"evaluated\"] or looked_up,", "replace": "\"evaluated\": True,"},
-  {"id": "C27", "file": "collect.py", "find": "(\"no scan\", run is None)", "replace": "(\"no scan\", False)"},
-  {"id": "C28", "file": "collect.py", "find": "min(f[\"severity\"], merged[key][\"severity\"], key=order.index)", "replace": "f[\"severity\"]"},
-  {"id": "C29", "file": "collect.py", "find": "\"aliases\": sorted(set(f[\"aliases\"]) | set(merged[key][\"aliases\"]))", "replace": "\"aliases\": merged[key][\"aliases\"]"},
-  {"id": "C30", "file": "collect.py", "find": "\"completed\" if run[\"exit_code\"] == 0 else \"failed\"", "replace": "\"completed\""},
-  {"id": "C31", "file": "collect.py", "find": "if artifact[\"architecture\"] != run[\"architecture\"]:", "replace": "if False:"},
-  {"id": "C32", "file": "collect.py", "find": "artifact[\"sbom\"] is None or artifact[\"sbom\"][\"sha256\"] != run[\"sbom_sha256\"]", "replace": "False"},
-  {"id": "C33", "file": "collect.py", "find": "if run[\"artifact_sha256\"] in runs:", "replace": "if False:"},
-  {"id": "C34", "file": "collect.py", "find": "if artifact is None:", "replace": "if False:"},
-  {"id": "C35", "file": "collect.py", "find": "if found := private(documents):", "replace": "if False:"},
-  {"id": "C36", "file": "collect.py", "find": "(args.output / f\"{name}.json\").unlink(missing_ok=True)", "replace": "pass"},
-  {"id": "C37", "file": "collect.py", "find": "return 2\n", "replace": "return 0\n"},
-  {"id": "C38", "file": "collect.py", "find": "if args.input.resolve() == args.output.resolve():", "replace": "if False:"},
-  {"id": "C39", "file": "collect.py", "find": "if errors := policy.structure_errors(\"inventory\", inventory):", "replace": "if False:"},
-  {"id": "C40", "file": "collect.py", "find": "len(report.get(\"ignoredMatches\") or [])", "replace": "0"},
-  {"id": "C41", "file": "collect.py", "find": "sum(len(r.get(\"ExperimentalModifiedFindings\") or []) for r in results)", "replace": "0"},
-  {"id": "C43", "file": "verify.py", "find": "if len(args) == 1 else", "replace": "if args else"},
-  {"id": "C42", "file": "collect.py", "find": "status.get(\"valid\", True) is True and", "replace": "True and"},
-  {"id": "N43", "file": "collect.py", "find": "and not status.get(\"error\"),", "replace": ","},
-  {"id": "C44", "file": "collect.py", "find": "if not read[\"database_usable\"]:", "replace": "if False:"},
-  {"id": "C45", "file": "collect.py", "find": "if read[\"suppressed\"]:", "replace": "if False:"},
-  {"id": "P75", "file": "policy.py", "find": "if status != \"verified\" and (name, status)", "replace": "if status != \"verified\" and name != \"attestation signature\" and (name, status)"},
-  {"id": "P76", "file": "policy.py", "find": "(name, status) != (\"artifact signature\", \"absent\")", "replace": "name != \"artifact signature\""},
-  {"id": "P77", "file": "policy.py", "find": "(name, status) != (\"artifact signature\", \"absent\")]", "replace": "True]"},
-  {"id": "P78", "file": "policy.py", "find": "if observed is None:\n        return \"declared\"", "replace": "if observed is None:\n        return \"verified\""},
-  {"id": "P79", "file": "policy.py", "find": "if \"error\" in observed:\n        return \"inconclusive\"", "replace": "if \"error\" in observed:\n        return \"verified\""},
-  {"id": "P80", "file": "policy.py", "find": "if observed.get(part) != value]", "replace": "if False]"},
-  {"id": "P81", "file": "policy.py", "find": "\"statement\": statement, \"subject_sha256\": artifact[\"sha256\"]}.items()", "replace": "\"subject_sha256\": artifact[\"sha256\"]}.items()"},
-  {"id": "P82", "file": "policy.py", "find": "\"statement\": statement, \"subject_sha256\": artifact[\"sha256\"]}.items()", "replace": "\"statement\": statement}.items()"},
-  {"id": "P83", "file": "policy.py", "find": "    if expected is None:\n        missing", "replace": "    if False:\n        missing"},
-  {"id": "P84", "file": "policy.py", "find": "    if attestation[\"subject_sha256\"] is None:", "replace": "    if False:"},
-  {"id": "P85", "file": "policy.py", "find": "    if None in (record[\"issuer\"][\"observed\"]", "replace": "    if False and None in (record[\"issuer\"][\"observed\"]"},
-  {"id": "P86", "file": "policy.py", "find": "if state == \"declared\":\n            blocking.append(reason(DECLARED_ONLY, detail))", "replace": "if state == \"declared\":\n            pass"},
-  {"id": "P87", "file": "policy.py", "find": "all(b[\"code\"] == DECLARED_ONLY for b in blocking)", "replace": "True"},
-  {"id": "P88", "file": "policy.py", "find": "not shared and not refused(\"consistent_as_declared\")", "replace": "not refused(\"consistent_as_declared\")"},
-  {"id": "P89", "file": "policy.py", "find": "if args.trust.resolve().is_relative_to(args.directory.resolve()):", "replace": "if False:"},
-  {"id": "P90", "file": "policy.py", "find": "if args.trust.resolve().is_relative_to(args.directory.resolve()):", "replace": "if args.trust.absolute().is_relative_to(args.directory.absolute()):"},
-  {"id": "P91", "file": "policy.py", "find": "if result[\"trust_sha256\"] != sha256(encode(trust)):", "replace": "if False:"},
-  {"id": "P92", "file": "policy.py", "find": "if scan[\"components_identified\"] is None:", "replace": "if False:"},
-  {"id": "P93", "file": "policy.py", "find": "else f\"{i} is not a source of advisories\")", "replace": "else None)"},
-  {"id": "P94", "file": "policy.py", "find": "problem = (self.age_problem(\"the advisories\", source[\"retrieved_at\"]) if source", "replace": "problem = (None if source"},
-  {"id": "P95", "file": "policy.py", "find": "inventoried = Counter((c[\"name\"], c[\"version\"], c.get(\"purl\")) for c in a[\"components\"] if c[\"presence\"] != \"absent\")", "replace": "inventoried = Counter({(c[\"name\"], c[\"version\"], c.get(\"purl\")) for c in a[\"components\"] if c[\"presence\"] != \"absent\"}); listed = Counter(set(listed))"},
-  {"id": "P96", "file": "policy.py", "find": "(c[\"parent\"] not in ids or c[\"parent\"] == c[\"id\"])", "replace": "c[\"parent\"] not in ids"},
-  {"id": "P97", "file": "policy.py", "find": "(c[\"parent\"] not in ids or c[\"parent\"] == c[\"id\"])", "replace": "c[\"parent\"] == c[\"id\"]"},
-  {"id": "P98", "file": "policy.py", "find": "self.expected = {expectation_key(i): i for i in trust[\"identities\"]}", "replace": "self.expected = {(i[\"artifact\"], v, i[\"architecture\"]): i for i in trust[\"identities\"] for v in (\"1.0.0\", i[\"version\"])}"},
-  {"id": "P99", "file": "policy.py", "find": "repeated(\"artifact\", [\" \".join(expectation_key(i)) for i in document[\"identities\"]])", "replace": "pass"},
-  {"id": "C46", "file": "collect.py", "find": "return re.sub(r\"[-_.]+\", \"-\", name).lower() if ecosystem == \"pypi\" else name", "replace": "return re.sub(r\"[-_.]+\", \"-\", name).lower()"},
-  {"id": "C47", "file": "collect.py", "find": "return [i for i, _ in exact or same]", "replace": "return [i for i, _ in exact or same][:1]"},
-  {"id": "C48", "file": "collect.py", "find": "return [i for i, _ in exact or same]", "replace": "return [i for i, _ in same]"},
-  {"id": "C49", "file": "collect.py", "find": "(self.ecosystem and other.ecosystem and self.ecosystem != other.ecosystem)", "replace": "False"},
-  {"id": "C50", "file": "collect.py", "find": "if self.namespace and other.namespace and self.namespace != other.namespace:", "replace": "if False:"},
-  {"id": "C51", "file": "collect.py", "find": " and p.same(c) and (p.ecosystem, p.namespace) == (c.ecosystem, c.namespace)", "replace": " and p.same(c)"},
-  {"id": "C52", "file": "collect.py", "find": "if p.ecosystem in data and (p.distribution or p.ecosystem not in DISTRIBUTION_PACKAGES)]", "replace": "if p.ecosystem in data]"},
-  {"id": "C53", "file": "collect.py", "find": "(p.distribution or p.ecosystem not in DISTRIBUTION_PACKAGES)", "replace": "True"},
-  {"id": "C54", "file": "collect.py", "find": "stated_in.get(\"distro\", \"\") if source or \"upstream\" in stated_in else \"\"", "replace": "stated_in.get(\"distro\", \"\")"},
-  {"id": "C55", "file": "collect.py", "find": "stated_in.get(\"distro\", \"\") if source or \"upstream\" in stated_in else \"\"", "replace": "stated_in.get(\"distro\", \"\") if source else \"\""},
-  {"id": "C56", "file": "collect.py", "find": "evaluated = queried and run[\"exit_code\"] == 0", "replace": "evaluated = queried"},
-  {"id": "C57", "file": "collect.py", "find": "\"cpe-only\" if by_cpe else", "replace": "\"covered\" if by_cpe else"},
-  {"id": "C58", "file": "collect.py", "find": "(\"the scan failed\", run is not None and run[\"exit_code\"] != 0)", "replace": "(\"the scan failed\", False)"},
-  {"id": "C59", "file": "collect.py", "find": "(\"the inventory is not complete\", artifact[\"completeness\"] != \"complete\" or bool(artifact[\"gaps\"]))", "replace": "(\"the inventory is not complete\", bool(artifact[\"gaps\"]))"},
-  {"id": "C60", "file": "collect.py", "find": "(\"the inventory is not complete\", artifact[\"completeness\"] != \"complete\" or bool(artifact[\"gaps\"]))", "replace": "(\"the inventory is not complete\", artifact[\"completeness\"] != \"complete\")"},
-  {"id": "C61", "file": "collect.py", "find": "(\"no component present in the inventory\", not lines)", "replace": "(\"no component present in the inventory\", False)"},
-  {"id": "C62", "file": "collect.py", "find": "(checked if library[\"complete\"] else partial)", "replace": "(checked)"},
-  {"id": "C63", "file": "collect.py", "find": "bool(checked) and not partial and not undecided and", "replace": "bool(checked) and not partial and"},
-  {"id": "C64", "file": "collect.py", "find": "if run[\"sbom\"] and run[\"sbom\"][\"sha256\"] != run[\"sbom_sha256\"]:", "replace": "if False:"},
-  {"id": "C65", "file": "collect.py", "find": "if document[\"bomFormat\"] != \"CycloneDX\":", "replace": "if False:"},
-  {"id": "C66", "file": "collect.py", "find": "if found.version != c[\"version\"]:", "replace": "if False:"},
-  {"id": "C67", "file": "collect.py", "find": "if i == wanted.ref] or", "replace": "if False] or"},
-  {"id": "C68", "file": "collect.py", "find": "if ecosystem != (own.ecosystem or \"generic\") or", "replace": "if"},
-  {"id": "C69", "file": "collect.py", "find": "unquote(stated) if stated else version, location,", "replace": "version, location,"},
-  {"id": "C70", "file": "collect.py", "find": "len(free) >= len(waiting)", "replace": "len(free) >= 1"},
-  {"id": "C71", "file": "collect.py", "find": "len(free) >= len(waiting)", "replace": "len(free) > len(waiting)"},
-  {"id": "C72", "file": "collect.py", "find": "sum(p in t for t in ties.values()) == 1", "replace": "True"},
-  {"id": "C73", "file": "collect.py", "find": "entries = {p for p in identified if very(p, own)}", "replace": "entries = [p for p in identified if very(p, own)]"},
-  {"id": "C74", "file": "collect.py", "find": " and not (p.location and own.location)]", "replace": "]"},
-  {"id": "C75", "file": "collect.py", "find": "p.ref == i or bool(c.location)", "replace": "bool(c.location)"},
-  {"id": "C76", "file": "collect.py", "find": "p.ref == i or bool(c.location) and p.location == c.location", "replace": "p.ref == i"},
-  {"id": "C77", "file": "collect.py", "find": "if wanted in waiting and len(free)", "replace": "if len(free)"},
-  {"id": "C78", "file": "collect.py", "find": "if not any(p in t for t in ties.values()) and", "replace": "if"},
-  {"id": "C79", "file": "collect.py", "find": "    if sources is None:\n        return None", "replace": "    if sources is None:\n        return True"},
-  {"id": "C80", "file": "collect.py", "find": "return GRYPE_SOURCES.get(by) in sources", "replace": "return True"},
-  {"id": "C81", "file": "collect.py", "find": ".get(re.sub(r\"-[\\d.]*$\", \"\", p.distribution)) in sources", "replace": ".get(re.sub(r\"-[\\d.]*$\", \"\", p.distribution)) is not None"},
-  {"id": "C82", "file": "collect.py", "find": "    if False in known:", "replace": "    if False:"},
-  {"id": "C83", "file": "collect.py", "find": "p.ecosystem if by_name else \"cpe\"", "replace": "p.ecosystem or \"cpe\""},
-  {"id": "C84", "file": "collect.py", "find": "        elif owners:\n", "replace": "        if owners:\n"},
-  {"id": "C85", "file": "collect.py", "find": "or steps[\"evaluated\"] and c[\"id\"] in matched", "replace": "or steps[\"evaluated\"]"},
-  {"id": "C86", "file": "collect.py", "find": "or steps[\"evaluated\"] and c[\"id\"] in matched", "replace": "or c[\"id\"] in matched"},
-  {"id": "C87", "file": "collect.py", "find": "({\"list-is-the-input\"} if report[\"listed_by\"] == \"input\" else set())", "replace": "set()"},
-  {"id": "C88", "file": "collect.py", "find": "        open_.add(\"sources-not-listed\")", "replace": "        pass"},
-  {"id": "C89", "file": "collect.py", "find": "        if some and component.version is not None:", "replace": "        if False:"},
-  {"id": "C90", "file": "collect.py", "find": "open_ = {\"no-list-of-comparisons\"} |", "replace": "open_ = set() |"},
-  {"id": "V01", "file": "versions.py", "find": "if ecosystem not in SCHEMES.get(scheme, ()) or key", "replace": "if key"},
-  {"id": "V02", "file": "versions.py", "find": "(scheme == \"numeric\" and len(x) != len(y))", "replace": "False"},
-  {"id": "V03", "file": "versions.py", "find": "(int(m[1]) >= 3 and m[4])", "replace": "False"},
-  {"id": "V04", "file": "versions.py", "find": "int(m[3]), m[4]", "replace": "int(m[3])"},
-  {"id": "V05", "file": "versions.py", "find": "None if None in (too_early, not_fixed) else True", "replace": "True"},
-  {"id": "V06", "file": "versions.py", "find": "True if True in answers else None if None in answers else False", "replace": "True in answers"},
-  {"id": "V07", "file": "versions.py", "find": "if too_early is True or not_fixed is False:", "replace": "if not_fixed is False:"},
-  {"id": "V08", "file": "versions.py", "find": "[0-9]+(\\.[0-9]+)*", "replace": "\\d+(\\.\\d+)*"},
-  {"id": "V09", "file": "versions.py", "find": "\"numeric\": {None, \"generic\", \"github\"}", "replace": "\"numeric\": {None, \"generic\", \"github\", \"maven\", \"rpm\"}"},
-  {"id": "Y01", "file": "verify.py", "find": "if done.returncode:", "replace": "if False:"},
-  {"id": "Y02", "file": "verify.py", "find": "found = [f for f in found if f[\"subject_sha256\"] == digest]", "replace": "pass"},
-  {"id": "Y03", "file": "verify.py", "find": "STATEMENTS.get(statement[\"predicateType\"], \"other\")", "replace": "\"build\""},
-  {"id": "Y04", "file": "verify.py", "find": "digest if digest in subjects else None", "replace": "digest"},
-  {"id": "Y05", "file": "verify.py", "find": "\"revision\": certificate[\"sourceRepositoryDigest\"]", "replace": "\"revision\": \"r1\""},
-  {"id": "Y06", "file": "verify.py", "find": "\"--cert-oidc-issuer\", expected[\"issuer\"], ", "replace": ""},
-  {"id": "Y07", "file": "verify.py", "find": "(f[\"statement\"] == expected.get(\"statement\", \"build\"), sum(", "replace": "(0, sum("},
-  {"id": "S01", "file": "scan.py", "find": "if file_sha256(grype) != grype_sha256:", "replace": "if False:"},
-  {"id": "S02", "file": "scan.py", "find": "if not expected or expected - found:", "replace": "if not found:"},
-  {"id": "S03", "file": "scan.py", "find": "if not sbom.is_file() or file_sha256(sbom) != a[\"sbom\"][\"sha256\"]:", "replace": "if False:"},
-  {"id": "S04", "file": "scan.py", "find": "\"--unshare-all\", ", "replace": "\"--unshare-all\", \"--share-net\", "},
-  {"id": "S05", "file": "scan.py", "find": "\"--clearenv\", ", "replace": ""},
-  {"id": "S06", "file": "scan.py", "find": "\"exit_code\": code", "replace": "\"exit_code\": 0"},
-  {"id": "S07", "file": "scan.py", "find": "if not report.is_file() or not report.stat().st_size:", "replace": "if False:"},
-  {"id": "S08", "file": "scan.py", "find": "output.unlink(missing_ok=True)", "replace": "pass"},
-  {"id": "S09", "file": "scan.py", "find": "if len(files) != 1:", "replace": "if False:"},
-  {"id": "S10", "file": "scan.py", "find": "\"--ro-bind\", str(database)", "replace": "\"--bind\", str(database)"},
-  {"id": "L01", "file": "policy.py", "find": "P3_VALIDITY = timedelta(days=90)", "replace": "P3_VALIDITY = timedelta(days=365)"},
-  {"id": "L02", "file": "policy.py", "find": "P3_EVIDENCE_AGE = timedelta(days=30)", "replace": "P3_EVIDENCE_AGE = timedelta(days=3650)"},
-  {"id": "L03", "file": "policy.py", "find": "if expected[\"sha256\"] != artifact[\"sha256\"]:\n        return \"invalid\", \"another file than the one expected\"\n    if observed is None", "replace": "if False:\n        return \"invalid\", \"another file than the one expected\"\n    if observed is None"},
-  {"id": "L04", "file": "policy.py", "find": "return \"declared\", \"not compared with its source in this evaluation\"", "replace": "return \"verified\", \"x\""},
-  {"id": "L05", "file": "policy.py", "find": "\"inconclusive\", f\"the comparison did not end", "replace": "\"verified\", f\"the comparison did not end"},
-  {"id": "L06", "file": "policy.py", "find": "\"source_sha256\": expected[\"source_sha256\"],\n", "replace": "\n"},
-  {"id": "L07", "file": "policy.py", "find": "\"recipe_sha256\": expected[\"recipe_sha256\"]}.items()", "replace": "}.items()"},
-  {"id": "L08", "file": "policy.py", "find": "\"method\": expected[\"method\"], \"source", "replace": "\"source"},
-  {"id": "L09", "file": "policy.py", "find": "if observed.get(\"unexplained\") != []:", "replace": "if False:"},
-  {"id": "L10", "file": "policy.py", "find": "statement = expected[\"statement\"] if expected and expected[\"level\"] == \"P3\" else \"build\"", "replace": "statement = record[\"attestation\"][\"statement\"]"},
-  {"id": "L11", "file": "policy.py", "find": "if expected and expected[\"sha256\"] != artifact[\"sha256\"]", "replace": "if False"},
-  {"id": "L12", "file": "policy.py", "find": "if parse_time(p[\"expires_at\"]) - accepted > P3_VALIDITY:", "replace": "if False:"},
-  {"id": "L13", "file": "policy.py", "find": "for k in (\"issuer\", \"repository\", \"statement\")", "replace": "for k in (\"issuer\", \"repository\")"},
-  {"id": "L14", "file": "policy.py", "find": "for k in (\"issuer\", \"repository\", \"statement\")", "replace": "for k in (\"repository\", \"statement\")"},
-  {"id": "L15", "file": "policy.py", "find": "for k in (\"issuer\", \"repository\", \"statement\")", "replace": "for k in (\"issuer\", \"statement\")"},
-  {"id": "L16", "file": "policy.py", "find": "if p[\"inventory_sha256\"] != sha256(encode(a)):", "replace": "if False:"},
-  {"id": "L17", "file": "policy.py", "find": "timedelta(0) <= accepted - parse", "replace": "timedelta(days=-9) <= accepted - parse"},
-  {"id": "L18", "file": "policy.py", "find": "evidence = [*p[\"isolation_evidence\"], *p[\"comparison\"][\"evidence\"]]", "replace": "evidence = [*p[\"comparison\"][\"evidence\"]]"},
-  {"id": "L19", "file": "policy.py", "find": "evidence = [*p[\"isolation_evidence\"], *p[\"comparison\"][\"evidence\"]]", "replace": "evidence = [*p[\"isolation_evidence\"]]"},
-  {"id": "L20", "file": "policy.py", "find": "if not {self.evidence[i][\"basis\"] for i in p[\"comparison\"][\"evidence\"]} - WEAK_BASES:", "replace": "if False:"},
-  {"id": "L21", "file": "policy.py", "find": "if a.get(\"computes\", True) and", "replace": "if a.get(\"computes\", False) and"},
-  {"id": "L22", "file": "policy.py", "find": "if (p[\"artifact\"], p[\"version\"], p[\"architecture\"]) == artifact_key(a) and p[\"context\"] == self.context]", "replace": "if (p[\"artifact\"], p[\"version\"], p[\"architecture\"]) == artifact_key(a)]"},
-  {"id": "L23", "file": "policy.py", "find": "if (p[\"artifact\"], p[\"version\"], p[\"architecture\"]) == artifact_key(a) and p[\"context\"] == self.context]", "replace": "if p[\"context\"] == self.context]"},
-  {"id": "L24", "file": "policy.py", "find": "for p in self.d[\"p3_approvals\"][\"approvals\"] if p[\"artifact_sha256\"] == a[\"sha256\"]]", "replace": "for p in self.d[\"p3_approvals\"][\"approvals\"]]"},
-  {"id": "L25", "file": "policy.py", "find": "elif all(problem for _, problem in problems):", "replace": "elif any(problem for _, problem in problems):"},
-  {"id": "L26", "file": "policy.py", "find": "elif published[\"latest_version\"] != a[\"version\"]:", "replace": "elif False:"},
-  {"id": "L27", "file": "policy.py", "find": "self.age_problem(\"the look for a newer version\", published[\"checked_at\"]) or ", "replace": ""},
-  {"id": "L28", "file": "policy.py", "find": "if r[\"artifact_sha256\"] == a[\"sha256\"] and r[\"context\"] == self.context]\n        if not runs", "replace": "if r[\"artifact_sha256\"] == a[\"sha256\"]]\n        if not runs"},
-  {"id": "L29", "file": "policy.py", "find": "if not runs:", "replace": "if False:"},
-  {"id": "L30", "file": "policy.py", "find": "if found != (\"none\", \"none\", \"task-only\"):", "replace": "if found[0] == \"open\":"},
-  {"id": "L31", "file": "policy.py", "find": "found = (r[\"network\"], r[\"credentials\"], r[\"write_access\"])", "replace": "found = (r[\"network\"], \"none\", r[\"write_access\"])"},
-  {"id": "L32", "file": "policy.py", "find": "found = (r[\"network\"], r[\"credentials\"], r[\"write_access\"])", "replace": "found = (r[\"network\"], r[\"credentials\"], \"task-only\")"},
-  {"id": "L33", "file": "policy.py", "find": "for r in runs:", "replace": "for r in runs[:1]:"},
-  {"id": "L34", "file": "policy.py", "find": "if expected and expected[\"level\"] == \"P3\":\n            blocking", "replace": "if False:\n            blocking"},
-  {"id": "L35", "file": "policy.py", "find": "\"level\": expected[\"level\"] if state == \"verified\" else \"P4\"", "replace": "\"level\": expected[\"level\"] if expected else \"P4\""},
-  {"id": "L36", "file": "policy.py", "find": "return identity[\"artifact\"], identity[\"version\"], identity[\"architecture\"]", "replace": "return identity[\"artifact\"], identity[\"version\"], \"amd64\" if identity[\"architecture\"] == \"arm64\" else identity[\"architecture\"]"},
-  {"id": "L37", "file": "policy.py", "find": "elif a[\"role\"] == \"experiment\":", "replace": "elif False:"},
-  {"id": "L38", "file": "policy.py", "find": "\"experiment\": reason(\"experiment-only\"", "replace": "\"trial\": reason(\"experiment-only\""},
-  {"id": "L39", "file": "policy.py", "find": "if a[\"role\"] == \"candidate\" and \"isolation\" in given:", "replace": "if False:"},
-  {"id": "L40", "file": "policy.py", "find": "if not approval[\"context\"] == result[\"context\"] == context:", "replace": "if not approval[\"context\"] == result[\"context\"]:"},
-  {"id": "L41", "file": "policy.py", "find": "if not approval[\"context\"] == result[\"context\"] == context:", "replace": "if not result[\"context\"] == context:"},
-  {"id": "L42", "file": "policy.py", "find": "if not args.context and args.command != \"run-controls\":", "replace": "if False:"},
-  {"id": "L43", "file": "policy.py", "find": "if identity[\"level\"] == \"P2\" else\n", "replace": "if identity[\"level\"] != \"P2\" else\n"},
-  {"id": "L44", "file": "verify.py", "find": "\"https://docs.pypi.org/attestations/publish/v1\": \"publication\"", "replace": "\"https://docs.pypi.org/attestations/publish/v1\": \"build\""},
-  {"id": "L45", "file": "verify.py", "find": "[\"--predicate-type\", predicate] if predicate else []", "replace": "[]"},
-  {"id": "L46", "file": "verify.py", "find": "f[\"statement\"] == expected.get(\"statement\", \"build\")", "replace": "f[\"statement\"] == \"build\""},
-  {"id": "L47", "file": "sources.py", "find": "return digest(data.replace(b\"\\r\\n\", b\"\\n\"))", "replace": "return digest(data)"},
-  {"id": "L48", "file": "sources.py", "find": "|(?:LICEN[CS]E", "replace": "|.+|(?:LICEN[CS]E"},
-  {"id": "L49", "file": "sources.py", "find": "any(n.rsplit(\"/\", 1)[-1] == name for n in there.get(lines(data), ()))", "replace": "lines(data) in there"},
-  {"id": "L50", "file": "sources.py", "find": "(item.filename, digest(data)) not in explained", "replace": "item.filename not in {p for p, _ in explained}"},
-  {"id": "L51", "file": "sources.py", "find": "(item.filename, digest(data)) not in explained", "replace": "digest(data) not in {d for _, d in explained}"},
-  {"id": "L52", "file": "sources.py", "find": "if data.strip() and not same", "replace": "if not same"},
-  {"id": "L53", "file": "sources.py", "find": "build[\"equal_but_for_the_place\"] is not True", "replace": "not build[\"equal_but_for_the_place\"]"},
-  {"id": "L54", "file": "sources.py", "find": "if b[\"sha256\"] == sha256), None)", "replace": "), None)"},
-  {"id": "L55", "file": "sources.py", "find": "elif expected[\"source_sha256\"] not in archives:", "replace": "elif False:"},
-  {"id": "L56", "file": "sources.py", "find": "zipfile.BadZipFile, tarfile.TarError", "replace": "zipfile.LargeZipFile, tarfile.ExtractError"},
-  {"id": "L57", "file": "verify.py", "find": "key.verify(data[-256:], whole,", "replace": "(lambda *a: None)(data[-256:], whole,"},
-  {"id": "L58", "file": "verify.py", "find": "signed, piece = data[:-256], 1 << 20", "replace": "signed, piece = data[:-512], 1 << 20"},
-  {"id": "L59", "file": "verify.py", "find": "\"repository\": NOT_SHOWN, \"revision\": version", "replace": "\"repository\": expected.get(\"repository\"), \"revision\": version"},
-  {"id": "L60", "file": "policy.py", "find": "if identity.get(\"statement\") == \"signature\" else", "replace": "if False else"},
-  {"id": "R01", "file": "verify.py", "find": "if expected.get(\"statement\") == \"release\":", "replace": "if False:"},
-  {"id": "R02", "file": "verify.py", "find": "\"https://in-toto.io/attestation/release/v0.2\": \"release\"", "replace": "\"https://in-toto.io/attestation/release/v0.2\": \"build\""},
-  {"id": "R03", "file": "verify.py", "find": "if tag == expected[\"build\"] or not", "replace": "if not"},
-  {"id": "R04", "file": "verify.py", "find": " or tag.startswith(\"-\")", "replace": ""},
-  {"id": "R05", "file": "verify.py", "find": "return next((f for f in found if f[\"subject_sha256\"] == digest), {\"error\": \"no attestation of this digest\"})", "replace": "return found[0]"},
-  {"id": "R06", "file": "verify.py", "find": "\"--repo\", repository, \"--format\", \"json\"], digest, read_release", "replace": "\"--format\", \"json\"], digest, read_release"},
-  {"id": "R07", "file": "verify.py", "find": "\"issuer\": result[\"signature\"][\"certificate\"][\"subjectAlternativeName\"]", "replace": "\"issuer\": \"https://releases.example.invalid\""},
-  {"id": "R08", "file": "verify.py", "find": "\"repository\": f\"https://github.com/{repository}\"", "replace": "\"repository\": \"https://github.com/synthetic/tool\""},
-  {"id": "R09", "file": "verify.py", "find": "if s.get(\"uri\") == package)", "replace": "if \"uri\" in s or True)"},
-  {"id": "R10", "file": "verify.py", "find": "digest if digest in {s[\"digest\"].get(\"sha256\") for s in statement[\"subject\"]} else None", "replace": "digest"},
-  {"id": "R11", "file": "verify.py", "find": "if not armored.is_file():", "replace": "if False:"},
-  {"id": "R12", "file": "verify.py", "find": "said.count(\"NEWSIG\") != 1 or ", "replace": ""},
-  {"id": "R13", "file": "verify.py", "find": "said.count(\"GOODSIG\") != 1 or ", "replace": ""},
-  {"id": "R14", "file": "verify.py", "find": "len(valid) != 1 or len(valid[0]) != 11", "replace": "False"},
-  {"id": "R15", "file": "verify.py", "find": "if valid[0][8] not in STRONG:", "replace": "if False:"},
-  {"id": "R16", "file": "verify.py", "find": "STRONG = {\"8\", \"9\", \"10\"}", "replace": "STRONG = {\"2\", \"8\", \"9\", \"10\", \"11\"}"},
-  {"id": "R17", "file": "verify.py", "find": "f\"openpgp:{valid[0][10]}\"", "replace": "f\"openpgp:{valid[0][1]}\""},
-  {"id": "R18", "file": "verify.py", "find": "\"--keyring\", str(ring), ", "replace": ""},
-  {"id": "R19", "file": "verify.py", "find": "    if done.returncode:\n        return {\"error\": f\"the verifier refused it (exit {done.returncode})\"}\n    lines =", "replace": "    lines ="},
-  {"id": "R20", "file": "policy.py", "find": "verify.openpgp(path, identity) if identity.get(\"statement\") == \"detached-signature\" else", "replace": "verify.signature(path, identity) if identity.get(\"statement\") == \"detached-signature\" else"},
-  {"id": "N01", "file": "policy.py", "find": "\nVALIDITY = timedelta(days=90)", "replace": "\nVALIDITY = timedelta(days=91)"},
-  {"id": "N02", "file": "policy.py", "find": "and a[\"architecture\"] == \"any\":", "replace": "and False:"},
-  {"id": "N03", "file": "policy.py", "find": "if parse_time(s[\"expires_at\"]) - parse_time(s[start]) > VALIDITY:", "replace": "if False:"},
-  {"id": "N04", "file": "policy.py", "find": "if s[\"context\"] != self.context:", "replace": "if False:"},
-  {"id": "N05", "file": "policy.py", "find": "if s[\"architecture\"] != a[\"architecture\"]:", "replace": "if False:"},
-  {"id": "N06", "file": "policy.py", "find": "if latest := s.get(\"while_latest\"):", "replace": "if latest := None:"},
-  {"id": "N07", "file": "policy.py", "find": "                return \"nobody looked for a newer version\"", "replace": "                return None"},
-  {"id": "N08", "file": "policy.py", "find": "if problem := self.age_problem(\"the look for a newer version\", published[\"checked_at\"]) or self.evidence_problem(published[\"evidence\"]):", "replace": "if problem := self.evidence_problem(published[\"evidence\"]):"},
-  {"id": "N09", "file": "policy.py", "find": "if problem := self.age_problem(\"the look for a newer version\", published[\"checked_at\"]) or self.evidence_problem(published[\"evidence\"]):", "replace": "if problem := self.age_problem(\"the look for a newer version\", published[\"checked_at\"]):"},
-  {"id": "N10", "file": "policy.py", "find": "if published[\"latest_version\"] != latest[\"version\"]:", "replace": "if False:"},
-  {"id": "N11", "file": "policy.py", "find": "== a[\"sha256\"] and r[\"context\"] == self.context]\n        for r in runs:\n            if problem", "replace": "== a[\"sha256\"]]\n        for r in runs:\n            if problem"},
-  {"id": "N12", "file": "policy.py", "find": "if r[\"artifact_sha256\"] == a[\"sha256\"] and r[\"context\"] == self.context]\n        for r in runs:\n            if problem", "replace": "if r[\"context\"] == self.context]\n        for r in runs:\n            if problem"},
-  {"id": "N13", "file": "policy.py", "find": "if problem := self.evidence_problem(r[\"evidence\"]):\n                return problem\n            use", "replace": "if False:\n                return problem\n            use"},
-  {"id": "N14", "file": "policy.py", "find": "                return \"a run does not say which image it was\"", "replace": "                continue"},
-  {"id": "N15", "file": "policy.py", "find": "if use[\"image_sha256\"] not in condition[\"images\"]:", "replace": "if False:"},
-  {"id": "N16", "file": "policy.py", "find": "if use[\"architecture\"] != s[\"architecture\"]:", "replace": "if False:"},
-  {"id": "N17", "file": "policy.py", "find": "if use[\"configuration_sha256\"] != condition[\"configuration_sha256\"]:", "replace": "if False:"},
-  {"id": "N18", "file": "policy.py", "find": "if set(condition[\"images\"]) - {r[\"use\"][\"image_sha256\"] for r in runs}:", "replace": "if False:"},
-  {"id": "N19", "file": "policy.py", "find": "if set(condition[\"images\"]) - {r[\"use\"][\"image_sha256\"] for r in runs}:", "replace": "if not runs:"},
-  {"id": "N20", "file": "policy.py", "find": "if condition[\"name\"] not in self.conditions.get(condition[\"configuration_sha256\"], []):", "replace": "if False:"},
-  {"id": "N21", "file": "policy.py", "find": "problem = self.bound_problem(s, a, \"decided_at\")", "replace": "problem = self.statement_problem(s, \"decided_at\")"},
-  {"id": "N22", "file": "policy.py", "find": "problem = self.bound_problem(s, a, \"approved_at\")", "replace": "problem = self.statement_problem(s, \"approved_at\")"},
-  {"id": "N23", "file": "policy.py", "find": "f[\"severity\"] in (\"critical\", \"unknown\") and \"condition\" not in s", "replace": "f[\"severity\"] == \"critical\" and \"condition\" not in s"},
-  {"id": "N24", "file": "policy.py", "find": "f[\"severity\"] in (\"critical\", \"unknown\") and \"condition\" not in s", "replace": "f[\"severity\"] == \"unknown\" and \"condition\" not in s"},
-  {"id": "N25", "file": "policy.py", "find": "f[\"severity\"] in (\"critical\", \"unknown\") and \"condition\" not in s", "replace": "\"condition\" not in s"},
-  {"id": "N26", "file": "policy.py", "find": "if not problem and \"condition\" in s:", "replace": "if False:"},
-  {"id": "N27", "file": "policy.py", "find": "conditions=observed_conditions(args.configurations)", "replace": "conditions={}"},
-  {"id": "N28", "file": "policy.py", "find": "{digest: verify.conditions(path) for", "replace": "{digest: [\"no-new-threads\"] for"},
-  {"id": "N29", "file": "verify.py", "find": "if profile[\"defaultAction\"] not in REFUSING or", "replace": "if"},
-  {"id": "N30", "file": "verify.py", "find": " or profile.get(\"architectures\"):", "replace": ":"},
-  {"id": "N31", "file": "verify.py", "find": "!= [(\"SCMP_ARCH_X86_64\", [])]:", "replace": "== []:"},
-  {"id": "N32", "file": "verify.py", "find": "a.get(\"subArchitectures\") or []) for a", "replace": "[]) for a"},
-  {"id": "N33", "file": "verify.py", "find": "if rule[\"action\"] in REFUSING:", "replace": "if rule[\"action\"] != \"SCMP_ACT_ALLOW\":"},
-  {"id": "N34", "file": "verify.py", "find": "if \"name\" in rule or \"clone3\"", "replace": "if \"clone3\""},
-  {"id": "N35", "file": "verify.py", "find": "if \"name\" in rule or \"clone3\" in rule[\"names\"]:", "replace": "if \"name\" in rule:"},
-  {"id": "N36", "file": "verify.py", "find": "if \"clone\" in rule[\"names\"]:", "replace": "if False:"},
-  {"id": "N37", "file": "verify.py", "find": "(a[\"index\"], a[\"op\"]) == (0, \"SCMP_CMP_MASKED_EQ\") and", "replace": "a[\"op\"] == \"SCMP_CMP_MASKED_EQ\" and"},
-  {"id": "N38", "file": "verify.py", "find": "(a[\"index\"], a[\"op\"]) == (0, \"SCMP_CMP_MASKED_EQ\") and", "replace": "a[\"index\"] == 0 and"},
-  {"id": "N39", "file": "verify.py", "find": "and a[\"value\"] & CLONE_THREAD and", "replace": "and"},
-  {"id": "N40", "file": "verify.py", "find": " and not a.get(\"valueTwo\", 0) & CLONE_THREAD", "replace": ""},
-  {"id": "N41", "file": "verify.py", "find": "CLONE_THREAD = 0x10000", "replace": "CLONE_THREAD = 0x20000"},
-  {"id": "N42", "file": "verify.py", "find": "{\"SCMP_ACT_ERRNO\", \"SCMP_ACT_KILL\",", "replace": "{\"SCMP_ACT_LOG\", \"SCMP_ACT_ERRNO\", \"SCMP_ACT_KILL\","},
-{"id": "Q01", "file": "policy.py", "find": "any(\"error\" in r for r in self.runs)", "replace": "False"},
-  {"id": "Q02", "file": "policy.py", "find": "        if not self.seen():\n", "replace": "        if False:\n"},
-  {"id": "Q03", "file": "policy.py", "find": "if not r[\"complete\"]:", "replace": "if False:"},
-  {"id": "Q04", "file": "policy.py", "find": "not timedelta(0) <= self.now - parse_time(r[\"finished_at\"])", "replace": "not timedelta(days=-9999) <= self.now - parse_time(r[\"finished_at\"])"},
-  {"id": "Q05", "file": "policy.py", "find": "parse_time(r[\"finished_at\"]) <= RUN_AGE:", "replace": "parse_time(r[\"finished_at\"]) <= RUN_AGE * 99:"},
-  {"id": "Q06", "file": "policy.py", "find": "RUN_AGE = timedelta(days=30)", "replace": "RUN_AGE = timedelta(days=31)"},
-  {"id": "Q07", "file": "policy.py", "find": "[r for r in self.runs if r[\"context\"] == self.context]", "replace": "self.runs"},
-  {"id": "Q08", "file": "policy.py", "find": "all(c[\"isolated\"] for r in self.seen()", "replace": "any(c[\"isolated\"] for r in self.seen()"},
-  {"id": "Q09", "file": "policy.py", "find": "return self.runs_problem() or (None if", "replace": "return (None if"},
-  {"id": "Q10", "file": "policy.py", "find": "        if problem := self.runs_problem():\n            return problem\n        containers", "replace": "        containers"},
-  {"id": "Q11", "file": "policy.py", "find": "if c[\"image_sha256\"] not in condition[\"images\"]:", "replace": "if False:"},
-  {"id": "Q12", "file": "policy.py", "find": "if c[\"architecture\"] != s[\"architecture\"]:", "replace": "if False:"},
-  {"id": "Q13", "file": "policy.py", "find": "if r[\"configuration_sha256\"] != condition[\"configuration_sha256\"] or condition[\"name\"]", "replace": "if condition[\"name\"]"},
-  {"id": "Q14", "file": "policy.py", "find": " or condition[\"name\"] not in c[\"conditions\"]:", "replace": ":"},
-  {"id": "Q15", "file": "policy.py", "find": "if set(condition[\"images\"]) - {c[\"image_sha256\"] for _, c in containers}:", "replace": "if False:"},
-  {"id": "Q16", "file": "policy.py", "find": "self.bound_problem(s, a, \"decided_at\") or self.classification_problem(s, f)", "replace": "self.bound_problem(s, a, \"decided_at\")"},
-  {"id": "Q17", "file": "policy.py", "find": "problem = problem or self.classification_problem(s, f)", "replace": "pass"},
-  {"id": "Q18", "file": "policy.py", "find": "if WORSE.index(f[\"severity\"]) > WORSE.index(s[\"severity\"])", "replace": "if WORSE.index(f[\"severity\"]) >= WORSE.index(s[\"severity\"])"},
-  {"id": "Q19", "file": "policy.py", "find": "\"high\", \"critical\", \"unknown\")    #", "replace": "\"high\", \"unknown\", \"critical\")    #"},
-  {"id": "Q20", "file": "policy.py", "find": "if not problem and s[\"premise\"] == \"isolated\":", "replace": "if False:"},
-  {"id": "Q21", "file": "policy.py", "find": "        if problem := self.isolation_problem():\n            out.append", "replace": "        if problem := None:\n            out.append"},
-  {"id": "Q22", "file": "policy.py", "find": "runs=observed_runs(args.runs)", "replace": "runs=[]"},
-  {"id": "Q23", "file": "verify.py", "find": "if r[\"launcher_sha256\"] != hashlib.sha256(launcher.read_bytes()).hexdigest():", "replace": "if False:"},
-  {"id": "Q24", "file": "verify.py", "find": "bool(inside[\"outside\"]) and all(", "replace": "all("},
-  {"id": "Q25", "file": "verify.py", "find": "all(inside[\"outside\"].values())", "replace": "any(inside[\"outside\"].values())"},
-  {"id": "Q26", "file": "verify.py", "find": " and inside[\"interfaces\"] == [\"lo\"]", "replace": ""},
-  {"id": "Q27", "file": "verify.py", "find": "and inside[\"credential_like\"] == [] ", "replace": ""},
-  {"id": "Q28", "file": "verify.py", "find": " and containers[0][\"network\"] == \"none\")", "replace": ")"},
-  {"id": "Q29", "file": "verify.py", "find": "r[\"completed\"] is True and", "replace": "bool(r[\"completed\"]) and"},
-  {"id": "Q30", "file": "verify.py", "find": " and all(tried[c[\"role\"]][\"a_thread\"] for c in containers)", "replace": ""},
-  {"id": "Q31", "file": "verify.py", "find": "[\"no-new-threads\"] if forbids_threads(c[\"seccomp\"]) else []", "replace": "[\"no-new-threads\"]"},
-  {"id": "Q32", "file": "verify.py", "find": "shut and c[\"network\"]", "replace": "c[\"network\"]"},
-  {"id": "Q33", "file": "verify.py", "find": "c[\"network\"] in (\"none\", \"shared\")", "replace": "c[\"network\"]"},
-  {"id": "Q34", "file": "verify.py", "find": " and c[\"read_only\"] is True", "replace": ""},
-  {"id": "Q35", "file": "verify.py", "find": "\n                                             and c[\"privileged\"] is False", "replace": ""},
-  {"id": "Q36", "file": "verify.py", "find": " and c[\"capabilities_dropped\"] == [\"ALL\"]", "replace": ""},
-  {"id": "Q37", "file": "collect.py", "find": "\"severity\": worst(m),", "replace": "\"severity\": m[\"vulnerability\"].get(\"severity\"),"},
-  {"id": "Q38", "file": "collect.py", "find": "[own, *(r for r in related if severity(r) != \"unknown\")]", "replace": "[own, *related]"},
-  {"id": "Q39", "file": "collect.py", "find": "return max([own,", "replace": "return min([own,"}
+  {
+   "id": "P01",
+   "file": "policy.py",
+   "find": "RELEASES = {\"component-absent\"",
+   "replace": "RELEASES = {\"accepted-risk\", \"component-absent\""
+  },
+  {
+   "id": "P02",
+   "file": "policy.py",
+   "find": "RELEASES = {\"component-absent\"",
+   "replace": "RELEASES = {\"reduced-exposure\", \"component-absent\""
+  },
+  {
+   "id": "P03",
+   "file": "policy.py",
+   "find": "RELEASES_EXPLOITED = {\"component-absent\",",
+   "replace": "RELEASES_EXPLOITED = {\"not-applicable\", \"component-absent\","
+  },
+  {
+   "id": "P04",
+   "file": "policy.py",
+   "find": "WEAK_BASES = {\"not-loaded-at-run-time\", \"scanner-silence\"}",
+   "replace": "WEAK_BASES = {\"scanner-silence\"}"
+  },
+  {
+   "id": "P05",
+   "file": "policy.py",
+   "find": "WEAK_BASES = {\"not-loaded-at-run-time\", \"scanner-silence\"}",
+   "replace": "WEAK_BASES = {\"not-loaded-at-run-time\"}"
+  },
+  {
+   "id": "P06",
+   "file": "policy.py",
+   "find": "timedelta(hours=24)",
+   "replace": "timedelta(hours=240)"
+  },
+  {
+   "id": "P07",
+   "file": "policy.py",
+   "find": "age < timedelta(0)",
+   "replace": "False"
+  },
+  {
+   "id": "P08",
+   "file": "policy.py",
+   "find": "age > MAX_AGE",
+   "replace": "False"
+  },
+  {
+   "id": "P09",
+   "file": "policy.py",
+   "find": "if i not in self.evidence:\n",
+   "replace": "if False:\n"
+  },
+  {
+   "id": "P10",
+   "file": "policy.py",
+   "find": "if not self.evidence[i][\"sanitized\"]",
+   "replace": "if False"
+  },
+  {
+   "id": "P11",
+   "file": "policy.py",
+   "find": "parse_time(statement[\"expires_at\"]) <= self.now",
+   "replace": "False"
+  },
+  {
+   "id": "P12",
+   "file": "policy.py",
+   "find": "<= self.now:\n            return \"expired\"",
+   "replace": "< self.now:\n            return \"expired\""
+  },
+  {
+   "id": "P13",
+   "file": "policy.py",
+   "find": "parse_time(statement[start]) > self.now",
+   "replace": "False"
+  },
+  {
+   "id": "P14",
+   "file": "policy.py",
+   "find": "controls[\"policy_sha256\"] != policy_sha256()",
+   "replace": "False"
+  },
+  {
+   "id": "P15",
+   "file": "policy.py",
+   "find": "ran.get(control[\"id\"]) != \"detected\"",
+   "replace": "ran.get(control[\"id\"]) == \"missed\""
+  },
+  {
+   "id": "P16",
+   "file": "policy.py",
+   "find": "ran.get(control[\"id\"]) != \"detected\"",
+   "replace": "control[\"id\"] not in ran"
+  },
+  {
+   "id": "P17",
+   "file": "policy.py",
+   "find": "a[\"completeness\"] != \"complete\" or a[\"gaps\"]",
+   "replace": "a[\"gaps\"]"
+  },
+  {
+   "id": "P18",
+   "file": "policy.py",
+   "find": "a[\"completeness\"] != \"complete\" or a[\"gaps\"]",
+   "replace": "a[\"completeness\"] != \"complete\""
+  },
+  {
+   "id": "P19",
+   "file": "policy.py",
+   "find": "if not bases - WEAK_BASES:\n                    out",
+   "replace": "if False:\n                    out"
+  },
+  {
+   "id": "P20",
+   "file": "policy.py",
+   "find": "c[\"presence\"] == \"inconclusive\" or (c[\"version\"] is None and",
+   "replace": "(c[\"version\"] is None and"
+  },
+  {
+   "id": "P21",
+   "file": "policy.py",
+   "find": "(c[\"version\"] is None and \"copy\" not in c) or",
+   "replace": "False or"
+  },
+  {
+   "id": "P22",
+   "file": "policy.py",
+   "find": "or c[\"confidence\"] == \"low\"",
+   "replace": ""
+  },
+  {
+   "id": "P23",
+   "file": "policy.py",
+   "find": "c[\"coverage\"] == \"inconclusive\" or (",
+   "replace": "("
+  },
+  {
+   "id": "P24",
+   "file": "policy.py",
+   "find": "and not c.get(\"other_check\")",
+   "replace": "and False"
+  },
+  {
+   "id": "P25",
+   "file": "policy.py",
+   "find": "sha256(data) != sbom[\"sha256\"]",
+   "replace": "False"
+  },
+  {
+   "id": "P26",
+   "file": "policy.py",
+   "find": "subject != {a[\"sha256\"]} or",
+   "replace": ""
+  },
+  {
+   "id": "P27",
+   "file": "policy.py",
+   "find": "or sbom[\"subject_sha256\"] != a[\"sha256\"]",
+   "replace": ""
+  },
+  {
+   "id": "P28",
+   "file": "policy.py",
+   "find": "not is_cyclonedx or",
+   "replace": ""
+  },
+  {
+   "id": "P29",
+   "file": "policy.py",
+   "find": "sorted((listed - inventoried) + (inventoried - listed), key=str)",
+   "replace": "sorted(listed - inventoried, key=str)"
+  },
+  {
+   "id": "P30",
+   "file": "policy.py",
+   "find": "sorted((listed - inventoried) + (inventoried - listed), key=str)",
+   "replace": "sorted(inventoried - listed, key=str)"
+  },
+  {
+   "id": "P31",
+   "file": "policy.py",
+   "find": "scan[\"outcome\"] != \"completed\"",
+   "replace": "False"
+  },
+  {
+   "id": "P32",
+   "file": "policy.py",
+   "find": "scan[\"components_identified\"] == 0",
+   "replace": "False"
+  },
+  {
+   "id": "P33",
+   "file": "policy.py",
+   "find": "0 < (scan[\"components_identified\"] or 0) < covered",
+   "replace": "False"
+  },
+  {
+   "id": "P34",
+   "file": "policy.py",
+   "find": "scan[\"sbom_sha256\"] != a[\"sbom\"][\"sha256\"]",
+   "replace": "False"
+  },
+  {
+   "id": "P35",
+   "file": "policy.py",
+   "find": "{f[\"vulnerability\"], *f[\"aliases\"]}",
+   "replace": "{f[\"vulnerability\"]}"
+  },
+  {
+   "id": "P36",
+   "file": "policy.py",
+   "find": "if component is None:",
+   "replace": "if False:"
+  },
+  {
+   "id": "P37",
+   "file": "policy.py",
+   "find": "s[\"component\"] == component[\"id\"]\n",
+   "replace": "True\n"
+  },
+  {
+   "id": "P38",
+   "file": "policy.py",
+   "find": "and s[\"component_version\"] == stated_version(component)",
+   "replace": ""
+  },
+  {
+   "id": "P39",
+   "file": "policy.py",
+   "find": "and s[\"artifact_sha256\"] == a[\"sha256\"]]",
+   "replace": "]"
+  },
+  {
+   "id": "P40",
+   "file": "policy.py",
+   "find": "exploited or f[\"severity\"] != \"high\"",
+   "replace": "f[\"severity\"] != \"high\""
+  },
+  {
+   "id": "P41",
+   "file": "policy.py",
+   "find": "exploited or f[\"severity\"] != \"high\"",
+   "replace": "exploited"
+  },
+  {
+   "id": "P42",
+   "file": "policy.py",
+   "find": "self.execution not in s[\"scope\"]",
+   "replace": "False"
+  },
+  {
+   "id": "P43",
+   "file": "policy.py",
+   "find": "        if exploited:\n            return line, reason(\"known",
+   "replace": "        if False:\n            return line, reason(\"known"
+  },
+  {
+   "id": "P44",
+   "file": "policy.py",
+   "find": "if f[\"severity\"] == \"critical\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "P45",
+   "file": "policy.py",
+   "find": "if f[\"severity\"] == \"unknown\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "P46",
+   "file": "policy.py",
+   "find": "return line, reason(\"high-not-reviewed\", what)",
+   "replace": "return line, None"
+  },
+  {
+   "id": "P47",
+   "file": "policy.py",
+   "find": "if state != \"verified\":",
+   "replace": "if state == \"invalid\":"
+  },
+  {
+   "id": "P48",
+   "file": "policy.py",
+   "find": "if state != \"verified\":",
+   "replace": "if state not in (\"verified\",\"inconclusive\"):"
+  },
+  {
+   "id": "P49",
+   "file": "policy.py",
+   "find": "if state != \"verified\":",
+   "replace": "if state not in (\"verified\",\"absent\"):"
+  },
+  {
+   "id": "P50",
+   "file": "policy.py",
+   "find": "attestation[\"subject_sha256\"] not in (None, artifact[\"sha256\"])",
+   "replace": "False"
+  },
+  {
+   "id": "P51",
+   "file": "policy.py",
+   "find": "stated = {\"issuer\": record[\"issuer\"][\"observed\"], ",
+   "replace": "stated = {"
+  },
+  {
+   "id": "P52",
+   "file": "policy.py",
+   "find": "\"repository\": source[\"observed_repository\"],\n                  \"revision\": source[\"observed_revision\"], ",
+   "replace": ""
+  },
+  {
+   "id": "P53",
+   "file": "policy.py",
+   "find": "if status != \"verified\" and (name, status)",
+   "replace": "if status != \"verified\" and name != \"integrity\" and (name, status)"
+  },
+  {
+   "id": "P54",
+   "file": "policy.py",
+   "find": "if status != \"verified\" and (name, status)",
+   "replace": "if status != \"verified\" and name != \"issuer\" and (name, status)"
+  },
+  {
+   "id": "P55",
+   "file": "policy.py",
+   "find": "if status != \"verified\" and (name, status)",
+   "replace": "if status != \"verified\" and name != \"source\" and (name, status)"
+  },
+  {
+   "id": "P56",
+   "file": "policy.py",
+   "find": "if status == \"invalid\"",
+   "replace": "if False"
+  },
+  {
+   "id": "P57",
+   "file": "policy.py",
+   "find": "if a[\"role\"] == \"required\":\n                out",
+   "replace": "if False:\n                out"
+  },
+  {
+   "id": "P58",
+   "file": "policy.py",
+   "find": "else \"not shown to be isolated and left out\"",
+   "replace": "else None"
+  },
+  {
+   "id": "P59",
+   "file": "policy.py",
+   "find": "if not any(a[\"role\"] == \"required\" for a in artifacts)",
+   "replace": "if False"
+  },
+  {
+   "id": "P60",
+   "file": "policy.py",
+   "find": "\"pending\": reason(\"evaluation-pending\"",
+   "replace": "\"waiting\": reason(\"evaluation-pending\""
+  },
+  {
+   "id": "P61",
+   "file": "policy.py",
+   "find": "if any(s[\"artifact_sha256\"] not in known",
+   "replace": "if False and any(s[\"artifact_sha256\"] not in known"
+  },
+  {
+   "id": "P62",
+   "file": "policy.py",
+   "find": "return 0 if result[\"baseline_eligible\"] else 1",
+   "replace": "return 0"
+  },
+  {
+   "id": "P63",
+   "file": "policy.py",
+   "find": "output.unlink(missing_ok=True)",
+   "replace": "pass"
+  },
+  {
+   "id": "P64",
+   "file": "policy.py",
+   "find": "approval[\"result_sha256\"] != sha256(result_bytes)",
+   "replace": "False"
+  },
+  {
+   "id": "P65",
+   "file": "policy.py",
+   "find": "if not result[\"baseline_eligible\"]:\n        errors",
+   "replace": "if False:\n        errors"
+  },
+  {
+   "id": "P66",
+   "file": "policy.py",
+   "find": "set(approval[\"artifacts\"]) - eligible",
+   "replace": "False"
+  },
+  {
+   "id": "P67",
+   "file": "policy.py",
+   "find": "required - set(approval[\"artifacts\"])",
+   "replace": "False"
+  },
+  {
+   "id": "P68",
+   "file": "policy.py",
+   "find": "if record and (problem := self.evidence_problem(record[\"evidence\"])):",
+   "replace": "if False:"
+  },
+  {
+   "id": "P69",
+   "file": "policy.py",
+   "find": "if problem := self.evidence_problem(scan[\"database\"][\"update_evidence\"]):",
+   "replace": "if False:"
+  },
+  {
+   "id": "P70",
+   "file": "policy.py",
+   "find": "if problem := self.evidence_problem(c[\"evidence\"] + c.get(\"other_check\", [])):",
+   "replace": "if False:"
+  },
+  {
+   "id": "P71",
+   "file": "policy.py",
+   "find": "if status != \"verified\" and (name, status)",
+   "replace": "if status != \"verified\" and name != \"build\" and (name, status)"
+  },
+  {
+   "id": "P72",
+   "file": "policy.py",
+   "find": "if status != \"verified\" and (name, status)",
+   "replace": "if status != \"verified\" and name != \"attestation\" and (name, status)"
+  },
+  {
+   "id": "P73",
+   "file": "policy.py",
+   "find": "if attestation[\"statement\"] != statement:",
+   "replace": "if False:"
+  },
+  {
+   "id": "P74",
+   "file": "policy.py",
+   "find": ", \"build\": record[\"build\"][\"observed\"]}\n",
+   "replace": "}\n"
+  },
+  {
+   "id": "C01",
+   "file": "collect.py",
+   "find": "error = next(iter(jsonschema.Draft202012Validator(schema).iter_errors(document)), None)",
+   "replace": "error = None"
+  },
+  {
+   "id": "C02",
+   "file": "collect.py",
+   "find": "if policy.sha256(data) != file[\"sha256\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C03",
+   "file": "collect.py",
+   "find": "\"unknown\")",
+   "replace": "\"low\")"
+  },
+  {
+   "id": "C04",
+   "file": "collect.py",
+   "find": "re.sub(r\"[-_.]+\", \"-\", name).lower()",
+   "replace": "name"
+  },
+  {
+   "id": "C05",
+   "file": "collect.py",
+   "find": "\"identified\": None,",
+   "replace": "\"identified\": [(m[\"artifact\"][\"name\"], m[\"artifact\"][\"version\"]) for m in report[\"matches\"]],"
+  },
+  {
+   "id": "C06",
+   "file": "collect.py",
+   "find": "listed = all(\"Packages\" in r for r in results)",
+   "replace": "results = [{\"Packages\": []} | r for r in results]; listed = True"
+  },
+  {
+   "id": "C07",
+   "file": "collect.py",
+   "find": "for r in m.get(\"relatedVulnerabilities\") or []]",
+   "replace": "for r in []]"
+  },
+  {
+   "id": "C08",
+   "file": "collect.py",
+   "find": "(normal_name(read[\"scanner\"]), read[\"version\"]) != (normal_name(run[\"scanner\"][\"name\"]), run[\"scanner\"][\"version\"])",
+   "replace": "False"
+  },
+  {
+   "id": "C09",
+   "file": "collect.py",
+   "find": "read[\"database_built\"] is not None and read[\"database_built\"][:19] != run[\"database\"][\"built_at\"][:19]",
+   "replace": "False"
+  },
+  {
+   "id": "C10",
+   "file": "collect.py",
+   "find": "not ids or count != len(ids) or",
+   "replace": "not ids or"
+  },
+  {
+   "id": "C11",
+   "file": "collect.py",
+   "find": "or len(set(ids)) != len(ids)",
+   "replace": ""
+  },
+  {
+   "id": "C12",
+   "file": "collect.py",
+   "find": "if not ids or",
+   "replace": "if"
+  },
+  {
+   "id": "C13",
+   "file": "collect.py",
+   "find": "released_at > policy.parse_time(entry[\"retrieved_at\"])",
+   "replace": "False"
+  },
+  {
+   "id": "C14",
+   "file": "collect.py",
+   "find": "released_at.tzinfo is None or",
+   "replace": ""
+  },
+  {
+   "id": "C15",
+   "file": "versions.py",
+   "find": "not_fixed = True if r[\"fixed\"] is None else before(version, r[\"fixed\"], scheme)",
+   "replace": "not_fixed = True if r[\"fixed\"] is None or version == r[\"fixed\"] else before(version, r[\"fixed\"], scheme)"
+  },
+  {
+   "id": "C16",
+   "file": "versions.py",
+   "find": "too_early = False if r[\"introduced\"] is None else before(version, r[\"introduced\"], scheme)",
+   "replace": "too_early = False if r[\"introduced\"] is None else version == r[\"introduced\"] or before(version, r[\"introduced\"], scheme)"
+  },
+  {
+   "id": "C17",
+   "file": "versions.py",
+   "find": "key(version, scheme) is None:\n        return None",
+   "replace": "key(version, scheme) is None:\n        return False"
+  },
+  {
+   "id": "C18",
+   "file": "collect.py",
+   "find": "affected = None if c[\"version\"] is None else",
+   "replace": "affected = False if c[\"version\"] is None else"
+  },
+  {
+   "id": "C19",
+   "file": "collect.py",
+   "find": "if affected is not False:",
+   "replace": "if affected:"
+  },
+  {
+   "id": "C20",
+   "file": "collect.py",
+   "find": "for owner in owners or [outside]:",
+   "replace": "for owner in owners or [artifact[\"components\"][0][\"id\"]]:"
+  },
+  {
+   "id": "C21",
+   "file": "collect.py",
+   "find": "if k != \"other_check\"}",
+   "replace": "}"
+  },
+  {
+   "id": "C22",
+   "file": "collect.py",
+   "find": "    if identified is None:\n        return steps | {\"identified\": None}, \"inconclusive\"",
+   "replace": "    if identified is None:\n        return {\"identified\": True, \"queried\": True, \"evaluated\": True}, \"covered\""
+  },
+  {
+   "id": "C23",
+   "file": "collect.py",
+   "find": "if self.version != other.version or (",
+   "replace": "if ("
+  },
+  {
+   "id": "C24",
+   "file": "collect.py",
+   "find": "steps | {\"identified\": None}, \"inconclusive\"",
+   "replace": "steps | {\"identified\": None}, \"covered\""
+  },
+  {
+   "id": "C25",
+   "file": "collect.py",
+   "find": "(checked if library[\"complete\"] else partial).append(evidence)",
+   "replace": "(checked if library[\"complete\"] else partial).append(evidence); break"
+  },
+  {
+   "id": "C26",
+   "file": "collect.py",
+   "find": "\"evaluated\": steps[\"evaluated\"] or looked_up,",
+   "replace": "\"evaluated\": True,"
+  },
+  {
+   "id": "C27",
+   "file": "collect.py",
+   "find": "(\"no scan\", run is None)",
+   "replace": "(\"no scan\", False)"
+  },
+  {
+   "id": "C28",
+   "file": "collect.py",
+   "find": "min(f[\"severity\"], merged[key][\"severity\"], key=order.index)",
+   "replace": "f[\"severity\"]"
+  },
+  {
+   "id": "C29",
+   "file": "collect.py",
+   "find": "\"aliases\": sorted(set(f[\"aliases\"]) | set(merged[key][\"aliases\"]))",
+   "replace": "\"aliases\": merged[key][\"aliases\"]"
+  },
+  {
+   "id": "C30",
+   "file": "collect.py",
+   "find": "\"completed\" if run[\"exit_code\"] == 0 else \"failed\"",
+   "replace": "\"completed\""
+  },
+  {
+   "id": "C31",
+   "file": "collect.py",
+   "find": "if artifact[\"architecture\"] != run[\"architecture\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C32",
+   "file": "collect.py",
+   "find": "artifact[\"sbom\"] is None or artifact[\"sbom\"][\"sha256\"] != run[\"sbom_sha256\"]",
+   "replace": "False"
+  },
+  {
+   "id": "C33",
+   "file": "collect.py",
+   "find": "if run[\"artifact_sha256\"] in runs:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C34",
+   "file": "collect.py",
+   "find": "if artifact is None:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C35",
+   "file": "collect.py",
+   "find": "if found := private(documents):",
+   "replace": "if False:"
+  },
+  {
+   "id": "C36",
+   "file": "collect.py",
+   "find": "(args.output / f\"{name}.json\").unlink(missing_ok=True)",
+   "replace": "pass"
+  },
+  {
+   "id": "C37",
+   "file": "collect.py",
+   "find": "return 2\n",
+   "replace": "return 0\n"
+  },
+  {
+   "id": "C38",
+   "file": "collect.py",
+   "find": "if args.input.resolve() == args.output.resolve():",
+   "replace": "if False:"
+  },
+  {
+   "id": "C39",
+   "file": "collect.py",
+   "find": "if errors := policy.structure_errors(\"inventory\", inventory):",
+   "replace": "if False:"
+  },
+  {
+   "id": "C40",
+   "file": "collect.py",
+   "find": "len(report.get(\"ignoredMatches\") or [])",
+   "replace": "0"
+  },
+  {
+   "id": "C41",
+   "file": "collect.py",
+   "find": "sum(len(r.get(\"ExperimentalModifiedFindings\") or []) for r in results)",
+   "replace": "0"
+  },
+  {
+   "id": "C43",
+   "file": "verify.py",
+   "find": "if len(args) == 1 else",
+   "replace": "if args else"
+  },
+  {
+   "id": "C42",
+   "file": "collect.py",
+   "find": "status.get(\"valid\", True) is True and",
+   "replace": "True and"
+  },
+  {
+   "id": "N43",
+   "file": "collect.py",
+   "find": "and not status.get(\"error\"),",
+   "replace": ","
+  },
+  {
+   "id": "C44",
+   "file": "collect.py",
+   "find": "if not read[\"database_usable\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C45",
+   "file": "collect.py",
+   "find": "if read[\"suppressed\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "P75",
+   "file": "policy.py",
+   "find": "if status != \"verified\" and (name, status)",
+   "replace": "if status != \"verified\" and name != \"attestation signature\" and (name, status)"
+  },
+  {
+   "id": "P76",
+   "file": "policy.py",
+   "find": "(name, status) != (\"artifact signature\", \"absent\")",
+   "replace": "name != \"artifact signature\""
+  },
+  {
+   "id": "P77",
+   "file": "policy.py",
+   "find": "(name, status) != (\"artifact signature\", \"absent\")]",
+   "replace": "True]"
+  },
+  {
+   "id": "P78",
+   "file": "policy.py",
+   "find": "if observed is None:\n        return \"declared\"",
+   "replace": "if observed is None:\n        return \"verified\""
+  },
+  {
+   "id": "P79",
+   "file": "policy.py",
+   "find": "if \"error\" in observed:\n        return \"inconclusive\"",
+   "replace": "if \"error\" in observed:\n        return \"verified\""
+  },
+  {
+   "id": "P80",
+   "file": "policy.py",
+   "find": "if observed.get(part) != value]",
+   "replace": "if False]"
+  },
+  {
+   "id": "P81",
+   "file": "policy.py",
+   "find": "\"statement\": statement, \"subject_sha256\": artifact[\"sha256\"]}.items()",
+   "replace": "\"subject_sha256\": artifact[\"sha256\"]}.items()"
+  },
+  {
+   "id": "P82",
+   "file": "policy.py",
+   "find": "\"statement\": statement, \"subject_sha256\": artifact[\"sha256\"]}.items()",
+   "replace": "\"statement\": statement}.items()"
+  },
+  {
+   "id": "P83",
+   "file": "policy.py",
+   "find": "    if expected is None:\n        missing",
+   "replace": "    if False:\n        missing"
+  },
+  {
+   "id": "P84",
+   "file": "policy.py",
+   "find": "    if attestation[\"subject_sha256\"] is None:",
+   "replace": "    if False:"
+  },
+  {
+   "id": "P85",
+   "file": "policy.py",
+   "find": "    if None in (record[\"issuer\"][\"observed\"]",
+   "replace": "    if False and None in (record[\"issuer\"][\"observed\"]"
+  },
+  {
+   "id": "P86",
+   "file": "policy.py",
+   "find": "if state == \"declared\":\n            blocking.append(reason(DECLARED_ONLY, detail))",
+   "replace": "if state == \"declared\":\n            pass"
+  },
+  {
+   "id": "P87",
+   "file": "policy.py",
+   "find": "all(b[\"code\"] in (DECLARED_ONLY, NOT_OBSERVED) for b in blocking)",
+   "replace": "True"
+  },
+  {
+   "id": "P88",
+   "file": "policy.py",
+   "find": "not shared and not refused(\"consistent_as_declared\")",
+   "replace": "not refused(\"consistent_as_declared\")"
+  },
+  {
+   "id": "P89",
+   "file": "policy.py",
+   "find": "if args.trust.resolve().is_relative_to(args.directory.resolve()):",
+   "replace": "if False:"
+  },
+  {
+   "id": "P90",
+   "file": "policy.py",
+   "find": "if args.trust.resolve().is_relative_to(args.directory.resolve()):",
+   "replace": "if args.trust.absolute().is_relative_to(args.directory.absolute()):"
+  },
+  {
+   "id": "P91",
+   "file": "policy.py",
+   "find": "if result[\"trust_sha256\"] != sha256(encode(trust)):",
+   "replace": "if False:"
+  },
+  {
+   "id": "P92",
+   "file": "policy.py",
+   "find": "if scan[\"components_identified\"] is None:",
+   "replace": "if False:"
+  },
+  {
+   "id": "P93",
+   "file": "policy.py",
+   "find": "else f\"{i} is not a source of advisories\")",
+   "replace": "else None)"
+  },
+  {
+   "id": "P94",
+   "file": "policy.py",
+   "find": "problem = (self.age_problem(\"the advisories\", source[\"retrieved_at\"]) if source",
+   "replace": "problem = (None if source"
+  },
+  {
+   "id": "P95",
+   "file": "policy.py",
+   "find": "inventoried = Counter((c[\"name\"], c[\"version\"], c.get(\"purl\")) for c in a[\"components\"] if c[\"presence\"] != \"absent\")",
+   "replace": "inventoried = Counter({(c[\"name\"], c[\"version\"], c.get(\"purl\")) for c in a[\"components\"] if c[\"presence\"] != \"absent\"}); listed = Counter(set(listed))"
+  },
+  {
+   "id": "P96",
+   "file": "policy.py",
+   "find": "(c[\"parent\"] not in ids or c[\"parent\"] == c[\"id\"])",
+   "replace": "c[\"parent\"] not in ids"
+  },
+  {
+   "id": "P97",
+   "file": "policy.py",
+   "find": "(c[\"parent\"] not in ids or c[\"parent\"] == c[\"id\"])",
+   "replace": "c[\"parent\"] == c[\"id\"]"
+  },
+  {
+   "id": "P98",
+   "file": "policy.py",
+   "find": "self.expected = {expectation_key(i): i for i in trust[\"identities\"]}",
+   "replace": "self.expected = {(i[\"artifact\"], v, i[\"architecture\"]): i for i in trust[\"identities\"] for v in (\"1.0.0\", i[\"version\"])}"
+  },
+  {
+   "id": "P99",
+   "file": "policy.py",
+   "find": "repeated(\"artifact\", [\" \".join(expectation_key(i)) for i in document[\"identities\"]])",
+   "replace": "pass"
+  },
+  {
+   "id": "C46",
+   "file": "collect.py",
+   "find": "return re.sub(r\"[-_.]+\", \"-\", name).lower() if ecosystem == \"pypi\" else name",
+   "replace": "return re.sub(r\"[-_.]+\", \"-\", name).lower()"
+  },
+  {
+   "id": "C47",
+   "file": "collect.py",
+   "find": "return [i for i, _ in exact or same]",
+   "replace": "return [i for i, _ in exact or same][:1]"
+  },
+  {
+   "id": "C48",
+   "file": "collect.py",
+   "find": "return [i for i, _ in exact or same]",
+   "replace": "return [i for i, _ in same]"
+  },
+  {
+   "id": "C49",
+   "file": "collect.py",
+   "find": "(self.ecosystem and other.ecosystem and self.ecosystem != other.ecosystem)",
+   "replace": "False"
+  },
+  {
+   "id": "C50",
+   "file": "collect.py",
+   "find": "if self.namespace and other.namespace and self.namespace != other.namespace:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C51",
+   "file": "collect.py",
+   "find": " and p.same(c) and (p.ecosystem, p.namespace) == (c.ecosystem, c.namespace)",
+   "replace": " and p.same(c)"
+  },
+  {
+   "id": "C52",
+   "file": "collect.py",
+   "find": "if p.ecosystem in data and (p.distribution or p.ecosystem not in DISTRIBUTION_PACKAGES)]",
+   "replace": "if p.ecosystem in data]"
+  },
+  {
+   "id": "C53",
+   "file": "collect.py",
+   "find": "(p.distribution or p.ecosystem not in DISTRIBUTION_PACKAGES)",
+   "replace": "True"
+  },
+  {
+   "id": "C54",
+   "file": "collect.py",
+   "find": "stated_in.get(\"distro\", \"\") if source or \"upstream\" in stated_in else \"\"",
+   "replace": "stated_in.get(\"distro\", \"\")"
+  },
+  {
+   "id": "C55",
+   "file": "collect.py",
+   "find": "stated_in.get(\"distro\", \"\") if source or \"upstream\" in stated_in else \"\"",
+   "replace": "stated_in.get(\"distro\", \"\") if source else \"\""
+  },
+  {
+   "id": "C56",
+   "file": "collect.py",
+   "find": "evaluated = queried and run[\"exit_code\"] == 0",
+   "replace": "evaluated = queried"
+  },
+  {
+   "id": "C57",
+   "file": "collect.py",
+   "find": "\"cpe-only\" if by_cpe else",
+   "replace": "\"covered\" if by_cpe else"
+  },
+  {
+   "id": "C58",
+   "file": "collect.py",
+   "find": "(\"the scan failed\", run is not None and run[\"exit_code\"] != 0)",
+   "replace": "(\"the scan failed\", False)"
+  },
+  {
+   "id": "C59",
+   "file": "collect.py",
+   "find": "(\"the inventory is not complete\", artifact[\"completeness\"] != \"complete\" or bool(artifact[\"gaps\"]))",
+   "replace": "(\"the inventory is not complete\", bool(artifact[\"gaps\"]))"
+  },
+  {
+   "id": "C60",
+   "file": "collect.py",
+   "find": "(\"the inventory is not complete\", artifact[\"completeness\"] != \"complete\" or bool(artifact[\"gaps\"]))",
+   "replace": "(\"the inventory is not complete\", artifact[\"completeness\"] != \"complete\")"
+  },
+  {
+   "id": "C61",
+   "file": "collect.py",
+   "find": "(\"no component present in the inventory\", not lines)",
+   "replace": "(\"no component present in the inventory\", False)"
+  },
+  {
+   "id": "C62",
+   "file": "collect.py",
+   "find": "(checked if library[\"complete\"] else partial)",
+   "replace": "(checked)"
+  },
+  {
+   "id": "C63",
+   "file": "collect.py",
+   "find": "bool(checked) and not partial and (copied or not undecided and",
+   "replace": "bool(checked) and not partial and (True or not undecided and"
+  },
+  {
+   "id": "C64",
+   "file": "collect.py",
+   "find": "if run[\"sbom\"] and run[\"sbom\"][\"sha256\"] != run[\"sbom_sha256\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C65",
+   "file": "collect.py",
+   "find": "if document[\"bomFormat\"] != \"CycloneDX\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "C66",
+   "file": "collect.py",
+   "find": "if found.version != c[\"version\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "C67",
+   "file": "collect.py",
+   "find": "if i == wanted.ref] or",
+   "replace": "if False] or"
+  },
+  {
+   "id": "C68",
+   "file": "collect.py",
+   "find": "if ecosystem != (own.ecosystem or \"generic\") or",
+   "replace": "if"
+  },
+  {
+   "id": "C69",
+   "file": "collect.py",
+   "find": "unquote(stated) if stated else version, location,",
+   "replace": "version, location,"
+  },
+  {
+   "id": "C70",
+   "file": "collect.py",
+   "find": "len(free) >= len(waiting)",
+   "replace": "len(free) >= 1"
+  },
+  {
+   "id": "C71",
+   "file": "collect.py",
+   "find": "len(free) >= len(waiting)",
+   "replace": "len(free) > len(waiting)"
+  },
+  {
+   "id": "C72",
+   "file": "collect.py",
+   "find": "sum(p in t for t in ties.values()) == 1",
+   "replace": "True"
+  },
+  {
+   "id": "C73",
+   "file": "collect.py",
+   "find": "entries = {p for p in identified if very(p, own)}",
+   "replace": "entries = [p for p in identified if very(p, own)]"
+  },
+  {
+   "id": "C74",
+   "file": "collect.py",
+   "find": " and not (p.location and own.location)]",
+   "replace": "]"
+  },
+  {
+   "id": "C75",
+   "file": "collect.py",
+   "find": "p.ref == i or bool(c.location)",
+   "replace": "bool(c.location)"
+  },
+  {
+   "id": "C76",
+   "file": "collect.py",
+   "find": "p.ref == i or bool(c.location) and p.location == c.location",
+   "replace": "p.ref == i"
+  },
+  {
+   "id": "C77",
+   "file": "collect.py",
+   "find": "if wanted in waiting and len(free)",
+   "replace": "if len(free)"
+  },
+  {
+   "id": "C78",
+   "file": "collect.py",
+   "find": "if not any(p in t for t in ties.values()) and",
+   "replace": "if"
+  },
+  {
+   "id": "C79",
+   "file": "collect.py",
+   "find": "    if sources is None:\n        return None",
+   "replace": "    if sources is None:\n        return True"
+  },
+  {
+   "id": "C80",
+   "file": "collect.py",
+   "find": "return GRYPE_SOURCES.get(by) in sources",
+   "replace": "return True"
+  },
+  {
+   "id": "C81",
+   "file": "collect.py",
+   "find": ".get(re.sub(r\"-[\\d.]*$\", \"\", p.distribution)) in sources",
+   "replace": ".get(re.sub(r\"-[\\d.]*$\", \"\", p.distribution)) is not None"
+  },
+  {
+   "id": "C82",
+   "file": "collect.py",
+   "find": "    if False in known:",
+   "replace": "    if False:"
+  },
+  {
+   "id": "C83",
+   "file": "collect.py",
+   "find": "p.ecosystem if by_name else \"cpe\"",
+   "replace": "p.ecosystem or \"cpe\""
+  },
+  {
+   "id": "C84",
+   "file": "collect.py",
+   "find": "        elif owners:\n",
+   "replace": "        if owners:\n"
+  },
+  {
+   "id": "C85",
+   "file": "collect.py",
+   "find": "or steps[\"evaluated\"] and c[\"id\"] in matched",
+   "replace": "or steps[\"evaluated\"]"
+  },
+  {
+   "id": "C86",
+   "file": "collect.py",
+   "find": "or steps[\"evaluated\"] and c[\"id\"] in matched",
+   "replace": "or c[\"id\"] in matched"
+  },
+  {
+   "id": "C87",
+   "file": "collect.py",
+   "find": "({\"list-is-the-input\"} if report[\"listed_by\"] == \"input\" else set())",
+   "replace": "set()"
+  },
+  {
+   "id": "C88",
+   "file": "collect.py",
+   "find": "        open_.add(\"sources-not-listed\")",
+   "replace": "        pass"
+  },
+  {
+   "id": "C89",
+   "file": "collect.py",
+   "find": "        if some and component.version is not None:",
+   "replace": "        if False:"
+  },
+  {
+   "id": "C90",
+   "file": "collect.py",
+   "find": "open_ = {\"no-list-of-comparisons\"} |",
+   "replace": "open_ = set() |"
+  },
+  {
+   "id": "V01",
+   "file": "versions.py",
+   "find": "if ecosystem not in SCHEMES.get(scheme, ()) or key",
+   "replace": "if key"
+  },
+  {
+   "id": "V02",
+   "file": "versions.py",
+   "find": "(scheme == \"numeric\" and len(x) != len(y))",
+   "replace": "False"
+  },
+  {
+   "id": "V03",
+   "file": "versions.py",
+   "find": "(int(m[1]) >= 3 and m[4])",
+   "replace": "False"
+  },
+  {
+   "id": "V04",
+   "file": "versions.py",
+   "find": "int(m[3]), m[4]",
+   "replace": "int(m[3])"
+  },
+  {
+   "id": "V05",
+   "file": "versions.py",
+   "find": "None if None in (too_early, not_fixed) else True",
+   "replace": "True"
+  },
+  {
+   "id": "V06",
+   "file": "versions.py",
+   "find": "True if True in answers else None if None in answers else False",
+   "replace": "True in answers"
+  },
+  {
+   "id": "V07",
+   "file": "versions.py",
+   "find": "if too_early is True or not_fixed is False:",
+   "replace": "if not_fixed is False:"
+  },
+  {
+   "id": "V08",
+   "file": "versions.py",
+   "find": "[0-9]+(\\.[0-9]+)*",
+   "replace": "\\d+(\\.\\d+)*"
+  },
+  {
+   "id": "V09",
+   "file": "versions.py",
+   "find": "\"numeric\": {None, \"generic\", \"github\"}",
+   "replace": "\"numeric\": {None, \"generic\", \"github\", \"maven\", \"rpm\"}"
+  },
+  {
+   "id": "Y01",
+   "file": "verify.py",
+   "find": "if done.returncode:",
+   "replace": "if False:"
+  },
+  {
+   "id": "Y02",
+   "file": "verify.py",
+   "find": "found = [f for f in found if f[\"subject_sha256\"] == digest]",
+   "replace": "pass"
+  },
+  {
+   "id": "Y03",
+   "file": "verify.py",
+   "find": "STATEMENTS.get(statement[\"predicateType\"], \"other\")",
+   "replace": "\"build\""
+  },
+  {
+   "id": "Y04",
+   "file": "verify.py",
+   "find": "digest if digest in subjects else None",
+   "replace": "digest"
+  },
+  {
+   "id": "Y05",
+   "file": "verify.py",
+   "find": "\"revision\": certificate[\"sourceRepositoryDigest\"]",
+   "replace": "\"revision\": \"r1\""
+  },
+  {
+   "id": "Y06",
+   "file": "verify.py",
+   "find": "\"--cert-oidc-issuer\", expected[\"issuer\"], ",
+   "replace": ""
+  },
+  {
+   "id": "Y07",
+   "file": "verify.py",
+   "find": "(f[\"statement\"] == expected.get(\"statement\", \"build\"), sum(",
+   "replace": "(0, sum("
+  },
+  {
+   "id": "S01",
+   "file": "scan.py",
+   "find": "if file_sha256(grype) != grype_sha256:",
+   "replace": "if False:"
+  },
+  {
+   "id": "S02",
+   "file": "scan.py",
+   "find": "if not expected or expected - found:",
+   "replace": "if not found:"
+  },
+  {
+   "id": "S03",
+   "file": "scan.py",
+   "find": "if not sbom.is_file() or file_sha256(sbom) != a[\"sbom\"][\"sha256\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "S04",
+   "file": "scan.py",
+   "find": "\"--unshare-all\", ",
+   "replace": "\"--unshare-all\", \"--share-net\", "
+  },
+  {
+   "id": "S05",
+   "file": "scan.py",
+   "find": "\"--clearenv\", ",
+   "replace": ""
+  },
+  {
+   "id": "S06",
+   "file": "scan.py",
+   "find": "\"exit_code\": code",
+   "replace": "\"exit_code\": 0"
+  },
+  {
+   "id": "S07",
+   "file": "scan.py",
+   "find": "if not report.is_file() or not report.stat().st_size:",
+   "replace": "if False:"
+  },
+  {
+   "id": "S08",
+   "file": "scan.py",
+   "find": "output.unlink(missing_ok=True)",
+   "replace": "pass"
+  },
+  {
+   "id": "S09",
+   "file": "scan.py",
+   "find": "if len(files) != 1:",
+   "replace": "if False:"
+  },
+  {
+   "id": "S10",
+   "file": "scan.py",
+   "find": "\"--ro-bind\", str(database)",
+   "replace": "\"--bind\", str(database)"
+  },
+  {
+   "id": "L01",
+   "file": "policy.py",
+   "find": "P3_VALIDITY = timedelta(days=90)",
+   "replace": "P3_VALIDITY = timedelta(days=365)"
+  },
+  {
+   "id": "L02",
+   "file": "policy.py",
+   "find": "P3_EVIDENCE_AGE = timedelta(days=30)",
+   "replace": "P3_EVIDENCE_AGE = timedelta(days=3650)"
+  },
+  {
+   "id": "L03",
+   "file": "policy.py",
+   "find": "if expected[\"sha256\"] != artifact[\"sha256\"]:\n        return \"invalid\", \"another file than the one expected\"\n    if observed is None",
+   "replace": "if False:\n        return \"invalid\", \"another file than the one expected\"\n    if observed is None"
+  },
+  {
+   "id": "L04",
+   "file": "policy.py",
+   "find": "return \"declared\", \"not compared with its source in this evaluation\"",
+   "replace": "return \"verified\", \"x\""
+  },
+  {
+   "id": "L05",
+   "file": "policy.py",
+   "find": "\"inconclusive\", f\"the comparison did not end",
+   "replace": "\"verified\", f\"the comparison did not end"
+  },
+  {
+   "id": "L06",
+   "file": "policy.py",
+   "find": "\"source_sha256\": expected[\"source_sha256\"],\n",
+   "replace": "\n"
+  },
+  {
+   "id": "L07",
+   "file": "policy.py",
+   "find": "\"recipe_sha256\": expected[\"recipe_sha256\"]}.items()",
+   "replace": "}.items()"
+  },
+  {
+   "id": "L08",
+   "file": "policy.py",
+   "find": "\"method\": expected[\"method\"], \"source",
+   "replace": "\"source"
+  },
+  {
+   "id": "L09",
+   "file": "policy.py",
+   "find": "if observed.get(\"unexplained\") != []:",
+   "replace": "if False:"
+  },
+  {
+   "id": "L10",
+   "file": "policy.py",
+   "find": "statement = expected[\"statement\"] if expected and expected[\"level\"] == \"P3\" else \"build\"",
+   "replace": "statement = record[\"attestation\"][\"statement\"]"
+  },
+  {
+   "id": "L11",
+   "file": "policy.py",
+   "find": "if expected and expected[\"sha256\"] != artifact[\"sha256\"]",
+   "replace": "if False"
+  },
+  {
+   "id": "L12",
+   "file": "policy.py",
+   "find": "if parse_time(p[\"expires_at\"]) - accepted > P3_VALIDITY:",
+   "replace": "if False:"
+  },
+  {
+   "id": "L13",
+   "file": "policy.py",
+   "find": "for k in (\"issuer\", \"repository\", \"statement\")",
+   "replace": "for k in (\"issuer\", \"repository\")"
+  },
+  {
+   "id": "L14",
+   "file": "policy.py",
+   "find": "for k in (\"issuer\", \"repository\", \"statement\")",
+   "replace": "for k in (\"repository\", \"statement\")"
+  },
+  {
+   "id": "L15",
+   "file": "policy.py",
+   "find": "for k in (\"issuer\", \"repository\", \"statement\")",
+   "replace": "for k in (\"issuer\", \"statement\")"
+  },
+  {
+   "id": "L16",
+   "file": "policy.py",
+   "find": "if p[\"inventory_sha256\"] != sha256(encode(a)):",
+   "replace": "if False:"
+  },
+  {
+   "id": "L17",
+   "file": "policy.py",
+   "find": "timedelta(0) <= accepted - parse",
+   "replace": "timedelta(days=-9) <= accepted - parse"
+  },
+  {
+   "id": "L18",
+   "file": "policy.py",
+   "find": "evidence = [*p[\"isolation_evidence\"], *p[\"comparison\"][\"evidence\"]]",
+   "replace": "evidence = [*p[\"comparison\"][\"evidence\"]]"
+  },
+  {
+   "id": "L19",
+   "file": "policy.py",
+   "find": "evidence = [*p[\"isolation_evidence\"], *p[\"comparison\"][\"evidence\"]]",
+   "replace": "evidence = [*p[\"isolation_evidence\"]]"
+  },
+  {
+   "id": "L20",
+   "file": "policy.py",
+   "find": "if not {self.evidence[i][\"basis\"] for i in p[\"comparison\"][\"evidence\"]} - WEAK_BASES:",
+   "replace": "if False:"
+  },
+  {
+   "id": "L21",
+   "file": "policy.py",
+   "find": "if a.get(\"computes\", True) and",
+   "replace": "if a.get(\"computes\", False) and"
+  },
+  {
+   "id": "L22",
+   "file": "policy.py",
+   "find": "if (p[\"artifact\"], p[\"version\"], p[\"architecture\"]) == artifact_key(a) and p[\"context\"] == self.context]",
+   "replace": "if (p[\"artifact\"], p[\"version\"], p[\"architecture\"]) == artifact_key(a)]"
+  },
+  {
+   "id": "L23",
+   "file": "policy.py",
+   "find": "if (p[\"artifact\"], p[\"version\"], p[\"architecture\"]) == artifact_key(a) and p[\"context\"] == self.context]",
+   "replace": "if p[\"context\"] == self.context]"
+  },
+  {
+   "id": "L24",
+   "file": "policy.py",
+   "find": "for p in self.d[\"p3_approvals\"][\"approvals\"] if p[\"artifact_sha256\"] == a[\"sha256\"]]",
+   "replace": "for p in self.d[\"p3_approvals\"][\"approvals\"]]"
+  },
+  {
+   "id": "L25",
+   "file": "policy.py",
+   "find": "elif all(problem for _, problem in problems):",
+   "replace": "elif any(problem for _, problem in problems):"
+  },
+  {
+   "id": "L26",
+   "file": "policy.py",
+   "find": "elif published[\"latest_version\"] != a[\"version\"]:",
+   "replace": "elif False:"
+  },
+  {
+   "id": "L27",
+   "file": "policy.py",
+   "find": "self.age_problem(\"the look for a newer version\", published[\"checked_at\"]) or ",
+   "replace": ""
+  },
+  {
+   "id": "L28",
+   "file": "policy.py",
+   "find": "if r[\"artifact_sha256\"] == a[\"sha256\"] and r[\"context\"] == self.context]\n        if not runs",
+   "replace": "if r[\"artifact_sha256\"] == a[\"sha256\"]]\n        if not runs"
+  },
+  {
+   "id": "L29",
+   "file": "policy.py",
+   "find": "if not runs:",
+   "replace": "if False:"
+  },
+  {
+   "id": "L30",
+   "file": "policy.py",
+   "find": "if found != (\"none\", \"none\", \"task-only\"):",
+   "replace": "if found[0] == \"open\":"
+  },
+  {
+   "id": "L31",
+   "file": "policy.py",
+   "find": "found = (r[\"network\"], r[\"credentials\"], r[\"write_access\"])",
+   "replace": "found = (r[\"network\"], \"none\", r[\"write_access\"])"
+  },
+  {
+   "id": "L32",
+   "file": "policy.py",
+   "find": "found = (r[\"network\"], r[\"credentials\"], r[\"write_access\"])",
+   "replace": "found = (r[\"network\"], r[\"credentials\"], \"task-only\")"
+  },
+  {
+   "id": "L33",
+   "file": "policy.py",
+   "find": "for r in runs:",
+   "replace": "for r in runs[:1]:"
+  },
+  {
+   "id": "L34",
+   "file": "policy.py",
+   "find": "if expected and expected[\"level\"] == \"P3\":\n            blocking",
+   "replace": "if False:\n            blocking"
+  },
+  {
+   "id": "L35",
+   "file": "policy.py",
+   "find": "\"level\": expected[\"level\"] if state == \"verified\" else \"P4\"",
+   "replace": "\"level\": expected[\"level\"] if expected else \"P4\""
+  },
+  {
+   "id": "L36",
+   "file": "policy.py",
+   "find": "return identity[\"artifact\"], identity[\"version\"], identity[\"architecture\"]",
+   "replace": "return identity[\"artifact\"], identity[\"version\"], \"amd64\" if identity[\"architecture\"] == \"arm64\" else identity[\"architecture\"]"
+  },
+  {
+   "id": "L37",
+   "file": "policy.py",
+   "find": "elif a[\"role\"] == \"experiment\":",
+   "replace": "elif False:"
+  },
+  {
+   "id": "L38",
+   "file": "policy.py",
+   "find": "\"experiment\": reason(\"experiment-only\"",
+   "replace": "\"trial\": reason(\"experiment-only\""
+  },
+  {
+   "id": "L39",
+   "file": "policy.py",
+   "find": "if a[\"role\"] == \"candidate\" and \"isolation\" in given:",
+   "replace": "if False:"
+  },
+  {
+   "id": "L40",
+   "file": "policy.py",
+   "find": "if not approval[\"context\"] == result[\"context\"] == context:",
+   "replace": "if not approval[\"context\"] == result[\"context\"]:"
+  },
+  {
+   "id": "L41",
+   "file": "policy.py",
+   "find": "if not approval[\"context\"] == result[\"context\"] == context:",
+   "replace": "if not result[\"context\"] == context:"
+  },
+  {
+   "id": "L42",
+   "file": "policy.py",
+   "find": "if not args.context and args.command != \"run-controls\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "L43",
+   "file": "policy.py",
+   "find": "if identity[\"level\"] == \"P2\" else\n",
+   "replace": "if identity[\"level\"] != \"P2\" else\n"
+  },
+  {
+   "id": "L44",
+   "file": "verify.py",
+   "find": "\"https://docs.pypi.org/attestations/publish/v1\": \"publication\"",
+   "replace": "\"https://docs.pypi.org/attestations/publish/v1\": \"build\""
+  },
+  {
+   "id": "L45",
+   "file": "verify.py",
+   "find": "[\"--predicate-type\", predicate] if predicate else []",
+   "replace": "[]"
+  },
+  {
+   "id": "L46",
+   "file": "verify.py",
+   "find": "f[\"statement\"] == expected.get(\"statement\", \"build\")",
+   "replace": "f[\"statement\"] == \"build\""
+  },
+  {
+   "id": "L47",
+   "file": "sources.py",
+   "find": "return digest(data.replace(b\"\\r\\n\", b\"\\n\"))",
+   "replace": "return digest(data)"
+  },
+  {
+   "id": "L48",
+   "file": "sources.py",
+   "find": "|(?:LICEN[CS]E",
+   "replace": "|.+|(?:LICEN[CS]E"
+  },
+  {
+   "id": "L49",
+   "file": "sources.py",
+   "find": "any(n.rsplit(\"/\", 1)[-1] == name for n in there.get(lines(data), ()))",
+   "replace": "lines(data) in there"
+  },
+  {
+   "id": "L50",
+   "file": "sources.py",
+   "find": "(item.filename, digest(data)) not in explained",
+   "replace": "item.filename not in {p for p, _ in explained}"
+  },
+  {
+   "id": "L51",
+   "file": "sources.py",
+   "find": "(item.filename, digest(data)) not in explained",
+   "replace": "digest(data) not in {d for _, d in explained}"
+  },
+  {
+   "id": "L52",
+   "file": "sources.py",
+   "find": "if data.strip() and not same",
+   "replace": "if not same"
+  },
+  {
+   "id": "L53",
+   "file": "sources.py",
+   "find": "build[\"equal_but_for_the_place\"] is not True",
+   "replace": "not build[\"equal_but_for_the_place\"]"
+  },
+  {
+   "id": "L54",
+   "file": "sources.py",
+   "find": "if b[\"sha256\"] == sha256), None)",
+   "replace": "), None)"
+  },
+  {
+   "id": "L55",
+   "file": "sources.py",
+   "find": "elif expected[\"source_sha256\"] not in archives:",
+   "replace": "elif False:"
+  },
+  {
+   "id": "L56",
+   "file": "sources.py",
+   "find": "zipfile.BadZipFile, tarfile.TarError",
+   "replace": "zipfile.LargeZipFile, tarfile.ExtractError"
+  },
+  {
+   "id": "L57",
+   "file": "verify.py",
+   "find": "key.verify(data[-256:], whole,",
+   "replace": "(lambda *a: None)(data[-256:], whole,"
+  },
+  {
+   "id": "L58",
+   "file": "verify.py",
+   "find": "signed, piece = data[:-256], 1 << 20",
+   "replace": "signed, piece = data[:-512], 1 << 20"
+  },
+  {
+   "id": "L59",
+   "file": "verify.py",
+   "find": "\"repository\": NOT_SHOWN, \"revision\": version",
+   "replace": "\"repository\": expected.get(\"repository\"), \"revision\": version"
+  },
+  {
+   "id": "L60",
+   "file": "policy.py",
+   "find": "if identity.get(\"statement\") == \"signature\" else",
+   "replace": "if False else"
+  },
+  {
+   "id": "R01",
+   "file": "verify.py",
+   "find": "if expected.get(\"statement\") == \"release\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "R02",
+   "file": "verify.py",
+   "find": "\"https://in-toto.io/attestation/release/v0.2\": \"release\"",
+   "replace": "\"https://in-toto.io/attestation/release/v0.2\": \"build\""
+  },
+  {
+   "id": "R03",
+   "file": "verify.py",
+   "find": "if tag == expected[\"build\"] or not",
+   "replace": "if not"
+  },
+  {
+   "id": "R04",
+   "file": "verify.py",
+   "find": " or tag.startswith(\"-\")",
+   "replace": ""
+  },
+  {
+   "id": "R05",
+   "file": "verify.py",
+   "find": "return next((f for f in found if f[\"subject_sha256\"] == digest), {\"error\": \"no attestation of this digest\"})",
+   "replace": "return found[0]"
+  },
+  {
+   "id": "R06",
+   "file": "verify.py",
+   "find": "\"--repo\", repository, \"--format\", \"json\"], digest, read_release",
+   "replace": "\"--format\", \"json\"], digest, read_release"
+  },
+  {
+   "id": "R07",
+   "file": "verify.py",
+   "find": "\"issuer\": result[\"signature\"][\"certificate\"][\"subjectAlternativeName\"]",
+   "replace": "\"issuer\": \"https://releases.example.invalid\""
+  },
+  {
+   "id": "R08",
+   "file": "verify.py",
+   "find": "\"repository\": f\"https://github.com/{repository}\"",
+   "replace": "\"repository\": \"https://github.com/synthetic/tool\""
+  },
+  {
+   "id": "R09",
+   "file": "verify.py",
+   "find": "if s.get(\"uri\") == package)",
+   "replace": "if \"uri\" in s or True)"
+  },
+  {
+   "id": "R10",
+   "file": "verify.py",
+   "find": "digest if digest in {s[\"digest\"].get(\"sha256\") for s in statement[\"subject\"]} else None",
+   "replace": "digest"
+  },
+  {
+   "id": "R11",
+   "file": "verify.py",
+   "find": "if not armored.is_file():",
+   "replace": "if False:"
+  },
+  {
+   "id": "R12",
+   "file": "verify.py",
+   "find": "said.count(\"NEWSIG\") != 1 or ",
+   "replace": ""
+  },
+  {
+   "id": "R13",
+   "file": "verify.py",
+   "find": "said.count(\"GOODSIG\") != 1 or ",
+   "replace": ""
+  },
+  {
+   "id": "R14",
+   "file": "verify.py",
+   "find": "len(valid) != 1 or len(valid[0]) != 11",
+   "replace": "False"
+  },
+  {
+   "id": "R15",
+   "file": "verify.py",
+   "find": "if valid[0][8] not in STRONG:",
+   "replace": "if False:"
+  },
+  {
+   "id": "R16",
+   "file": "verify.py",
+   "find": "STRONG = {\"8\", \"9\", \"10\"}",
+   "replace": "STRONG = {\"2\", \"8\", \"9\", \"10\", \"11\"}"
+  },
+  {
+   "id": "R17",
+   "file": "verify.py",
+   "find": "f\"openpgp:{valid[0][10]}\"",
+   "replace": "f\"openpgp:{valid[0][1]}\""
+  },
+  {
+   "id": "R18",
+   "file": "verify.py",
+   "find": "\"--keyring\", str(ring), ",
+   "replace": ""
+  },
+  {
+   "id": "R19",
+   "file": "verify.py",
+   "find": "    if done.returncode:\n        return {\"error\": f\"the verifier refused it (exit {done.returncode})\"}\n    lines =",
+   "replace": "    lines ="
+  },
+  {
+   "id": "R20",
+   "file": "policy.py",
+   "find": "verify.openpgp(path, identity) if identity.get(\"statement\") == \"detached-signature\" else",
+   "replace": "verify.signature(path, identity) if identity.get(\"statement\") == \"detached-signature\" else"
+  },
+  {
+   "id": "N01",
+   "file": "policy.py",
+   "find": "\nVALIDITY = timedelta(days=90)",
+   "replace": "\nVALIDITY = timedelta(days=91)"
+  },
+  {
+   "id": "N02",
+   "file": "policy.py",
+   "find": "and a[\"architecture\"] == \"any\":",
+   "replace": "and False:"
+  },
+  {
+   "id": "N03",
+   "file": "policy.py",
+   "find": "if parse_time(s[\"expires_at\"]) - parse_time(s[start]) > VALIDITY:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N04",
+   "file": "policy.py",
+   "find": "if s[\"context\"] != self.context:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N05",
+   "file": "policy.py",
+   "find": "if s[\"architecture\"] != a[\"architecture\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N06",
+   "file": "policy.py",
+   "find": "if latest := s.get(\"while_latest\"):",
+   "replace": "if latest := None:"
+  },
+  {
+   "id": "N07",
+   "file": "policy.py",
+   "find": "                return \"nobody looked for a newer version\"",
+   "replace": "                return None"
+  },
+  {
+   "id": "N08",
+   "file": "policy.py",
+   "find": "if problem := self.age_problem(\"the look for a newer version\", published[\"checked_at\"]) or self.evidence_problem(published[\"evidence\"]):",
+   "replace": "if problem := self.evidence_problem(published[\"evidence\"]):"
+  },
+  {
+   "id": "N09",
+   "file": "policy.py",
+   "find": "if problem := self.age_problem(\"the look for a newer version\", published[\"checked_at\"]) or self.evidence_problem(published[\"evidence\"]):",
+   "replace": "if problem := self.age_problem(\"the look for a newer version\", published[\"checked_at\"]):"
+  },
+  {
+   "id": "N10",
+   "file": "policy.py",
+   "find": "if published[\"latest_version\"] != latest[\"version\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N11",
+   "file": "policy.py",
+   "find": "== a[\"sha256\"] and r[\"context\"] == self.context]\n        for r in runs:\n            if problem",
+   "replace": "== a[\"sha256\"]]\n        for r in runs:\n            if problem"
+  },
+  {
+   "id": "N12",
+   "file": "policy.py",
+   "find": "if r[\"artifact_sha256\"] == a[\"sha256\"] and r[\"context\"] == self.context]\n        for r in runs:\n            if problem",
+   "replace": "if r[\"context\"] == self.context]\n        for r in runs:\n            if problem"
+  },
+  {
+   "id": "N13",
+   "file": "policy.py",
+   "find": "if problem := self.evidence_problem(r[\"evidence\"]):\n                return problem\n            use",
+   "replace": "if False:\n                return problem\n            use"
+  },
+  {
+   "id": "N14",
+   "file": "policy.py",
+   "find": "                return \"a run does not say which image it was\"",
+   "replace": "                continue"
+  },
+  {
+   "id": "N15",
+   "file": "policy.py",
+   "find": "if use[\"image_sha256\"] not in condition[\"images\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N16",
+   "file": "policy.py",
+   "find": "if use[\"architecture\"] != s[\"architecture\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N17",
+   "file": "policy.py",
+   "find": "if use[\"configuration_sha256\"] != condition[\"configuration_sha256\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N18",
+   "file": "policy.py",
+   "find": "if set(condition[\"images\"]) - {r[\"use\"][\"image_sha256\"] for r in runs}:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N19",
+   "file": "policy.py",
+   "find": "if set(condition[\"images\"]) - {r[\"use\"][\"image_sha256\"] for r in runs}:",
+   "replace": "if not runs:"
+  },
+  {
+   "id": "N20",
+   "file": "policy.py",
+   "find": "if condition[\"name\"] not in self.conditions.get(condition[\"configuration_sha256\"], []):",
+   "replace": "if False:"
+  },
+  {
+   "id": "N21",
+   "file": "policy.py",
+   "find": "problem = self.bound_problem(s, a, \"decided_at\")",
+   "replace": "problem = self.statement_problem(s, \"decided_at\")"
+  },
+  {
+   "id": "N22",
+   "file": "policy.py",
+   "find": "problem = self.bound_problem(s, a, \"approved_at\")",
+   "replace": "problem = self.statement_problem(s, \"approved_at\")"
+  },
+  {
+   "id": "N23",
+   "file": "policy.py",
+   "find": "f[\"severity\"] in (\"critical\", \"unknown\") and \"condition\" not in s",
+   "replace": "f[\"severity\"] == \"critical\" and \"condition\" not in s"
+  },
+  {
+   "id": "N24",
+   "file": "policy.py",
+   "find": "f[\"severity\"] in (\"critical\", \"unknown\") and \"condition\" not in s",
+   "replace": "f[\"severity\"] == \"unknown\" and \"condition\" not in s"
+  },
+  {
+   "id": "N25",
+   "file": "policy.py",
+   "find": "f[\"severity\"] in (\"critical\", \"unknown\") and \"condition\" not in s",
+   "replace": "\"condition\" not in s"
+  },
+  {
+   "id": "N26",
+   "file": "policy.py",
+   "find": "if not problem and \"condition\" in s:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N27",
+   "file": "policy.py",
+   "find": "conditions=observed_conditions(args.configurations)",
+   "replace": "conditions={}"
+  },
+  {
+   "id": "N28",
+   "file": "policy.py",
+   "find": "{digest: verify.conditions(path) for",
+   "replace": "{digest: [\"no-new-threads\"] for"
+  },
+  {
+   "id": "N29",
+   "file": "verify.py",
+   "find": "if profile[\"defaultAction\"] not in REFUSING or",
+   "replace": "if"
+  },
+  {
+   "id": "N30",
+   "file": "verify.py",
+   "find": " or profile.get(\"architectures\"):",
+   "replace": ":"
+  },
+  {
+   "id": "N31",
+   "file": "verify.py",
+   "find": "!= [(\"SCMP_ARCH_X86_64\", [])]:",
+   "replace": "== []:"
+  },
+  {
+   "id": "N32",
+   "file": "verify.py",
+   "find": "a.get(\"subArchitectures\") or []) for a",
+   "replace": "[]) for a"
+  },
+  {
+   "id": "N33",
+   "file": "verify.py",
+   "find": "if rule[\"action\"] in REFUSING:",
+   "replace": "if rule[\"action\"] != \"SCMP_ACT_ALLOW\":"
+  },
+  {
+   "id": "N34",
+   "file": "verify.py",
+   "find": "if \"name\" in rule or \"clone3\"",
+   "replace": "if \"clone3\""
+  },
+  {
+   "id": "N35",
+   "file": "verify.py",
+   "find": "if \"name\" in rule or \"clone3\" in rule[\"names\"]:",
+   "replace": "if \"name\" in rule:"
+  },
+  {
+   "id": "N36",
+   "file": "verify.py",
+   "find": "if \"clone\" in rule[\"names\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "N37",
+   "file": "verify.py",
+   "find": "(a[\"index\"], a[\"op\"]) == (0, \"SCMP_CMP_MASKED_EQ\") and",
+   "replace": "a[\"op\"] == \"SCMP_CMP_MASKED_EQ\" and"
+  },
+  {
+   "id": "N38",
+   "file": "verify.py",
+   "find": "(a[\"index\"], a[\"op\"]) == (0, \"SCMP_CMP_MASKED_EQ\") and",
+   "replace": "a[\"index\"] == 0 and"
+  },
+  {
+   "id": "N39",
+   "file": "verify.py",
+   "find": "and a[\"value\"] & CLONE_THREAD and",
+   "replace": "and"
+  },
+  {
+   "id": "N40",
+   "file": "verify.py",
+   "find": " and not a.get(\"valueTwo\", 0) & CLONE_THREAD",
+   "replace": ""
+  },
+  {
+   "id": "N41",
+   "file": "verify.py",
+   "find": "CLONE_THREAD = 0x10000",
+   "replace": "CLONE_THREAD = 0x20000"
+  },
+  {
+   "id": "N42",
+   "file": "verify.py",
+   "find": "{\"SCMP_ACT_ERRNO\", \"SCMP_ACT_KILL\",",
+   "replace": "{\"SCMP_ACT_LOG\", \"SCMP_ACT_ERRNO\", \"SCMP_ACT_KILL\","
+  },
+  {
+   "id": "Q01",
+   "file": "policy.py",
+   "find": "any(\"error\" in r for r in self.runs)",
+   "replace": "False"
+  },
+  {
+   "id": "Q02",
+   "file": "policy.py",
+   "find": "        if not self.seen():\n",
+   "replace": "        if False:\n"
+  },
+  {
+   "id": "Q03",
+   "file": "policy.py",
+   "find": "if not r[\"complete\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "Q04",
+   "file": "policy.py",
+   "find": "not timedelta(0) <= self.now - parse_time(r[\"finished_at\"])",
+   "replace": "not timedelta(days=-9999) <= self.now - parse_time(r[\"finished_at\"])"
+  },
+  {
+   "id": "Q05",
+   "file": "policy.py",
+   "find": "parse_time(r[\"finished_at\"]) <= RUN_AGE:",
+   "replace": "parse_time(r[\"finished_at\"]) <= RUN_AGE * 99:"
+  },
+  {
+   "id": "Q06",
+   "file": "policy.py",
+   "find": "RUN_AGE = timedelta(days=30)",
+   "replace": "RUN_AGE = timedelta(days=31)"
+  },
+  {
+   "id": "Q07",
+   "file": "policy.py",
+   "find": "[r for r in self.runs if r[\"context\"] == self.context]",
+   "replace": "self.runs"
+  },
+  {
+   "id": "Q08",
+   "file": "policy.py",
+   "find": "all(c[\"isolated\"] for r in self.seen()",
+   "replace": "any(c[\"isolated\"] for r in self.seen()"
+  },
+  {
+   "id": "Q09",
+   "file": "policy.py",
+   "find": "return self.runs_problem() or (None if",
+   "replace": "return (None if"
+  },
+  {
+   "id": "Q10",
+   "file": "policy.py",
+   "find": "        if problem := self.runs_problem():\n            return problem\n        containers",
+   "replace": "        containers"
+  },
+  {
+   "id": "Q11",
+   "file": "policy.py",
+   "find": "if c[\"image_sha256\"] not in condition[\"images\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "Q12",
+   "file": "policy.py",
+   "find": "if c[\"architecture\"] != s[\"architecture\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "Q13",
+   "file": "policy.py",
+   "find": "if r[\"configuration_sha256\"] != condition[\"configuration_sha256\"] or condition[\"name\"]",
+   "replace": "if condition[\"name\"]"
+  },
+  {
+   "id": "Q14",
+   "file": "policy.py",
+   "find": " or condition[\"name\"] not in c[\"conditions\"]:",
+   "replace": ":"
+  },
+  {
+   "id": "Q15",
+   "file": "policy.py",
+   "find": "if set(condition[\"images\"]) - {c[\"image_sha256\"] for _, c in containers}:",
+   "replace": "if False:"
+  },
+  {
+   "id": "Q16",
+   "file": "policy.py",
+   "find": "self.bound_problem(s, a, \"decided_at\") or self.classification_problem(s, f)",
+   "replace": "self.bound_problem(s, a, \"decided_at\")"
+  },
+  {
+   "id": "Q17",
+   "file": "policy.py",
+   "find": "problem = problem or self.classification_problem(s, f)",
+   "replace": "pass"
+  },
+  {
+   "id": "Q18",
+   "file": "policy.py",
+   "find": "if WORSE.index(f[\"severity\"]) > WORSE.index(s[\"severity\"])",
+   "replace": "if WORSE.index(f[\"severity\"]) >= WORSE.index(s[\"severity\"])"
+  },
+  {
+   "id": "Q19",
+   "file": "policy.py",
+   "find": "\"high\", \"critical\", \"unknown\")    #",
+   "replace": "\"high\", \"unknown\", \"critical\")    #"
+  },
+  {
+   "id": "Q20",
+   "file": "policy.py",
+   "find": "if not problem and s[\"premise\"] == \"isolated\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "Q21",
+   "file": "policy.py",
+   "find": "        if problem := self.isolation_problem():\n            out.append",
+   "replace": "        if problem := None:\n            out.append"
+  },
+  {
+   "id": "Q22",
+   "file": "policy.py",
+   "find": "runs=observed_runs(args.runs)",
+   "replace": "runs=[]"
+  },
+  {
+   "id": "Q23",
+   "file": "verify.py",
+   "find": "if r[\"launcher_sha256\"] != hashlib.sha256(launcher.read_bytes()).hexdigest():",
+   "replace": "if False:"
+  },
+  {
+   "id": "Q24",
+   "file": "verify.py",
+   "find": "bool(inside[\"outside\"]) and all(",
+   "replace": "all("
+  },
+  {
+   "id": "Q25",
+   "file": "verify.py",
+   "find": "all(inside[\"outside\"].values())",
+   "replace": "any(inside[\"outside\"].values())"
+  },
+  {
+   "id": "Q26",
+   "file": "verify.py",
+   "find": " and inside[\"interfaces\"] == [\"lo\"]",
+   "replace": ""
+  },
+  {
+   "id": "Q27",
+   "file": "verify.py",
+   "find": "and inside[\"credential_like\"] == [] ",
+   "replace": ""
+  },
+  {
+   "id": "Q28",
+   "file": "verify.py",
+   "find": " and containers[0][\"network\"] == \"none\")",
+   "replace": ")"
+  },
+  {
+   "id": "Q29",
+   "file": "verify.py",
+   "find": "r[\"completed\"] is True and",
+   "replace": "bool(r[\"completed\"]) and"
+  },
+  {
+   "id": "Q30",
+   "file": "verify.py",
+   "find": " and all(tried[c[\"role\"]][\"a_thread\"] for c in containers)",
+   "replace": ""
+  },
+  {
+   "id": "Q31",
+   "file": "verify.py",
+   "find": "[\"no-new-threads\"] if forbids_threads(c[\"seccomp\"]) else []",
+   "replace": "[\"no-new-threads\"]"
+  },
+  {
+   "id": "Q32",
+   "file": "verify.py",
+   "find": "shut and c[\"network\"]",
+   "replace": "c[\"network\"]"
+  },
+  {
+   "id": "Q33",
+   "file": "verify.py",
+   "find": "c[\"network\"] in (\"none\", \"shared\")",
+   "replace": "c[\"network\"]"
+  },
+  {
+   "id": "Q34",
+   "file": "verify.py",
+   "find": " and c[\"read_only\"] is True",
+   "replace": ""
+  },
+  {
+   "id": "Q35",
+   "file": "verify.py",
+   "find": "\n                                             and c[\"privileged\"] is False",
+   "replace": ""
+  },
+  {
+   "id": "Q36",
+   "file": "verify.py",
+   "find": " and c[\"capabilities_dropped\"] == [\"ALL\"]",
+   "replace": ""
+  },
+  {
+   "id": "Q37",
+   "file": "collect.py",
+   "find": "\"severity\": worst(m),",
+   "replace": "\"severity\": m[\"vulnerability\"].get(\"severity\"),"
+  },
+  {
+   "id": "Q38",
+   "file": "collect.py",
+   "find": "[own, *(r for r in related if severity(r) != \"unknown\")]",
+   "replace": "[own, *related]"
+  },
+  {
+   "id": "Q39",
+   "file": "collect.py",
+   "find": "return max([own,",
+   "replace": "return min([own,"
+  },
+  {
+   "id": "O01",
+   "file": "observe.py",
+   "find": "if zipfile.is_zipfile(io.BytesIO(data)):",
+   "replace": "if False:"
+  },
+  {
+   "id": "O02",
+   "file": "observe.py",
+   "find": "if m.isfile():",
+   "replace": "if m.isfile() and not m.name.endswith((\".so\", \".js\")):"
+  },
+  {
+   "id": "O03",
+   "file": "observe.py",
+   "find": "if name.endswith((\".jar\", \".class\", \".war\")):",
+   "replace": "if False:"
+  },
+  {
+   "id": "O04",
+   "file": "observe.py",
+   "find": "if data.startswith(NATIVE) or name",
+   "replace": "if name"
+  },
+  {
+   "id": "O05",
+   "file": "observe.py",
+   "find": "data.startswith(NATIVE) or name.endswith((\".wasm\", \".pyd\", \".dll\")) or data.startswith(b\"\\0asm\")",
+   "replace": "name.endswith((\".so\", \".wasm\", \".pyd\", \".dll\"))"
+  },
+  {
+   "id": "O06",
+   "file": "observe.py",
+   "find": "b\"!<arch>\\n\", ",
+   "replace": ""
+  },
+  {
+   "id": "O07",
+   "file": "observe.py",
+   "find": "if name.endswith((\".js\", \".mjs\", \".cjs\")) or",
+   "replace": "if"
+  },
+  {
+   "id": "O08",
+   "file": "observe.py",
+   "find": " or AT_VERSION.search(path) or (name",
+   "replace": " or (name"
+  },
+  {
+   "id": "O09",
+   "file": "observe.py",
+   "find": " or (name.endswith((\".html\", \".htm\")) and b\"<script\" in data.lower())",
+   "replace": ""
+  },
+  {
+   "id": "O10",
+   "file": "observe.py",
+   "find": "if name.endswith((\".zip\", \".whl\", \".egg\"",
+   "replace": "if name.endswith((\".nothing\""
+  },
+  {
+   "id": "O11",
+   "file": "observe.py",
+   "find": "(\".dist-info/METADATA\", \".egg-info/PKG-INFO\")",
+   "replace": "(\".nothing\",)"
+  },
+  {
+   "id": "O12",
+   "file": "observe.py",
+   "find": "        if not field(head, \"Name\"):\n            raise Unreadable(f\"{path}: metadata without a name\")\n",
+   "replace": "        if not field(head, \"Name\"):\n            return\n"
+  },
+  {
+   "id": "O13",
+   "file": "observe.py",
+   "find": "yield field(head, \"Name\"), field(head, \"Version\")",
+   "replace": "yield field(head, \"Name\"), None"
+  },
+  {
+   "id": "O14",
+   "file": "observe.py",
+   "find": "elif \".dist-info/sboms/\" in path and",
+   "replace": "elif False and"
+  },
+  {
+   "id": "O15",
+   "file": "observe.py",
+   "find": "raise Unreadable(f\"{path}: an embedded SBOM that was not understood\") from e",
+   "replace": "return"
+  },
+  {
+   "id": "O16",
+   "file": "observe.py",
+   "find": "elif last == \"vendor.txt\":",
+   "replace": "elif last == \"nothing\":"
+  },
+  {
+   "id": "O17",
+   "file": "observe.py",
+   "find": "elif last == \"pom.properties\":",
+   "replace": "elif last == \"nothing\":"
+  },
+  {
+   "id": "O18",
+   "file": "observe.py",
+   "find": "elif path.endswith(\"apk/db/installed\"):",
+   "replace": "elif False:"
+  },
+  {
+   "id": "O19",
+   "file": "observe.py",
+   "find": "elif last == \"package.json\" and \"/\" in path:",
+   "replace": "elif False:"
+  },
+  {
+   "id": "O20",
+   "file": "observe.py",
+   "find": "if named := AT_VERSION.search(path):",
+   "replace": "if named := None:"
+  },
+  {
+   "id": "O21",
+   "file": "observe.py",
+   "find": "yield from BANNER.findall(text())",
+   "replace": "pass"
+  },
+  {
+   "id": "O22",
+   "file": "observe.py",
+   "find": "for name, version in set(RUST.findall(data)):",
+   "replace": "for name, version in ():"
+  },
+  {
+   "id": "O23",
+   "file": "observe.py",
+   "find": "for name, mark in MARKS.items():",
+   "replace": "for name, mark in {}.items():"
+  },
+  {
+   "id": "O24",
+   "file": "observe.py",
+   "find": "or (() if mark.get(\"only_with_version\") else {None})",
+   "replace": "or {None}"
+  },
+  {
+   "id": "O25",
+   "file": "observe.py",
+   "find": "or (() if mark.get(\"only_with_version\") else {None})",
+   "replace": "or ()"
+  },
+  {
+   "id": "O26",
+   "file": "observe.py",
+   "find": "if total > MOST or depth > DEPTH:",
+   "replace": "if total > MOST:"
+  },
+  {
+   "id": "O27",
+   "file": "observe.py",
+   "find": "if total > MOST or depth > DEPTH:",
+   "replace": "if depth > DEPTH:"
+  },
+  {
+   "id": "O28",
+   "file": "observe.py",
+   "find": "if what and depth == 0:",
+   "replace": "if what == \"native\" and depth == 0:"
+  },
+  {
+   "id": "O29",
+   "file": "observe.py",
+   "find": "if depth == 0 and (folder := VENDORED.match(place)):",
+   "replace": "if folder := None:"
+  },
+  {
+   "id": "O30",
+   "file": "observe.py",
+   "find": "if what in (\"java\", \"archive\"):",
+   "replace": "if what == \"archive\":"
+  },
+  {
+   "id": "O31",
+   "file": "observe.py",
+   "find": "if what in (\"java\", \"archive\"):",
+   "replace": "if what == \"java\":"
+  },
+  {
+   "id": "O32",
+   "file": "observe.py",
+   "find": "if inside is None and content[:2] == b\"\\x1f\\x8b\":",
+   "replace": "if False:"
+  },
+  {
+   "id": "O33",
+   "file": "observe.py",
+   "find": "            if not layers:\n                raise Unreadable(\"neither an archive nor the manifest of an image\")\n",
+   "replace": "            layers = layers or []\n"
+  },
+  {
+   "id": "O34",
+   "file": "observe.py",
+   "find": "                    if part is None:\n                        raise",
+   "replace": "                    if part is None:\n                        continue\n                        raise"
+  },
+  {
+   "id": "O35",
+   "file": "observe.py",
+   "find": "raise Unreadable(f\"{type(e).__name__}\") from e",
+   "replace": "pass"
+  },
+  {
+   "id": "O36",
+   "file": "observe.py",
+   "find": "    if not total:\n",
+   "replace": "    if False:\n"
+  },
+  {
+   "id": "O37",
+   "file": "observe.py",
+   "find": "return {\"subject_sha256\": digest(data)",
+   "replace": "return {\"subject_sha256\": digest(b\"\")"
+  },
+  {
+   "id": "O38",
+   "file": "observe.py",
+   "find": "            out[sha256] = {\"error\": str(e)}",
+   "replace": "            pass"
+  },
+  {
+   "id": "O39",
+   "file": "observe.py",
+   "find": "for sha256 in sorted(wanted & files.keys()):",
+   "replace": "for sha256 in sorted(files.keys()):"
+  },
+  {
+   "id": "T01",
+   "file": "policy.py",
+   "find": "files = (\"policy.py\", \"observe.py\", \"marks.json\", ",
+   "replace": "files = (\"policy.py\", \"marks.json\", "
+  },
+  {
+   "id": "T02",
+   "file": "policy.py",
+   "find": "files = (\"policy.py\", \"observe.py\", \"marks.json\", ",
+   "replace": "files = (\"policy.py\", \"observe.py\", "
+  },
+  {
+   "id": "T03",
+   "file": "policy.py",
+   "find": "repeated(\"artifact\", [r[\"artifact_sha256\"] for r in document[\"records\"]])",
+   "replace": "pass"
+  },
+  {
+   "id": "T04",
+   "file": "policy.py",
+   "find": "repeated(\"file\", [f[\"path\"] for f in r[\"files\"]])",
+   "replace": "pass"
+  },
+  {
+   "id": "T05",
+   "file": "policy.py",
+   "find": "bool(re.search(r\"\\d\", version)) and",
+   "replace": "True and"
+  },
+  {
+   "id": "T06",
+   "file": "policy.py",
+   "find": " and not re.match(r\"(?i)(in|from|of|before|after|unknown|none|n/a)\\b\", version)",
+   "replace": ""
+  },
+  {
+   "id": "T07",
+   "file": "policy.py",
+   "find": "f\"copy:{c['copy']['files_sha256']}\" if \"copy\" in c else None",
+   "replace": "\"copy\" if \"copy\" in c else None"
+  },
+  {
+   "id": "T08",
+   "file": "policy.py",
+   "find": "if version != c[\"version\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "T09",
+   "file": "policy.py",
+   "find": "if kind in NAMED_BY_URL and",
+   "replace": "if False and"
+  },
+  {
+   "id": "T10",
+   "file": "policy.py",
+   "find": "if c[\"version\"] is not None and not known_version(c[\"version\"]):",
+   "replace": "if False:"
+  },
+  {
+   "id": "T11",
+   "file": "policy.py",
+   "find": "if c[\"version\"] is not None or c[\"coverage\"] in (\"covered\", \"cpe-only\"):",
+   "replace": "if c[\"version\"] is not None:"
+  },
+  {
+   "id": "T12",
+   "file": "policy.py",
+   "find": "if c[\"version\"] is not None or c[\"coverage\"] in (\"covered\", \"cpe-only\"):",
+   "replace": "if c[\"coverage\"] in (\"covered\", \"cpe-only\"):"
+  },
+  {
+   "id": "T13",
+   "file": "policy.py",
+   "find": "if problem := self.shown_problem(c[\"copy\"][\"evidence\"]):",
+   "replace": "if problem := None:"
+  },
+  {
+   "id": "T14",
+   "file": "policy.py",
+   "find": "if problem := identifier_problem(c):",
+   "replace": "if problem := None:"
+  },
+  {
+   "id": "T15",
+   "file": "policy.py",
+   "find": "elif c[\"id\"] not in source[\"components\"]:",
+   "replace": "elif False:"
+  },
+  {
+   "id": "T16",
+   "file": "policy.py",
+   "find": "return self.evidence_problem(ids) or (None if",
+   "replace": "return (None if"
+  },
+  {
+   "id": "T17",
+   "file": "policy.py",
+   "find": "(None if {self.evidence[i][\"basis\"] for i in ids} - WEAK_BASES else \"its evidence alone does not show it\")",
+   "replace": "None"
+  },
+  {
+   "id": "T18",
+   "file": "policy.py",
+   "find": "return [reason(NOT_OBSERVED, \"nobody read the file in this evaluation\")]",
+   "replace": "return []"
+  },
+  {
+   "id": "T19",
+   "file": "policy.py",
+   "find": "return [reason(\"content-not-readable\", seen[\"error\"])]",
+   "replace": "return []"
+  },
+  {
+   "id": "T20",
+   "file": "policy.py",
+   "find": "return [reason(\"content-not-reconciled\", \"no record compares this file with the inventory\")]",
+   "replace": "return []"
+  },
+  {
+   "id": "T21",
+   "file": "policy.py",
+   "find": "for what, value in ((\"inventory\", a), (\"observation\", seen)):",
+   "replace": "for what, value in ((\"observation\", seen),):"
+  },
+  {
+   "id": "T22",
+   "file": "policy.py",
+   "find": "for what, value in ((\"inventory\", a), (\"observation\", seen)):",
+   "replace": "for what, value in ((\"inventory\", a),):"
+  },
+  {
+   "id": "T23",
+   "file": "policy.py",
+   "find": "if seen[\"subject_sha256\"] != a[\"sha256\"]:",
+   "replace": "if False:"
+  },
+  {
+   "id": "T24",
+   "file": "policy.py",
+   "find": "next((f\"{i} is not in the inventory\" for i in e[\"components\"] if i not in present and i not in absent), None))",
+   "replace": "None)"
+  },
+  {
+   "id": "T25",
+   "file": "policy.py",
+   "find": "problem = (\"nobody explains it\" if e is None else",
+   "replace": "problem = (None if e is None else"
+  },
+  {
+   "id": "T26",
+   "file": "policy.py",
+   "find": "for i in absent & set(e[\"components\"]):",
+   "replace": "for i in ():"
+  },
+  {
+   "id": "T27",
+   "file": "policy.py",
+   "find": "for f in seen[\"files\"]:",
+   "replace": "for f in ():"
+  },
+  {
+   "id": "T28",
+   "file": "policy.py",
+   "find": "files.get((f[\"path\"], f[\"sha256\"]))",
+   "replace": "next((x for x in record[\"files\"] if x[\"path\"] == f[\"path\"]), None)"
+  },
+  {
+   "id": "T29",
+   "file": "policy.py",
+   "find": "for name, version in sorted({(observe.normal(n[\"name\"]), n[\"version\"]) for n in seen[\"names\"]}, key=str):",
+   "replace": "for name, version in ():"
+  },
+  {
+   "id": "T30",
+   "file": "policy.py",
+   "find": "if not owners:\n                    out.append(reason(\"absent-but-seen\"",
+   "replace": "if False:\n                    out.append(reason(\"absent-but-seen\""
+  },
+  {
+   "id": "T31",
+   "file": "policy.py",
+   "find": "out.append(reason(\"not-in-the-inventory\", f\"{what} is in the file\"))",
+   "replace": "pass"
+  },
+  {
+   "id": "T32",
+   "file": "policy.py",
+   "find": "            if not same:\n",
+   "replace": "            if False:\n"
+  },
+  {
+   "id": "T33",
+   "file": "policy.py",
+   "find": "for i in sorted(present.keys() - tied)]",
+   "replace": "for i in ()]"
+  },
+  {
+   "id": "T34",
+   "file": "policy.py",
+   "find": "if key[0] not in ids or key in found:",
+   "replace": "if True:"
+  },
+  {
+   "id": "T35",
+   "file": "policy.py",
+   "find": "for v in (f[\"vulnerability\"], *f[\"aliases\"])} if scan",
+   "replace": "for v in (f[\"vulnerability\"],)} if scan"
+  },
+  {
+   "id": "T36",
+   "file": "policy.py",
+   "find": "problem = self.shown_problem(aside[key][\"evidence\"]) if key in aside else",
+   "replace": "problem = None if key in aside else"
+  },
+  {
+   "id": "T37",
+   "file": "policy.py",
+   "find": "and c[\"coverage\"] in (\"covered\", \"cpe-only\") and c[\"id\"] not in scan[\"components_with_data\"]:",
+   "replace": "and False:"
+  },
+  {
+   "id": "T38",
+   "file": "policy.py",
+   "find": " + self.content_blocks(a)",
+   "replace": ""
+  },
+  {
+   "id": "T39",
+   "file": "policy.py",
+   "find": " + self.answer_blocks(a, scan)",
+   "replace": ""
+  },
+  {
+   "id": "T40",
+   "file": "policy.py",
+   "find": "if any(r[\"artifact_sha256\"] not in known for r in documents[\"content\"][\"records\"]):",
+   "replace": "if False:"
+  },
+  {
+   "id": "D01",
+   "file": "collect.py",
+   "find": ".join(parts[3:5])",
+   "replace": ".join(parts[3:4])"
+  },
+  {
+   "id": "D02",
+   "file": "collect.py",
+   "find": "if (products[\"database_sha256\"], products[\"sbom_sha256\"]) != (run[\"database\"][\"sha256\"], run[\"sbom_sha256\"]):",
+   "replace": "if False:"
+  },
+  {
+   "id": "D03",
+   "file": "collect.py",
+   "find": "if by_cpe and not any(p.cpe in report[\"products\"] for p in by_cpe):",
+   "replace": "if False:"
+  },
+  {
+   "id": "D04",
+   "file": "collect.py",
+   "find": "if by_cpe and not any(",
+   "replace": "if by_cpe and report[\"products\"] and not any("
+  },
+  {
+   "id": "D05",
+   "file": "collect.py",
+   "find": "not partial and (copied or not undecided and",
+   "replace": "not partial and (not undecided and"
+  },
+  {
+   "id": "D06",
+   "file": "collect.py",
+   "find": "copied = \"copy\" in c and c[\"version\"] is None",
+   "replace": "copied = c[\"version\"] is None"
+  },
+  {
+   "id": "D07",
+   "file": "collect.py",
+   "find": "asked[evidence].append(c[\"id\"])",
+   "replace": "pass"
+  },
+  {
+   "id": "D08",
+   "file": "collect.py",
+   "find": "answers[evidence].append({\"component\": c[\"id\"], \"vulnerability\": a[\"id\"]})",
+   "replace": "pass"
+  },
+  {
+   "id": "D09",
+   "file": "collect.py",
+   "find": "if line[\"scanner\"][\"queried\"]),",
+   "replace": "if line[\"scanner\"][\"identified\"]),"
+  },
+  {
+   "id": "D10",
+   "file": "collect.py",
+   "find": "\"inconclusive\" if line[\"coverage\"] == \"inconclusive\" else \"no-coverage\"",
+   "replace": "\"no-coverage\""
+  },
+  {
+   "id": "D11",
+   "file": "collect.py",
+   "find": "\"no-coverage\" if not line[\"evaluated\"] else",
+   "replace": "\"no-coverage\" if False else"
+  },
+  {
+   "id": "E01",
+   "file": "scan.py",
+   "find": "\"SELECT 1 FROM cpes JOIN affected_cpe_handles a ON a.cpe_id = cpes.id WHERE vendor",
+   "replace": "\"SELECT 1 FROM cpes WHERE vendor"
+  },
+  {
+   "id": "E02",
+   "file": "scan.py",
+   "find": "WHERE vendor = ? AND product = ? LIMIT 1",
+   "replace": "WHERE vendor = ? OR product = ? LIMIT 1"
+  },
+  {
+   "id": "E03",
+   "file": "scan.py",
+   "find": "raise ScanError(f\"the database's products were not read ({exc})\") from exc",
+   "replace": "return []"
+  }
  ]
 }

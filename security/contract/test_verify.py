@@ -324,6 +324,7 @@ class RefusedTests(WithStandIn):
         self.assertEqual(policy.structure_errors("trust", outside["trust"]), [])
         outside["verification"].pop(DIGEST)
         outside["verification"] |= policy.verify_artifacts(files, documents, outside["trust"], str(self.tool))
+        policy.bind_content(documents, outside["observations"])
         result = policy.evaluate(documents=documents, sboms=sboms, now=now, execution=execution, **outside)
         return result["artifacts"][3]
 

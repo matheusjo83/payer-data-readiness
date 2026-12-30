@@ -18,16 +18,20 @@ import policy  # noqa: E402
 
 ENGINE, PANEL, LIBRARY, HELPER = "a" * 64, "b" * 64, "d" * 64, "e" * 64
 OUTSIDE = policy.base_outside()
+OWN_RULES = policy.policy_sha256()
 # The least that forbids a second thread, in Docker's format.
 PROFILE = {"defaultAction": "SCMP_ACT_ERRNO", "archMap": [{"architecture": "SCMP_ARCH_X86_64", "subArchitectures": []}], "syscalls": [
     {"names": ["read"], "action": "SCMP_ACT_ALLOW"}, {"names": ["clone3"], "action": "SCMP_ACT_ERRNO", "errnoRet": 38},
     {"names": ["clone"], "action": "SCMP_ACT_ALLOW", "args": [{"index": 0, "value": 0x10000, "op": "SCMP_CMP_MASKED_EQ"}]}]}
 
 
-def evaluated(*changes):
+def evaluated(*changes, rebound=True):
+    """`rebound`: whoever changed the inventory also made the record of the content again."""
     documents, sboms, now, execution = policy.base_case()
     root = {"documents": documents, "sboms": sboms, **policy.base_outside()}
     policy.apply_changes(root, list(changes))
+    if rebound and all(isinstance(root["documents"].get(k), dict) for k in ("content", "inventory")):
+        policy.bind_content(root["documents"], root["observations"])
     result = policy.evaluate(now=now, execution=execution, **root)
     assert policy.structure_errors("result", result) == []
     return result
@@ -403,6 +407,53 @@ class PolicyTests(unittest.TestCase):
 
     # --- Identity of the components
 
+    def test_the_content_whoever_made_the_record_again(self):
+        """Codes that a stale record would hide: here the record is made again for each change."""
+        def codes(*changes):
+            return {b["code"] for b in evaluated(*changes)["artifacts"][0]["blocking"]}
+        first = ["content", "records", 0]
+        self.assertFalse({"content-of-another", "absent-but-seen", "content-not-explained", "advisory-left-out"} & codes())
+        self.assertIn("content-of-another", codes({"path": ["observations", ENGINE, "subject_sha256"], "set": "9" * 64}))
+        # Only the explanation names what the inventory calls absent.
+        gone = [change(["inventory", "artifacts", 0, "components", 1, "presence"], "absent"), {"path": ["observations", ENGINE, "names", 1], "remove": True}]
+        self.assertIn("absent-but-seen", codes(*gone))
+        for ids in (["ev-nobody"], ["ev-raw"]):
+            raw = {"path": ["documents", "evidence", "records"], "append": policy.base_case()[0]["evidence"]["records"][1] | {"id": "ev-raw", "sanitized": False}}
+            self.assertIn("content-not-explained", codes(raw, change([*first, "files", 0, "evidence"], ids)))
+        # An answer under another name of a finding is that finding.
+        for vulnerability, left_out in (("SYN-2030-0002", False), ("SYN-ALIAS-0002", False), ("SYN-2030-0009", True)):
+            answer = {"path": ["documents", "scans", "advisory_sources", 0, "answers"], "append": {"component": "codec", "vulnerability": vulnerability}}
+            self.assertEqual("advisory-left-out" in codes(answer), left_out, vulnerability)
+
+    def test_nothing_twice_in_the_content(self):
+        document = policy.base_case()[0]["content"]
+        record = document["records"][0]
+        self.assertEqual(policy.structure_errors("content", document), [])
+        for records in ([record, record], [record | {"files": record["files"] * 2}], [record | {"names": record["names"] * 2}]):
+            self.assertTrue(policy.structure_errors("content", document | {"records": records}))
+
+    def test_what_is_a_version(self):
+        for text, known in (("1.0", True), ("20260101", True), ("v3", True), ("latest", False), ("main", False), ("in-engine-2.0", False), ("unknown 2", False), (None, False)):
+            self.assertEqual(policy.known_version(text), known, text)
+        copies = {policy.stated_version({"version": None, "copy": {"files_sha256": d * 64}}) for d in "12"}
+        self.assertEqual(len(copies), 2, "a decision about one copy is not about another")
+        self.assertEqual((policy.stated_version({"version": "1.0"}), policy.stated_version({"version": None})), ("1.0", None))
+
+    def test_the_rules_have_every_file_in_their_digest(self):
+        """A change in any of them is another policy, and an approval is for one."""
+        import shutil
+        with tempfile.TemporaryDirectory() as temp:
+            here = Path(temp, "contract")
+            shutil.copytree(policy.HERE, here, ignore=shutil.ignore_patterns("__pycache__"))
+            with patch.object(policy, "HERE", here):
+                before = policy.policy_sha256()
+                self.assertEqual(before, OWN_RULES)
+                for name in ("policy.py", "observe.py", "marks.json", "sources.py", "verify.py", "contract.schema.json", "fixtures/base.json", "fixtures/controls.json"):
+                    data = (here / name).read_bytes()
+                    (here / name).write_bytes(data + b"\n")
+                    self.assertNotEqual(policy.policy_sha256(), before, name)
+                    (here / name).write_bytes(data)
+
     def test_two_copies_are_two_components(self):
         copy_of_codec = policy.base_case()[0]["inventory"]["artifacts"][0]["components"][1] | {"id": "codec-2", "location": "other"}
         result = evaluated({"path": ["documents", "inventory", "artifacts", 0, "components"], "append": copy_of_codec})
@@ -485,11 +536,12 @@ class CommandTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(policy.HERE / "policy.py"), command, str(self.dir), "--trust",
                                str(trust or self.trust), *(["--context", context] if context else []), *options], capture_output=True, text=True)
 
-    def main(self, *options, conditions=None, verification=None, runs=None):
+    def main(self, *options, conditions=None, verification=None, runs=None, observations=None):
         """The program in this process, with the synthetic answers in the place of the verifier's."""
         output = io.StringIO()
         with (patch.object(sys, "argv", ["policy.py", *options, "--trust", str(self.trust), "--context", OUTSIDE["context"]]), redirect_stdout(output),
               patch.object(policy, "verify_artifacts", return_value=OUTSIDE["verification"] if verification is None else verification),
+              patch.object(policy, "observed_content", return_value=OUTSIDE["observations"] if observations is None else observations),
               patch.object(policy, "observed_runs", return_value=self.runs if runs is None else runs),
               patch.object(policy, "observed_conditions", return_value=conditions or OUTSIDE["conditions"])):
             return policy.main(), output.getvalue()

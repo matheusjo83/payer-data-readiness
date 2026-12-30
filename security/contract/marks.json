@@ -1,0 +1,192 @@
+{
+ "about": "Texts that only one library leaves in machine code, and, where it writes its version too, how. What is not here is not found by it.",
+ "marks": {
+  "abseil": {
+   "text": "4absl"
+  },
+  "arrow-flight": {
+   "text": "5arrow6flight"
+  },
+  "aws-sdk-cpp": {
+   "text": "aws-sdk-cpp/",
+   "version": "aws-sdk-cpp/(\\d+\\.\\d+\\.\\d+)"
+  },
+  "azure-sdk-for-cpp": {
+   "text": "5Azure7Storage"
+  },
+  "berkeley-db": {
+   "text": "Berkeley DB",
+   "version": "Berkeley DB (\\d+\\.\\d+\\.\\d+)"
+  },
+  "brotli": {
+   "text": "BrotliDecoder"
+  },
+  "bzip2": {
+   "text": "bzip2/libbzip2"
+  },
+  "c-ares": {
+   "text": "ares_init_options"
+  },
+  "cpp-httplib": {
+   "text": "cpp-httplib/",
+   "version": "cpp-httplib/(\\d+\\.\\d+\\.\\d+)"
+  },
+  "crc32c": {
+   "text": "6crc32c"
+  },
+  "croaring": {
+   "text": "roaring_bitmap"
+  },
+  "curl": {
+   "text": "libcurl/",
+   "version": "libcurl/(\\d+\\.\\d+\\.\\d+)"
+  },
+  "expat": {
+   "text": "expat_2.",
+   "version": "expat_(\\d+\\.\\d+\\.\\d+)"
+  },
+  "fastpforlib": {
+   "text": "fastpforlib"
+  },
+  "fmt": {
+   "text": "duckdb_fmt"
+  },
+  "fontconfig": {
+   "text": "FcConfigCreate"
+  },
+  "freetype": {
+   "text": "FT_Init_FreeType"
+  },
+  "fsst": {
+   "text": "duckdb_fsst"
+  },
+  "glog": {
+   "text": "6google10LogMessage"
+  },
+  "google-cloud-cpp": {
+   "text": "6google5cloud"
+  },
+  "grpc": {
+   "text": "grpc_core"
+  },
+  "hyperloglog-sds": {
+   "text": "duckdb_hll"
+  },
+  "jemalloc": {
+   "text": "<jemalloc>"
+  },
+  "libedit": {
+   "text": "el_gets"
+  },
+  "libffi": {
+   "text": "ffi_prep_cif"
+  },
+  "libpg-query": {
+   "text": "duckdb_libpgquery"
+  },
+  "libtommath": {
+   "text": "tommath-"
+  },
+  "libx11": {
+   "text": "XOpenDisplay"
+  },
+  "libxml2": {
+   "text": "xmlParseDocument"
+  },
+  "libxrender": {
+   "text": "XRenderQueryFormats"
+  },
+  "lz4": {
+   "text": "LZ4_versionString"
+  },
+  "mbedtls": {
+   "text": "mbedtls_",
+   "version": "[mM]bed TLS (\\d+\\.\\d+\\.\\d+)"
+  },
+  "mimalloc": {
+   "text": "mimalloc: "
+  },
+  "miniz": {
+   "text": "duckdb_miniz"
+  },
+  "mpdecimal": {
+   "text": "mpd_qadd"
+  },
+  "nanosvg": {
+   "text": "nsvg__"
+  },
+  "ncurses": {
+   "text": "ncurses 6",
+   "version": "ncurses (\\d+\\.\\d+)\\.\\d{8}"
+  },
+  "openssl": {
+   "text": "OpenSSL ",
+   "version": "OpenSSL (\\d+\\.\\d+\\.\\d+)",
+   "only_with_version": true
+  },
+  "opentelemetry-cpp": {
+   "text": "13opentelemetry"
+  },
+  "orc": {
+   "text": "3orcL"
+  },
+  "protobuf": {
+   "text": "6google8protobuf"
+  },
+  "re2": {
+   "text": "3re23RE2"
+  },
+  "s2n-tls": {
+   "text": "s2n_negotiate"
+  },
+  "simdjson": {
+   "text": "8simdjson"
+  },
+  "skiplist": {
+   "text": "duckdb_skiplistlib"
+  },
+  "snappy": {
+   "text": "N6snappy"
+  },
+  "sqlite3": {
+   "text": "SQLite format 3"
+  },
+  "tcl": {
+   "text": "Tcl_CreateInterp"
+  },
+  "thrift": {
+   "text": "apache8thrift"
+  },
+  "tk": {
+   "text": "Tk_MainLoop"
+  },
+  "uriparser": {
+   "text": "uriParseSingleUri"
+  },
+  "utf8proc": {
+   "text": "utf8proc_"
+  },
+  "xz-utils": {
+   "text": "lzma_stream_decoder"
+  },
+  "yyjson": {
+   "text": "yyjson_"
+  },
+  "zlib": {
+   "text": "inflate 1.",
+   "version": "inflate (\\d+\\.\\d+(?:\\.\\d+)*) Copyright"
+  },
+  "zstd": {
+   "text": "ZSTD_versionString"
+  },
+  "rust-std": {
+   "text": "/rustc/",
+   "version": "rustc version (\\d+\\.\\d+\\.\\d+)"
+  },
+  "gcc": {
+   "text": "GCC: (",
+   "version": "GCC: \\([^)]*\\) (\\d+\\.\\d+\\.\\d+)",
+   "only_with_version": true
+  }
+ }
+}

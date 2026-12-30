@@ -13,6 +13,8 @@ value or an unexpected error gives "not eligible" and a non-zero exit code.
 The documents only state things. Two inputs are not theirs to state: what is expected of each artifact
 (trust.json, reviewed with this code), and whether that holds, which this program finds out again on the
 artifact's bytes (--artifacts). Without that, documents in order are "consistent as declared", never eligible.
+The same bytes say what is inside (observe.py): an inventory that leaves something out of what they say is refused, however complete
+it says it is. What they do not say stays unknown: the record of the content has to explain each file of machine code, Java or JavaScript.
 
 An artifact has one of four levels of provenance:
 
@@ -36,20 +38,23 @@ import copy
 import functools
 import hashlib
 import json
+import re
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 import jsonschema
 
+import observe
 import sources
 import verify
 
 HERE = Path(__file__).resolve().parent
-VERSION = "3.3.0"
+VERSION = "3.4.0"
 DOCUMENTS = ("inventory", "scans", "kev", "provenance", "decisions", "exceptions", "p3_approvals", "executions", "publications",
-             "evidence", "controls")
+             "evidence", "content", "controls")
 MAX_AGE = timedelta(hours=24)       # scanner database, KEV, the scan itself and the controls' run
 VALIDITY = timedelta(days=90)       # the longest a decision or an exception lasts
 P3_VALIDITY = timedelta(days=90)    # the longest an approval of level P3 lasts
@@ -64,6 +69,9 @@ RELEASES_EXPLOITED = {"component-absent", "version-not-affected"}
 WEAK_BASES = {"not-loaded-at-run-time", "scanner-silence"}
 # The reasons that remain when the documents are in order and nobody verified the provenance.
 DECLARED_ONLY = "provenance-declared-only"
+NOT_OBSERVED = "content-not-observed"
+# Of these kinds of package the URL has the package's own name and version. In the others the name may be a repository's.
+NAMED_BY_URL = {"pypi", "cargo", "npm", "maven", "apk", "deb", "rpm"}
 TRUST = HERE / "trust.json"
 
 
@@ -77,7 +85,7 @@ def encode(document: dict) -> bytes:
 
 def policy_sha256() -> str:
     """Identifies the rules: this program, the schema and the controls."""
-    files = ("policy.py", "sources.py", "verify.py", "contract.schema.json", "fixtures/base.json", "fixtures/controls.json")
+    files = ("policy.py", "observe.py", "marks.json", "sources.py", "verify.py", "contract.schema.json", "fixtures/base.json", "fixtures/controls.json")
     return sha256("".join(sha256((HERE / f).read_bytes()) for f in files).encode())
 
 
@@ -155,6 +163,11 @@ def find_errors(name: str, document) -> list[str]:
         repeated("id", [r["id"] for r in document["records"]])
     elif name == "controls":
         repeated("id", [r["id"] for r in document["controls"]])
+    elif name == "content":
+        repeated("artifact", [r["artifact_sha256"] for r in document["records"]])
+        for r in document["records"]:
+            repeated("file", [f["path"] for f in r["files"]])
+            repeated("name", [f"{n['name']} {n['version']}" for n in r["names"]])
     elif name == "trust":
         repeated("artifact", [" ".join(expectation_key(i)) for i in document["identities"]])
     return errors
@@ -168,6 +181,31 @@ def expectation_key(identity: dict) -> tuple[str, str, str]:
 
 def artifact_key(a: dict) -> tuple[str, str, str]:
     return a["name"], a["version"], a["architecture"]
+
+
+def known_version(version: str | None) -> bool:
+    """Whether it is a version of the library itself. That of what contains it (`in-engine-2.0`) is not, nor is a word for "I do not know"."""
+    return version is not None and bool(re.search(r"\d", version)) and not re.match(r"(?i)(in|from|of|before|after|unknown|none|n/a)\b", version)
+
+
+def stated_version(c: dict) -> str | None:
+    """What a decision about a component names: its version, or the digest of its files if it is a copy that names none."""
+    return c["version"] if c["version"] is not None else f"copy:{c['copy']['files_sha256']}" if "copy" in c else None
+
+
+def identifier_problem(c: dict) -> str | None:
+    """A question with another package's identifier gets an empty answer, which looks like no vulnerability."""
+    if "purl" not in c:
+        return None
+    path = unquote(c["purl"].split("#")[0].split("?")[0])
+    kind, _, rest = path.removeprefix("pkg:").partition("/")
+    at = rest.rfind("@")
+    name, version = (rest[:at], rest[at + 1:]) if at > 0 else (rest, None)
+    if version != c["version"]:
+        return f"the package URL is of version {version}"
+    if kind in NAMED_BY_URL and observe.normal(c["name"].split("/")[-1].split(":")[-1]) != observe.normal(name.split("/")[-1]):
+        return f"the package URL is of {name}"
+    return None
 
 
 def source_state(record: dict, artifact: dict, expected: dict, observed: dict | None) -> tuple[str, str]:
@@ -250,8 +288,8 @@ def provenance_state(record: dict | None, artifact: dict, expected: dict | None,
 
 class Evaluation:
     def __init__(self, documents: dict, sboms: dict[str, bytes], now: datetime, execution: str | None,
-                 trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], runs: list[dict], context: str):
-        self.runs = runs
+                 trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], runs: list[dict], observations: dict[str, dict], context: str):
+        self.runs, self.observations = runs, observations
         self.d, self.sboms, self.now, self.execution, self.context = documents, sboms, now, execution, context
         self.expected = {expectation_key(i): i for i in trust["identities"]}
         self.verification, self.conditions = verification, conditions
@@ -389,16 +427,104 @@ class Evaluation:
                 if not bases - WEAK_BASES:
                     out.append(reason("component-inconclusive", f"{c['id']}: absence not shown"))
                 continue
-            if c["presence"] == "inconclusive" or c["version"] is None or c["confidence"] == "low":
+            if c["presence"] == "inconclusive" or (c["version"] is None and "copy" not in c) or c["confidence"] == "low":
                 out.append(reason("component-inconclusive", f"{c['id']}: presence, version or confidence"))
+            if c["version"] is not None and not known_version(c["version"]):
+                out.append(reason("version-not-known", f"{c['id']}: {c['version']} is not a version of it"))
+            if "copy" in c:
+                if c["version"] is not None or c["coverage"] in ("covered", "cpe-only"):
+                    out.append(reason("version-not-known", f"{c['id']}: a copy without a version of its own, which no scanner can compare"))
+                if problem := self.shown_problem(c["copy"]["evidence"]):
+                    out.append(reason("version-not-known", f"{c['id']}: {problem}"))
+            if problem := identifier_problem(c):
+                out.append(reason("identifier-of-another", f"{c['id']}: {problem}"))
             for i in c.get("other_check", []):
                 source = self.advisory_sources.get(i)
                 problem = (self.age_problem("the advisories", source["retrieved_at"]) if source
                            else f"{i} is not a source of advisories")
                 if problem:
                     out.append(reason("other-check-not-current", f"{c['id']}: {problem}"))
+                elif c["id"] not in source["components"]:
+                    out.append(reason("other-check-of-another", f"{c['id']}: {i} was not asked about it, or not by a name it knows"))
             if c["coverage"] == "inconclusive" or (c["coverage"] == "not-covered" and not c.get("other_check")):
                 out.append(reason("component-not-covered", f"{c['id']}: no scanner coverage and no other check"))
+        return out
+
+    def shown_problem(self, ids: list[str]) -> str | None:
+        """Why this evidence shows nothing by itself, if it does not."""
+        return self.evidence_problem(ids) or (None if {self.evidence[i]["basis"] for i in ids} - WEAK_BASES else "its evidence alone does not show it")
+
+    def content_blocks(self, a: dict) -> list[dict]:
+        """The inventory against what the file itself says, read in this evaluation (observe.py). That an inventory is called complete
+        is somebody's word. Here each name that the file has is in it, each file that no program can list is explained, and each
+        component is tied to something that is there; all of it by a record made for this file, this inventory and this observation."""
+        seen = self.observations.get(a["sha256"])
+        if seen is None:
+            return [reason(NOT_OBSERVED, "nobody read the file in this evaluation")]
+        if "error" in seen:
+            return [reason("content-not-readable", seen["error"])]
+        record = next((r for r in self.d["content"]["records"] if r["artifact_sha256"] == a["sha256"]), None)
+        if record is None:
+            return [reason("content-not-reconciled", "no record compares this file with the inventory")]
+        out = []
+        for what, value in (("inventory", a), ("observation", seen)):
+            if record[f"{what}_sha256"] != sha256(encode(value)):
+                out.append(reason("content-of-another", f"the record is for another {what}"))
+        if seen["subject_sha256"] != a["sha256"]:
+            out.append(reason("content-of-another", "the observation is of another file"))
+        present = {c["id"]: c for c in a["components"] if c["presence"] != "absent"}
+        absent, tied = {c["id"] for c in a["components"]} - present.keys(), set()
+
+        def explained(e: dict | None, what: str) -> bool:
+            """An explanation counts if it is there, its evidence shows something and its components are in the inventory."""
+            problem = ("nobody explains it" if e is None else self.shown_problem(e["evidence"]) or
+                       next((f"{i} is not in the inventory" for i in e["components"] if i not in present and i not in absent), None))
+            if problem:
+                out.append(reason("content-not-explained", f"{what}: {problem}"))
+                return False
+            for i in absent & set(e["components"]):
+                out.append(reason("absent-but-seen", f"{i}: {what}"))
+            tied.update(e["components"])
+            return True
+
+        files = {(f["path"], f["sha256"]): f for f in record["files"]}
+        for f in seen["files"]:
+            explained(files.get((f["path"], f["sha256"])), f"{f['path']} ({f['kind']})")
+        names = {(observe.normal(n["name"]), n["version"]): n for n in record["names"]}
+        for name, version in sorted({(observe.normal(n["name"]), n["version"]) for n in seen["names"]}, key=str):
+            what = f"{name} {version or ''}".strip()
+            if exact := names.get((name, version)):
+                explained(exact, what)
+                continue
+            owners = {i for i, c in present.items() if observe.normal(c["name"]) == name}
+            if gone := {c["id"] for c in a["components"] if c["id"] in absent and observe.normal(c["name"]) == name}:
+                if not owners:
+                    out.append(reason("absent-but-seen", f"{min(gone)}: {what}"))
+                    continue
+            if not owners:
+                out.append(reason("not-in-the-inventory", f"{what} is in the file"))
+                continue
+            same = {i for i in owners if version is None or present[i]["version"] == version}
+            if not same:
+                out.append(reason("another-version", f"{what} is in the file, and the inventory has {', '.join(sorted(str(present[i]['version']) for i in owners))}"))
+            tied |= same
+        out += [reason("component-not-seen", f"{i}: nothing in the file is tied to it") for i in sorted(present.keys() - tied)]
+        return out
+
+    def answer_blocks(self, a: dict, scan: dict | None) -> list[dict]:
+        """Every answer of a source of advisories about a component is a finding, or is set aside with a reason that is shown."""
+        ids = {c["id"] for c in a["components"] if c["presence"] != "absent"}
+        found = {(f["component"], v) for f in scan["findings"] for v in (f["vulnerability"], *f["aliases"])} if scan else set()
+        out = []
+        for source in self.advisory_sources.values():
+            aside = {(s["component"], s["vulnerability"]): s for s in source["set_aside"]}
+            for answer in source["answers"]:
+                key = answer["component"], answer["vulnerability"]
+                if key[0] not in ids or key in found:
+                    continue
+                problem = self.shown_problem(aside[key]["evidence"]) if key in aside else "neither a finding nor set aside"
+                if problem:
+                    out.append(reason("advisory-left-out", f"{key[1]} in {key[0]}: {problem}"))
         return out
 
     def sbom_blocks(self, a: dict) -> list[dict]:
@@ -437,6 +563,9 @@ class Evaluation:
         covered = sum(c["coverage"] in ("covered", "cpe-only") and c["presence"] == "present" for c in a["components"])
         if 0 < (scan["components_identified"] or 0) < covered:
             out.append(reason("scan-partial", f"{scan['components_identified']} identified, {covered} declared covered"))
+        for c in a["components"]:
+            if c["presence"] == "present" and c["coverage"] in ("covered", "cpe-only") and c["id"] not in scan["components_with_data"]:
+                out.append(reason("coverage-without-data", f"{c['id']}: the scanner's database has nothing about it to compare with"))
         if a["sbom"] and scan["sbom_sha256"] != a["sbom"]["sha256"]:
             out.append(reason("scan-of-another-sbom", "the scan read another SBOM"))
         for what, value in (("the scanner's database", scan["database"]["built_at"]), ("the scan", scan["finished_at"])):
@@ -464,7 +593,7 @@ class Evaluation:
 
         def about(statements):
             return [s for s in statements if s["vulnerability"] in names and s["component"] == component["id"]
-                    and s["component_version"] == component["version"] and s["artifact_sha256"] == a["sha256"]]
+                    and s["component_version"] == stated_version(component) and s["artifact_sha256"] == a["sha256"]]
 
         for s in about(self.d["decisions"]["decisions"]):
             problem = self.bound_problem(s, a, "decided_at") or self.classification_problem(s, f)
@@ -564,7 +693,7 @@ class Evaluation:
     def artifact(self, a: dict) -> dict:
         scan = next((s for s in self.d["scans"]["scans"] if s["artifact_sha256"] == a["sha256"]), None)
         record = next((r for r in self.d["provenance"]["records"] if r["artifact_sha256"] == a["sha256"]), None)
-        blocking = self.inventory_blocks(a) + self.sbom_blocks(a) + self.scan_blocks(a, scan)
+        blocking = self.inventory_blocks(a) + self.content_blocks(a) + self.sbom_blocks(a) + self.scan_blocks(a, scan) + self.answer_blocks(a, scan)
         notes, findings = [], []
         for f in scan["findings"] if scan else []:
             line, block = self.finding(a, f, notes)
@@ -583,17 +712,18 @@ class Evaluation:
             blocking += self.p3_blocks(a, expected)
         return {"name": a["name"], "sha256": a["sha256"], "architecture": a["architecture"], "role": a["role"], "eligible": not blocking,
                 "level": expected["level"] if state == "verified" else "P4",
-                "consistent_as_declared": all(b["code"] == DECLARED_ONLY for b in blocking),
+                "consistent_as_declared": all(b["code"] in (DECLARED_ONLY, NOT_OBSERVED) for b in blocking),
                 "provenance": state, "blocking": blocking, "findings": findings, "notes": notes}
 
 
 def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution: str | None = None, *,
-             trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], runs: list[dict], context: str) -> dict:
+             trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], runs: list[dict], observations: dict[str, dict], context: str) -> dict:
     """The consolidated result. `documents` maps each name of DOCUMENTS to its content; a missing
     one is an error of structure. `trust` is the reviewed file of expected identities, and
     `verification` what the verifier reported in this run, by digest: neither comes from the
     documents, and an artifact without its verification is not eligible. `conditions` is what was found in the
-    content of each configuration file, by digest, in this run too, and `runs` what was read in the records of the contexts' runs."""
+    content of each configuration file, by digest, in this run too, and `runs` what was read in the records of the contexts' runs.
+    `observations` is what the artifacts' own bytes say they have inside, by digest, read in this run as well."""
     result = {"contract_version": VERSION, "policy_sha256": policy_sha256(), "trust_sha256": sha256(encode(trust)),
               "context": context, "evaluated_at": format_time(now),
               "inputs": {n: sha256(encode(d)) for n, d in documents.items() if n in DOCUMENTS and d is not None},
@@ -607,13 +737,15 @@ def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution:
         result["blocking"] = [reason("structure-invalid", f"{len(errors)} errors")]
         return result
     result["structure"]["valid"] = True
-    evaluation = Evaluation(documents, sboms, now, execution, trust, verification, conditions, runs, context)
+    evaluation = Evaluation(documents, sboms, now, execution, trust, verification, conditions, runs, observations, context)
     shared = evaluation.shared_blocks()
     inventory = documents["inventory"]["artifacts"]
     artifacts = result["artifacts"] = [evaluation.artifact(a) for a in inventory]
     known = {a["sha256"] for a in inventory}
     if any(s["artifact_sha256"] not in known for s in documents["scans"]["scans"]):
         shared.append(reason("scan-outside-inventory", "a scanned artifact is not in the inventory"))
+    if any(r["artifact_sha256"] not in known for r in documents["content"]["records"]):
+        shared.append(reason("content-outside-inventory", "the content of a file that is not in the inventory"))
     if not any(a["role"] == "required" for a in artifacts):
         shared.append(reason("nothing-required", "the inventory has no required artifact"))
 
@@ -664,7 +796,7 @@ def base_outside() -> dict:
     """What the clean case has outside its documents: the expected identities, the verifier's answers, what the
     configurations enforce and the context."""
     base = json.loads((HERE / "fixtures/base.json").read_text())
-    return {k: base[k] for k in ("trust", "verification", "conditions", "runs", "context")}
+    return {k: base[k] for k in ("trust", "verification", "conditions", "runs", "observations", "context")}
 
 
 def base_case(sbom_changes: list[dict] = ()) -> tuple[dict, dict[str, bytes], datetime, str]:
@@ -685,10 +817,19 @@ def base_case(sbom_changes: list[dict] = ()) -> tuple[dict, dict[str, bytes], da
     for approval in documents["p3_approvals"]["approvals"]:
         approval["inventory_sha256"] = sha256(encode(next(a for a in documents["inventory"]["artifacts"]
                                                           if a["sha256"] == approval["artifact_sha256"])))
+    bind_content(documents, base["observations"])
     documents["controls"] = {"contract_version": VERSION, "policy_sha256": policy_sha256(),
                              "executed_at": base["now"],
                              "controls": [{"id": c["id"], "outcome": "detected"} for c in registered_controls()]}
     return documents, sboms, now, base["execution"]
+
+
+def bind_content(documents: dict, observations: dict[str, dict]) -> None:
+    """Each record of the content is for the inventory and the observation as they are here. A control that changes one of them
+    afterwards has another."""
+    for r in documents["content"]["records"]:
+        r["inventory_sha256"] = sha256(encode(next(a for a in documents["inventory"]["artifacts"] if a["sha256"] == r["artifact_sha256"])))
+        r["observation_sha256"] = sha256(encode(observations[r["artifact_sha256"]]))
 
 
 def apply_changes(root: dict, changes: list[dict]) -> None:
@@ -803,6 +944,14 @@ def verify_artifacts(directory: Path | None, documents: dict, trust: dict, tool:
     return found
 
 
+def observed_content(directory: Path | None, documents: dict) -> dict[str, dict]:
+    """What the inventoried files in `directory` say they have inside, read now, by digest."""
+    inventory = documents.get("inventory")
+    if inventory is None or structure_errors("inventory", inventory):
+        return {}
+    return observe.read_all(by_digest(directory), {a["sha256"] for a in inventory["artifacts"]})
+
+
 def observed_conditions(directory: Path | None) -> dict[str, list[str]]:
     """What each configuration file in `directory` enforces, read now, by digest."""
     return {digest: verify.conditions(path) for digest, path in by_digest(directory).items()}
@@ -820,7 +969,7 @@ def main() -> int:
     ap.add_argument("--context", help="where this holds, for example one CI or one account of one cloud; needed but by run-controls")
     ap.add_argument("--execution", help="the named execution, for exceptions limited to one")
     ap.add_argument("--trust", type=Path, default=TRUST, help="the expected identities, outside the evaluated directory")
-    ap.add_argument("--artifacts", type=Path, help="the artifacts' files, to verify their attestations now")
+    ap.add_argument("--artifacts", type=Path, help="the artifacts' files, to verify their attestations and read their content now")
     ap.add_argument("--sources", type=Path, help="the authors' source archives, for level P2")
     ap.add_argument("--rebuilds", type=Path, help="the report of the project's own builds, for level P2")
     ap.add_argument("--configurations", type=Path, help="the configuration files that decisions with a condition name")
@@ -856,7 +1005,8 @@ def main() -> int:
     result = evaluate(documents, sboms, now, args.execution, trust=trust,
                       verification=verify_artifacts(args.artifacts, documents, trust, args.verifier, args.sources,
                                                     read_json(args.rebuilds) if args.rebuilds else None),
-                      conditions=observed_conditions(args.configurations), runs=observed_runs(args.runs), context=args.context)
+                      conditions=observed_conditions(args.configurations), runs=observed_runs(args.runs),
+                      observations=observed_content(args.artifacts, documents), context=args.context)
     if errors := structure_errors("result", result):
         raise ValueError(f"result does not follow the schema: {errors[0]}")
     output.write_bytes(encode(result))
