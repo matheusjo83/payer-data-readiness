@@ -198,6 +198,9 @@ On `8c081aba5894241b25cbaef0af970f28a9e61e52`: control [52747467254](https://git
   the criteria ask for the same share, and that is what was applied. The program's answer is kept.
 - The processors were different at every factor. At 30x the candidate was 7% slower here and 15% faster in the campaign before: the times do not say which engine is faster.
 
+**Accepted by the user on 2026-12-30, after the runs:** the memory limit of the control's 1x. The written rule is 70% of the machine's memory, and both numbers are that: 10,991 of 15,701 MB, and 11,188 of 15,983 MB. The peaks, about 3,000 MB, are far from both. The comparing
+script asked for equal numbers, which the rule does not, and its answer (*not accepted*, for that line) stays in the evidence as it was. The seven roundings in the review queue are accepted by the rule set before the runs.
+
 ### What the CI and the campaigns show
 
 They are experimental validation: that the candidate computes what it should, at three sizes. **They are not a security approval, and not a level P3 one.** What each question has as an answer, for the campaigns on `fc6d630`:

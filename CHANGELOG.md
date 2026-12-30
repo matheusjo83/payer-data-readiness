@@ -18,6 +18,8 @@ A candidate: no component is approved yet, and the equivalence with other enviro
 - **CI and scale campaign** (item 13.4): inputs by digest, no way out while anything computes, one job per subject and one result. A release asks for a campaign at 1×, 10× and 30× on its own commit.
 - **Static quality report** (`make dq-report`) is the main presentation. The Streamlit dashboard and the HAPI servers are experimental; the project's gateways are optional; Airflow is outside the baseline.
 - **Known limits:** x86-64 only; two quality gates fail at 10× and 30×, as in earlier releases; the codes of licensed systems are not checked; a probability shown in the review queue is rounded twice.
+- **OpenSSL:** the engine and PyArrow have a 3.6 release inside, a series without support. The baseline is only for the local context, which has no network. The reviews of its findings end on 2027-01-29 at the latest, and are not renewed by themselves.
+- **Evaluating it yourself:** [guide](docs/security-evaluation.md). No approval passes to another machine, architecture, CI or cloud.
 
 ## [3.10.0] – 2026-12-10
 

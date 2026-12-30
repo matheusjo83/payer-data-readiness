@@ -252,6 +252,8 @@ result against a full rebuild and against Postgres.
 | Experimental | the two HAPI FHIR servers, and the Streamlit dashboard | **waiting for a security approval, and not presented as approved**. They work and the CI tests them |
 | Left out | Airflow | not evaluated |
 
+The evaluation is for one context, [`local-sandbox`](docs/local-sandbox.md), on x86-64. The CI and the scale benchmark validate what is computed, and approve nothing; no approval passes to AWS, GCP, Azure or anybody else's machine ([how to evaluate it yourself](docs/security-evaluation.md)).
+
 A volume of PostgreSQL made before v3.11.0 keeps working, with a warning about the collation version: once per database, run
 `REINDEX DATABASE name` and `ALTER DATABASE name REFRESH COLLATION VERSION`. Make a copy of the volume first.
 

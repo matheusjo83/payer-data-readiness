@@ -651,3 +651,11 @@ component for the pipeline or a release.
 - Scale: control 52747467254, then candidate 52751918331, both with the same NDC directory. Within the criteria; one setting of the control's 1x was a different number, and why is in the result.
 - Complete CI 52756749634 on the same commit: all twelve jobs green, `campaign` by the evidence of run 52751918331. 27.3 minutes, 75.2 of runner. Nothing was run again.
 - Not run: anything local that needs Docker (the native daemon does not answer, and it was left alone), the mutation campaign (the contract did not change), and nothing in a cloud.
+
+## 2026-12-30 — Phase 13, round 21: last review before the approval
+
+- **PyArrow's OpenSSL, finding by finding:** its libraries keep their table of functions, so who calls what was read in the machine code. Of eleven findings that had one common reason (no network), ten need something that the file does not have or that nobody in it calls. One stays as an exception, with its own reason.
+- **Corrected:** one common text for the findings of curl named three libraries, and curl is also in a fourth, which is loaded. End dates that had moved by some hours when the drafts were dated again are back to the first ones.
+- **Contract:** not changed. Evaluated on the drafts, with uses that have to be refused, planted findings and dates before and after each end. Nothing is signed.
+- New guide: [evaluating the baseline yourself](../security-evaluation.md). The user accepted the reading of the memory limit ([result](../phase-13-approval.md#result-of-the-two-campaigns-of-the-new-candidate-2026-12-30)).
+- Not done: no push, no CI, no campaign, no image, no approval.

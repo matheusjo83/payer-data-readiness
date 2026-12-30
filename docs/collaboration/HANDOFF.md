@@ -28,6 +28,7 @@ purpose, and does not block it.
   The first complete run stopped in one job, because the public terminology server did not answer, and only the failed jobs were run again. All the runs that were authorized are used. Commits after `8c081ab` are documents only and are not pushed.
   What is left is the user's: identities, decisions, exceptions, the P3 approval and the digest of the result. They have a date, and the scan and the KEV list have to be of the day.
   The engine has a series of OpenSSL whose support ended ([backlog](../backlog.md#found-along-the-way)).
+  Round 21 read the findings of PyArrow's OpenSSL one by one, in the file. Next: the user's approval, block by block, and then v3.11.1.
 - **2026-12-30, round 20:** the user chose the new candidate. It is frozen on `phase-13-candidate` and goes to `phase-13-integration` in one push, without force. Authorized, once each and in this order: a complete CI, the control and then the
   candidate campaign, and a CI that reads their evidence. Both campaigns name the same NDC directory (`ndc_sha256`), and the [rule for the number shown in the review queue](../phase-13-approval.md#tolerances) was written before them.
   `CITATION.cff` has no release date on purpose: it is optional, and is set when the date is known, which is a change that the CI does not count as light. Signatures, approval of the digest, protection of `main`, merges, tag and release are the user's.

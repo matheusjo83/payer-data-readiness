@@ -440,6 +440,9 @@ Problems outside the current items. They are not added to a release automaticall
   the proxy's log kept, without contents; measure how often the service answers and how fast; and see whether answers can be kept, with their version and an end date.
 - Phase 13 (2026-12-30): the engine is built with a series of OpenSSL whose support ended, and what a scanner says about such a series is incomplete: new advisories do not name it. **To do:** build it with a series
   that is supported, preferably a long-term one; and let the evaluation ask, of each native library, whether its series is still supported, so that silence does not count as an answer.
+- Phase 13 (2026-12-30): the script that compares two campaigns asks for the same memory limit in MB, and the protocol for the same share of the machine's memory. **To do:** compare the share, and the limit that results on each machine; ask for equal numbers only where the protocol does.
+- **Candidate v3.11.1, required by the end dates of v3.11.0's reviews:** no library of a series without support. DuckDB built with a long-term series of OpenSSL; a newer PyArrow, or one built here if its authors do not deliver a suitable one; Python and cryptography when their corrections exist.
+  Then a new inventory, the decisions that change, the CI, the campaign that they ask for, and the comparison with v3.11.0. OpenSSL announced corrections for 2027-01-26: a forecast, and no other supplier has given a date. A review that ends before v3.11.1 is ready ends all the same.
 
 ## Status
 
