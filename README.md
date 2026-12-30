@@ -332,6 +332,7 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 
 - [x] **Phase 11 – Findings (v3.9.0):** HAPI on PostgreSQL with an incremental publish, the Provider Access gateway's cache of attribution lists and opt-outs, Inferno's resource validator reachable for every kit (it was killed for memory), DuckLake commit retries, and the legacy database image pinned
 - [x] **Phase 12 – FHIR referential integrity (v3.10.0):** a versioned reference contract shared by dbt and the publisher with a gate before any write, an independent audit of what each HAPI serves (two seeded defects detected), validation at 1×, 10× and 30×, and two blocking audits in CI recorded in the quality history
+- [ ] **Phase 13 – Security baseline (candidate v3.11.0, not released):** DuckDB 2.0.1, a security contract independent of any cloud, packages and PostgreSQL built from source, and [a closed local context](docs/local-sandbox.md) to run the pipeline in. Nothing is approved yet ([what is left](docs/phase-13-approval.md))
 
 ## Project structure
 

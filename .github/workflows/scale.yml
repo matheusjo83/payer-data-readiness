@@ -20,7 +20,8 @@
 # pipeline_ref runs another ref's pipeline (dbt, ingestion, generators) with this
 # commit's harness (the benchmark, its checks, the evidence and the change batch), as the rerun
 # baseline of a release needs; terminology_week reuses an ISO week's code system
-# cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused).
+# cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused). ndc_sha256 refuses any other directory
+# than the one with that digest, before anything is measured: the two campaigns that are compared name the same one.
 #
 # In two parts, as the CI: first, with network, everything is brought in and checked, the code systems once for all the
 # factors (the job inputs), and the images are built; then the way out is closed and tried, and every step of the benchmark
@@ -46,6 +47,9 @@ on:
         default: ""
       terminology_week:
         description: ISO week (YYYY-WW) of the code system cache to use; empty = this week
+        default: ""
+      ndc_sha256:
+        description: SHA-256 the NDC directory must have (the other campaign's, to compare two); empty = by its rules only
         default: ""
       seed:
         description: Seed of the generated data (42 = the calibration dataset; another = an evaluation dataset, item 8.4)
@@ -123,6 +127,7 @@ jobs:
       - name: The NDC directory, by its rules
         env:
           KEPT: ${{ steps.terminology.outputs.cache-hit }}
+          NDC_SHA256: ${{ inputs.ndc_sha256 }}
         run: python scripts/ci_inputs.py "$([ "$KEPT" = true ] && echo place || echo fetch)" ndc
 
       - name: What the evidence says of it
@@ -136,11 +141,12 @@ jobs:
         id: pack
         run: python scripts/ci_jobs.py pack inputs inputs.tar
 
+      # Kept as long as the evidence: the FDA keeps no old directory, and the evidence has only its digest.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-inputs
           path: inputs.tar
-          retention-days: 1
+          retention-days: 90
           compression-level: 1
 
   benchmark:

@@ -51,7 +51,7 @@ side, and by how much the nearest one is away; a small difference is not enough.
 | Left out | Why |
 |---|---|
 | The two JARs as a whole | only FHIR R4 in NDJSON with these settings was compared; the RIF exporter of the rebuild fails ([plan](phase-13-plan.md#the-exporter-that-fails-in-the-rebuild)) |
-| 10 and 30 times the volume, on other data | one dataset was compared at each factor: no decision differs, with [one accepted deviation](phase-13-approval.md#result-of-the-two-campaigns-2026-12-29) in a number that is shown |
+| 10 and 30 times the volume, on other data | one dataset was compared at each factor, on `fc6d630`: no decision differs, with [one accepted deviation](phase-13-approval.md#result-of-the-two-campaigns-2026-12-29) in a number that is shown |
 | ARM64 | every pinned package, extension and tool is for x86-64 |
 | S3 | not tried. A lost answer to a `COMMIT`, on local files, does the same on both engines ([plan](phase-13-plan.md#a-lost-answer-to-a-commit-2026-12-28)) |
 | 38 questions about CPT, and 27 about systems the server does not have | asked and **not checked**: they are not counted as valid ([plan](phase-13-plan.md#preparation-with-network-work-without-it)) |

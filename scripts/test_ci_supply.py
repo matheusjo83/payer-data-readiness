@@ -222,6 +222,30 @@ class Inputs(unittest.TestCase):
         self.assertIn("not a readable zip", "; ".join(ci_inputs.ndc_problems(b"<html>", datetime.fromisoformat("2027-01-01T00:00:00+00:00"),
                                                                              datetime.fromisoformat("2027-01-01T00:00:00+00:00"), rules)))
 
+    def test_a_campaign_takes_only_the_ndc_directory_it_names(self):
+        self.assertEqual(self.ndc(), [])
+        data, seen = self.data, []
+        (self.store / "data/terminology").mkdir(parents=True)
+        zipped = self.store / "data/terminology/ndctext.zip"
+
+        def take(network, **environment):
+            zipped.write_bytes(data)
+            zipped.with_suffix(".modified").write_text("Sat, 02 Jan 2027 09:00:00 GMT")
+            with patch.object(ci_inputs, "ROOT", self.store), patch.object(ci_inputs, "ndc_problems", return_value=[]), \
+                    patch.object(ci_inputs, "get", return_value=(data, "Sat, 02 Jan 2027 09:00:00 GMT")), patch.dict("os.environ", environment):
+                ci_inputs.take_ndc(network, seen)
+        for network in (True, False):       # downloaded, or from the cache of the week
+            take(network)
+            take(network, NDC_SHA256="")
+            take(network, NDC_SHA256=hashlib.sha256(data).hexdigest())
+            with self.assertRaisesRegex(ci_inputs.InputError, "this run asks for"):
+                take(network, NDC_SHA256="0" * 64)
+        self.assertEqual({s["sha256"] for s in seen}, {hashlib.sha256(data).hexdigest()})
+        self.assertEqual(len(seen), 6)
+        inputs = yaml.safe_load((ROOT / ".github/workflows/scale.yml").read_text())["jobs"]["inputs"]["steps"]
+        step = next(s for s in inputs if s.get("name") == "The NDC directory, by its rules")
+        self.assertEqual(step["env"]["NDC_SHA256"], "${{ inputs.ndc_sha256 }}")
+
     def test_a_package_with_an_index_that_leaves_files_out(self):
         for listed, kept in ((["a.json"], True), ([], False)):
             archive, target = self.store / "p.tgz", self.store / f"cache-{kept}"

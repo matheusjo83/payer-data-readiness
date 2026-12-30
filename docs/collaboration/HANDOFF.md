@@ -24,7 +24,10 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
-- **Newest, 2026-12-30, round 19, local and not pushed: branch `phase-13-candidate`,** from the documents of round 18. It is a *new candidate, not a frozen one*: it changes files that ask for a complete CI and both scale campaigns.
+- **Newest, 2026-12-30, round 20:** the user chose the new candidate. It is frozen on `phase-13-candidate` and goes to `phase-13-integration` in one push, without force. Authorized, once each and in this order: a complete CI, the control and then the
+  candidate campaign, and a CI that reads their evidence. Both campaigns name the same NDC directory (`ndc_sha256`), and the [rule for the number shown in the review queue](../phase-13-approval.md#tolerances) was written before them.
+  `CITATION.cff` has no release date on purpose: it is optional, and is set when the date is known, which is a change that the CI does not count as light. Signatures, approval of the digest, protection of `main`, merges, tag and release are the user's.
+- **2026-12-30, round 19: branch `phase-13-candidate`,** from the documents of round 18. It was then a *new candidate, not a frozen one*: it changes files that ask for a complete CI and both scale campaigns.
   The [local context](../local-sandbox.md) starts from the repository (`make local-sandbox`), its Python has nothing of a distribution any more, and contract 3.3.0 reads what ran. The databases have the profile in Compose, and the CI and the campaign compare their images' content.
   `fc6d630` stays as it is, with its CI and its campaigns, until the user decides.
 - **2026-12-29, round 18, local and not pushed:** contract 3.2.0, which ties each decision to an architecture, a context and, if it rests on one, a condition that is enforced; and [the local context](../local-sandbox.md), defined and run whole.

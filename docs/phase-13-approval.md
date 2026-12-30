@@ -47,7 +47,7 @@ A change in anything the pipeline reads goes back to step 2.
 
 ## The scale campaign
 
-- Start `scale.yml` by hand on the candidate's branch with `scales: 1 10 30`, a `stage` name and **every other input at its default**: another seed, set of names or
+- Start `scale.yml` by hand on the candidate's branch with `scales: 1 10 30`, a `stage` name, the `ndc_sha256` that both campaigns use, and **every other input at its default**: another seed, set of names or
   pipeline ref is refused by the gate.
 - Before: the SHA of the branch is the candidate's, and no other run of that ref is going, because a second one cancels the first.
 - Each factor has a job of its own with a limit of 6 hours. 30x takes hours, and it is the one that can run out of memory. A factor that fails is investigated; the
@@ -60,7 +60,7 @@ A change in anything the pipeline reads goes back to step 2.
 | | Candidate | Control |
 |---|---|---|
 | Commit | the frozen SHA | the same |
-| Inputs of `scale.yml` | `scales: 1 10 30`, `stage: candidate` | the same, with `stage: control` and `control: true` |
+| Inputs of `scale.yml` | `scales: 1 10 30`, `stage: candidate`, `ndc_sha256` | the same, with `stage: control` and `control: true` |
 | Difference | none | DuckDB 1.5.6, and the extensions that belong to it, in place of 2.0.1 (`scripts/scale_control.lock`) |
 | Counts for the gate | yes | no: it refuses another version than the lock's |
 
@@ -85,7 +85,7 @@ A change in anything the pipeline reads goes back to step 2.
 |---|---|---|
 | Memory at 30x | peak of 9.0 to 9.9 GB with 1.5.6, on 16 GB. 2.0.1 has more threads for files | the limit of DuckDB stays; the lowest free memory is recorded |
 | Disk | 2 GB of Parquet and 1 GB of database at 30x; the runner has 14 GB or more | recorded at each step |
-| The code systems change by the week | the NDC directory | both in the same ISO week, or `terminology_week` in both |
+| The code systems change by the day | the NDC directory, of which the FDA keeps no old copy | both runs name the same digest (`ndc_sha256`): with another directory the run stops before it measures. The file stays with the run for 90 days |
 | A download fails | everything is fetched before the first step, and nothing after | the job fails before it measures; it is run again whole, and never in part |
 
 **Stop, and do not repeat without a cause found:** a job that ends for lack of memory or passes 60 minutes; free memory under 1 GB; a failure other than the two known quality
@@ -115,6 +115,15 @@ and factor, also when it is within the tolerance; and the report says why 1e-9 i
 expected. A difference above 1e-12 is explained in the report even if it is accepted.
 
 A difference above a tolerance is not accepted by widening it. Its cause is found, or the campaign is not accepted.
+
+**The number shown in the review queue: a rule set on 2026-12-30, before the campaigns of the new candidate ran.** The user accepts a difference of at most 0.0001 in `identity_review_queue.match_probability`, and in no other column, if all of this is shown, occurrence by occurrence:
+
+- the cause is the double rounding already explained [below](#result-of-the-two-campaigns-2026-12-29), from 6 to 4 decimals, and the scores behind it are within 1e-9;
+- no pair, decision or reason differs, no threshold is crossed, and precision and recall are equal;
+- no later calculation decides anything with the rounded number;
+- each occurrence is listed, and no other kind of difference comes with it.
+
+It is a rule for a number that is shown. The limit for the scores stays 1e-9, the gate and the results of the earlier campaigns are not changed, and it does not pass to AWS, GCP or Azure. Any other difference goes to the user.
 
 ### Limits
 

@@ -4,6 +4,21 @@ The notable changes of each release. Every release's full notes, with its figure
 [releases page](https://github.com/matheusjo83/payer-data-readiness/releases); the figures and how
 to reproduce them are in [docs/results.md](docs/results.md).
 
+## [3.11.0] – not released
+
+Phase 13: security baseline ([backlog](docs/backlog.md#phase-13--candidate-v3110-security-baseline), [approval](docs/phase-13-approval.md), [equivalence](docs/equivalence.md)).
+A candidate: no component is approved yet, and the equivalence with other environments is not shown.
+
+- **Engine** (item 13.1): DuckDB 2.0.1 with its extensions inside, PyArrow 27, Splink 5 and dbt 1.12 without the native parser, compared with DuckDB 1.5.6 on the same data.
+- **Synthetic data** (item 13.2): generated in UTC, in isolation, and checked byte by byte against a canonical set. The generator is an external program and is not distributed.
+- **Security contract** (item 13.3, [ADR 0013](docs/adr/0013-security-contract.md)): inventory, provenance by levels, findings, decisions and approvals, each for one file, architecture and context, with negative controls
+  and planted defects. It approves nothing by itself.
+- **Built from source:** twelve Python packages (`make wheels`), PostgreSQL 16 and wal2json, on minimal base images whose build is attested.
+- **A local context to run the baseline in** (`make local-sandbox`, [guide](docs/local-sandbox.md)): three images with nothing of a Linux distribution's libraries, no network, no privileges and no new threads.
+- **CI and scale campaign** (item 13.4): inputs by digest, no way out while anything computes, one job per subject and one result. A release asks for a campaign at 1×, 10× and 30× on its own commit.
+- **Static quality report** (`make dq-report`) is the main presentation. The Streamlit dashboard and the HAPI servers are experimental; the project's gateways are optional; Airflow is outside the baseline.
+- **Known limits:** x86-64 only; two quality gates fail at 10× and 30×, as in earlier releases; the codes of licensed systems are not checked; a probability shown in the review queue is rounded twice.
+
 ## [3.10.0] – 2026-12-10
 
 Phase 12: FHIR referential integrity and conformance regression ([backlog](docs/backlog.md), [results](docs/results.md#fhir-referential-integrity-phase-12), [guide](docs/fhir-reference-integrity.md)).

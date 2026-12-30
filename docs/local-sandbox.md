@@ -101,4 +101,7 @@ several threads and the libraries of a distribution: 183 are equal in every row 
 directory, its date and digest, and the counts of its load, before and after the changes: the publisher replaces it on working days, and the clean copy brought a newer one (1,436 more packages). `scripts/ci_inputs.py` takes a newer one only within
 rules, and says which it took. No other table changed. dbt's results were the same: 402, 53 and 402.
 
+**That the ten come only from the directory was shown, not assumed.** Another run of this context, with the same programs and the directory of 2026-12-29's run, was compared with that run: in the ten tables, as in all the others, only times,
+durations, log positions and identifiers of the run differ, and dbt's results are the same. The earlier run had up to 105 threads and this context has one, so it also shows that no result is lost for lack of threads.
+
 **It says nothing about speed or memory elsewhere.** `dbt build` takes 49 seconds here and 20 with threads. The scale campaign measures the pipeline with threads, and not this context.

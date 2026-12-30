@@ -431,7 +431,7 @@ Problems outside the current items. They are not added to a release automaticall
   differently by two versions of the engine ([seven cases](phase-13-approval.md#result-of-the-two-campaigns-2026-12-29)). **To do:** round once, from the score itself, by one explicit and deterministic rule
   for what is shown (for example a decimal type, with ties away from zero), used wherever a score is shown; with tests for exact ties, for values on both sides of a tie and on every engine in use. It changes a model, so it needs a new campaign.
 - *Done on `phase-13-candidate` (2026-12-30):* the version in `CITATION.cff`, the content digest of the databases' images in the CI and in the campaign, and the [local context](local-sandbox.md) started from the repository.
-- Phase 13: that every file of an image belongs to an artifact of the inventory was checked by hand. **To do:** make it a step of the evaluation.
+- Phase 13: that every file of an image belongs to an artifact of the inventory was checked by a script outside the evaluation. Another content than the one that was checked is refused, by its digest. **To do:** make it a step of the evaluation.
 - Phase 13: `pgbench` is in PostgreSQL's images only because the local context tries a thread with it. **To do:** a smaller program for that, and leave it out.
 - Phase 13: with one thread, DuckDB 2.0.1 waits for ever on a recursive query that reads Parquet in its recursive part, unless `disable_parquet_prefetching` is on. **To do:** report it to its authors with the small case.
 - Phase 13: the CI and the campaign run Python on the runner's system. **To do:** run them in the pipeline's image, so that what is measured and what is evaluated have the same libraries.

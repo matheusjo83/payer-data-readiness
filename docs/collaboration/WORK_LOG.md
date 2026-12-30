@@ -634,3 +634,12 @@ component for the pipeline or a release.
 - **Inventory:** the locale definitions of Debian in the databases' images had been left out. Nothing in the contract compares an image's files with the inventory: it was found by listing them.
 - **Repository:** profile for the three databases in Compose, tried in a disposable project; content digests of the images in `ci_images.sh`; `CITATION.cff` 3.11.0; dbt's static page left out, because the notices of the libraries inside it are not delivered with it.
 - Not done: no push, no CI, no campaign, no approval.
+
+## 2026-12-30 — Phase 13, round 20: the candidate is frozen
+
+- **The same NDC directory in both campaigns:** the control and the candidate shared a cache by the week, and nothing refused another file if it was gone. `scale.yml` has now `ndc_sha256`: another directory stops the run before it measures. The file stays with the run for 90 days, because the FDA keeps no old one.
+- **The ten tables of round 19:** two runs with the same directory were compared, one with up to 105 threads and one in the closed context with one. Nothing differs but times, durations, log positions and identifiers of a run. So the ten came from the directory only, and one thread loses no result.
+- **The number shown in the review queue:** the user set, before the campaigns, when a difference of 0.0001 in it is accepted ([rule](../phase-13-approval.md#tolerances)).
+- **What ties what ran to what was evaluated:** the content digest of each image is in the launcher's list, in the record of the run and in the decision that names the images. Another content is refused by the launcher and by the contract.
+  The record is not signed, and who can write on the machine can write it. The contract was not changed, so its planted defects were not run again.
+- `CITATION.cff` has no `date-released`: valid by the format's schema, where it is optional.

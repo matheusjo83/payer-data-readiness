@@ -10,7 +10,8 @@ that a scale campaign's control runs with; the one built here has them inside).
 scripts/ci_inputs.json has the digest of every file, but for the ICD-10-CM releases and the validator, which are
 where they are used. A file with another digest is refused, also when it comes from a cache. The FDA replaces its
 NDC directory every day and keeps no old ones, so that one has rules instead of a digest: ndc_problems() tells an
-update from a file that is not what it should be. Every job of a run uses the one copy the job `inputs` took.
+update from a file that is not what it should be. Every job of a run uses the one copy the job `inputs` took. With NDC_SHA256
+in the environment only the directory with that digest is taken: two campaigns that are compared have to read the same one.
 
 data/ci_inputs/manifest.json says where each file came from, its version, its digest and how it was accepted."""
 
@@ -19,6 +20,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -157,6 +159,8 @@ def take_ndc(network: bool, seen: list) -> None:
     if problems := ndc_problems(data, published, datetime.now(timezone.utc)):
         target.unlink()
         raise InputError("the NDC directory is not the reviewed one nor an update of it: " + "; ".join(problems))
+    if (wanted := os.environ.get("NDC_SHA256", "")) and digest(data) != wanted:
+        raise InputError(f"the NDC directory is {digest(data)}, and this run asks for {wanted}")
     same = digest(data) == PINS["ndc"]["reviewed"]["sha256"]
     seen.append({"name": "ndc", "version": published.isoformat(), "source": PINS["ndc"]["url"], "sha256": digest(data),
                  "accepted": "digest" if same else "rules: an update since the reviewed one"})
