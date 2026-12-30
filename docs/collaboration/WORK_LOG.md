@@ -592,3 +592,10 @@ component for the pipeline or a release.
 - **Rehearsed here at 1x**, whole, with both engines and the real services, in a container without a way out. Stand-ins: `sudo` and `systemd-run`, whose limits Docker gave. The CI tries the real ones in the job `inputs`.
 - **PyArrow:** the 48 raw FHIR tables, before only counted, compared by content from the files of the earlier runs.
 - Nothing in `dbt/`, `ingestion/`, `fhir/`, `legacy_db/`, the images, the locks or the contract changed.
+- **Complete CI on `fc6d630`** (run 52642307292, 27 minutes): every job green but `campaign`, and `pipeline` for it. The isolation held on the runner, with the write limits of the campaign.
+- **The two campaigns on `fc6d630`** (control 52646539372, candidate 52650684275), whole and isolated at 1x, 10x and 30x. The gate refuses the control and accepts the candidate. No identity decision and no candidate pair differs; dbt's results are the same.
+- **One value is above the tolerance, so nothing is accepted yet:** the probability shown in the review queue differs by 0.0001 in one row at 10x and six at 30x. It is rounded twice, to 6 and then to 4 decimals, which makes exact ties, and DuckDB 2.0
+  rounds a tie of a floating-point number by its binary value. The scores behind them differ by less than 1e-13. The user decides: accept it as explained, or change the model and measure again.
+- The machines of the two campaigns had different processors, so their times do not compare the engines.
+- **PostgreSQL:** two more builds of the recipe, in other conditions, gave the same files, which are those in the images.
+- Not done: the CI that reads the evidence, which waits for that decision; any approval, identity or exception.
