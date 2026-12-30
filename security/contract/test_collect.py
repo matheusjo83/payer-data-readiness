@@ -564,6 +564,19 @@ class CollectTests(unittest.TestCase):
                 self.files["kev-catalog.json"] |= change
                 self.refused(message)
 
+    def test_the_worst_severity_known_counts(self):
+        """One source must not make another's Critical disappear, and one that says nothing changes nothing."""
+        for own, related, said in (("Negligible", ["Critical"], "critical"), ("High", ["Medium"], "high"), ("Low", [], "low"), ("High", ["Unknown"], "high"),
+                                   ("Medium", ["Low", "High"], "high"), ("Unknown", ["High"], "unknown"), (None, ["Critical"], "unknown"), ("High", [None], "high")):
+            with self.subTest(own=own, related=related):
+                match = {"vulnerability": {"severity": own}, "relatedVulnerabilities": [{"severity": r} for r in related]}
+                self.assertEqual(collect.severity(collect.worst(match)), said)
+        self.assertEqual(collect.worst({"vulnerability": {"severity": "Low"}}), "Low")
+        report = {"descriptor": {"name": "grype", "version": "1", "db": {"status": {"built": "2030-01-02T06:00:00Z"}}}, "matches": [{
+            "vulnerability": {"id": "SYN-2030-0001", "severity": "Low"}, "artifact": {"name": "engine", "version": "1.0.0"},
+            "relatedVulnerabilities": [{"id": "SYN-ALIAS-0001", "severity": "Critical"}]}]}
+        self.assertEqual(collect.read_grype(report)["findings"][0]["severity"], "Critical")
+
     def test_private_text_is_not_written(self):
         for text in ("/home/someone/report", "read from /srv/data", "C:\\Users\\x", "file://x", "https://user:secret@host/x",
                      "~/x"):

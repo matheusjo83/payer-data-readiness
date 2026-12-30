@@ -10,6 +10,8 @@ x-limited: &limited
   cpus: 4
 x-database: &database
   <<: *limited
+  # No second thread in a database's container (docs/local-sandbox.md). x86-64 only, as the images.
+  security_opt: ["no-new-privileges:true", "seccomp:./local_sandbox/seccomp.json"]
   mem_limit: 3g
   memswap_limit: 3g
 x-hapi: &hapi

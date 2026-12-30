@@ -150,6 +150,29 @@ def conditions(path: Path) -> list[str]:
         return []
 
 
+def run_record(path: Path, launcher: Path) -> dict:
+    """What the launcher of a context (local_sandbox/run.py) wrote of one run: each container it started, with what the container program
+    itself said it applied. Read here in full, because a document could leave a container out. {error} for anything not understood, or
+    written by another launcher than the one reviewed with this code. Whoever can write the record can invent it: it shows what ran to
+    people who trust the machine it ran on, and not to others."""
+    try:
+        r = json.loads(path.read_bytes())
+        if r["launcher_sha256"] != hashlib.sha256(launcher.read_bytes()).hexdigest():
+            return {"error": "written by another launcher"}
+        containers, tried, inside = r["containers"], r["tried"], r["tried"]["pipeline"]
+        shut = (bool(inside["outside"]) and all(inside["outside"].values()) and inside["interfaces"] == ["lo"]
+                and inside["credential_like"] == [] and containers[0]["network"] == "none")
+        return {"context": r["context"], "finished_at": r["finished_at"], "configuration_sha256": r["profile_sha256"],
+                # A run that stopped, or that did not try to create a thread in each kind of container, shows nothing.
+                "complete": r["completed"] is True and all(tried[c["role"]]["a_thread"] for c in containers),
+                "containers": [{"image_sha256": c["image_sha256"], "architecture": c["architecture"],
+                                "conditions": ["no-new-threads"] if forbids_threads(c["seccomp"]) else [],
+                                "isolated": (shut and c["network"] in ("none", "shared") and c["read_only"] is True
+                                             and c["privileged"] is False and c["capabilities_dropped"] == ["ALL"])} for c in containers]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        return {"error": f"not understood ({type(exc).__name__})"}
+
+
 def forbids_threads(profile: dict) -> bool:
     """Whether a container's syscall profile (Docker's format) leaves no way to create a thread, on x86-64 only. The kernel has two:
     clone, whose flags are its first argument there, and clone3, whose flags no profile can read. So everything has to be refused but

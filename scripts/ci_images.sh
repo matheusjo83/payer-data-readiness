@@ -11,6 +11,8 @@ system="$(sed -n 's/^VALIDATOR_SYSTEM = "\(.*\)"$/\1/p' fhir/validate.py)"
 docker pull --quiet "$system"
 docker compose "${profiles[@]}" pull --quiet --ignore-buildable
 docker compose "${profiles[@]}" build --quiet
+# The databases' images are the ones that were evaluated: their content, whatever the hour and the builder.
+python scripts/image_content.py --check source catalog
 docker compose "${profiles[@]}" config --images | sort -u | while read -r image; do
   docker image inspect --format "{{.Id}}  $image" "$image"
 done

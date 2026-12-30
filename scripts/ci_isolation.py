@@ -29,6 +29,7 @@ INTERNAL = "fhir-internal"
 HAPI = {"fhir-server", "fhir-server-provider"}
 GATEWAYS = {"fhir-auth", "fhir-gateway-patient", "fhir-gateway", "fhir-gateway-expiry"}
 DATABASES = {"legacy-db", "lakehouse-catalog", "fhir-db"}
+THREADS = ROOT / "local_sandbox/seccomp.json"       # the syscall profile that refuses new threads
 SERVICES = HAPI | GATEWAYS | DATABASES | {"quality-dashboard"}
 MOST_MEMORY = 8 * 2**30
 CREDENTIAL = re.compile(r"TOKEN(?!_AUDIENCE$)|SECRET|^(GITHUB|GH|ACTIONS|AWS|AZURE|GOOGLE|RUNNER)_", re.I)
@@ -53,10 +54,20 @@ def docker(*args: str, check: bool = True, env: dict | None = None) -> subproces
     return done
 
 
+def profile_in(options: list[str] | None) -> object:
+    """The syscall profile among the security options: Compose names the file, and Docker keeps its content. None if there is not one."""
+    given = [re.split("[:=]", o, maxsplit=1)[1] for o in options or [] if re.match("seccomp[:=]", o)]
+    try:
+        return json.loads(given[0] if given[0].startswith("{") else (ROOT / given[0]).read_text()) if len(given) == 1 else None
+    except (OSError, ValueError):
+        return None
+
+
 def described(service: dict) -> dict:
     """One form for a service of Compose's configuration and for a container."""
     return {"caps_dropped": {c.upper() for c in service.get("cap_drop") or []}, "caps": {c.upper() for c in service.get("cap_add") or []},
             "privileged": bool(service.get("privileged")), "no_new_privileges": "no-new-privileges:true" in (service.get("security_opt") or []),
+            "profile": profile_in(service.get("security_opt")),
             "memory": int(service.get("mem_limit") or 0), "swap": int(service.get("memswap_limit") or 0),
             "pids": int(service.get("pids_limit") or 0), "cpus": float(service.get("cpus") or 0),
             "user": str(service.get("user") or ""), "read_only": bool(service.get("read_only")), "networks": set(service.get("networks") or {}),
@@ -71,6 +82,7 @@ def described_container(c: dict, project: str) -> dict:
     h = c["HostConfig"]
     return {"caps_dropped": {x.removeprefix("CAP_") for x in h["CapDrop"] or []}, "caps": {x.removeprefix("CAP_") for x in h["CapAdd"] or []},
             "privileged": h["Privileged"], "no_new_privileges": "no-new-privileges:true" in (h["SecurityOpt"] or []),
+            "profile": profile_in(h["SecurityOpt"]),
             "memory": h["Memory"], "swap": h["MemorySwap"], "pids": h["PidsLimit"] or 0, "cpus": h["NanoCpus"] / 1e9,
             "user": c["Config"]["User"], "read_only": h["ReadonlyRootfs"], "networks": {n.removeprefix(f"{project}_") for n in c["NetworkSettings"]["Networks"]},
             "host_modes": [k for k in ("NetworkMode", "PidMode", "IpcMode", "UsernsMode") if h.get(k) == "host"], "devices": bool(h["Devices"]),
@@ -101,6 +113,8 @@ def problems_of(name: str, s: dict, root: Path = ROOT) -> list[str]:
         want(s["networks"] == {INTERNAL} and not s["ports"], "is not only on the internal network, without ports")
     else:
         want(s["networks"] <= {"default", INTERNAL}, "is on another network")
+    if name in DATABASES:
+        want(s["profile"] == json.loads(THREADS.read_text()), "may create threads")
     if name in GATEWAYS:
         want(s["read_only"], "can write in its own system")
         want(s["user"].partition(":")[0] not in ("", "0", "root"), "runs as root")

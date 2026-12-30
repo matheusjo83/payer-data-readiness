@@ -408,5 +408,69 @@ class RefusedTests(WithStandIn):
             self.refused(kind, {"inconclusive"}, record=lambda r: r["source"].update(status="absent"))
 
 
+class RunRecordTests(unittest.TestCase):
+    """What the launcher wrote of a run, one thing wrong at a time."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+        self.launcher = self.dir / "run.py"
+        self.launcher.write_text("the reviewed launcher")
+        profile = {"defaultAction": "SCMP_ACT_ERRNO", "archMap": [{"architecture": "SCMP_ARCH_X86_64", "subArchitectures": []}],
+                   "syscalls": [{"names": ["read"], "action": "SCMP_ACT_ALLOW"}]}
+        container = {"image_sha256": "6" * 64, "architecture": "amd64", "seccomp": profile, "network": "none", "read_only": True,
+                     "privileged": False, "capabilities_dropped": ["ALL"], "role": "source"}
+        self.record = {"context": "local-sandbox", "finished_at": "2030-01-02T06:00:00Z", "profile_sha256": "8" * 64, "completed": True,
+                       "launcher_sha256": hashlib.sha256(self.launcher.read_bytes()).hexdigest(),
+                       "tried": {"source": {"a_thread": "refused"}, "pipeline": {
+                           "a_thread": "refused", "outside": {"192.0.2.1": "unreachable", "192.0.2.2": "unreachable"}, "interfaces": ["lo"], "credential_like": []}},
+                       "containers": [container, copy.deepcopy(container) | {"role": "pipeline", "network": "shared", "image_sha256": "7" * 64}]}
+
+    def read(self, change=lambda r: None):
+        record = copy.deepcopy(self.record)
+        change(record)
+        path = self.dir / "run.json"
+        path.write_text(json.dumps(record))
+        return verify.run_record(path, self.launcher)
+
+    def test_a_good_one(self):
+        seen = {"architecture": "amd64", "conditions": ["no-new-threads"], "isolated": True}
+        self.assertEqual(self.read(), {
+            "context": "local-sandbox", "finished_at": "2030-01-02T06:00:00Z", "configuration_sha256": "8" * 64, "complete": True,
+            "containers": [seen | {"image_sha256": "6" * 64}, seen | {"image_sha256": "7" * 64}]})
+
+    def test_not_understood(self):
+        for change in (lambda r: r.pop("containers"), lambda r: r["containers"].clear(), lambda r: r["tried"].pop("pipeline"),
+                       lambda r: r["tried"].pop("source"), lambda r: r["containers"][1].pop("seccomp"), lambda r: r.update(containers=None)):
+            self.assertIn("not understood", self.read(change)["error"])
+        (self.dir / "bad.json").write_text("{")
+        self.assertIn("not understood", verify.run_record(self.dir / "bad.json", self.launcher)["error"])
+        self.assertIn("not understood", verify.run_record(self.dir / "run.json", self.dir / "none.py")["error"])
+
+    def test_another_launcher(self):
+        self.assertEqual(self.read(lambda r: r.update(launcher_sha256="0" * 64)), {"error": "written by another launcher"})
+
+    def test_a_run_that_shows_nothing(self):
+        for change in (lambda r: r.update(completed=False), lambda r: r.update(completed="yes"),
+                       lambda r: r["tried"]["source"].update(a_thread=None), lambda r: r["tried"]["pipeline"].update(a_thread=None)):
+            self.assertIs(self.read(change)["complete"], False)
+
+    def test_the_condition_is_read_in_each_container(self):
+        seen = self.read(lambda r: r["containers"][1]["seccomp"].update(defaultAction="SCMP_ACT_ALLOW"))
+        self.assertEqual([c["conditions"] for c in seen["containers"]], [["no-new-threads"], []])
+
+    def test_not_isolated(self):
+        """What the pipeline could reach is about them all: they share its network."""
+        inside = lambda **k: lambda r: r["tried"]["pipeline"].update(k)   # noqa: E731
+        every = (inside(outside={}), inside(outside={"192.0.2.1": "unreachable", "192.0.2.2": None}), inside(interfaces=["eth0", "lo"]),
+                 inside(credential_like=["SOME_TOKEN"]), lambda r: r["containers"][0].update(network="shared"))
+        for change in every:
+            self.assertEqual([c["isolated"] for c in self.read(change)["containers"]], [False, False])
+        for one in ({"network": "bridge"}, {"read_only": False}, {"privileged": True}, {"capabilities_dropped": []}):
+            with self.subTest(one):
+                self.assertEqual([c["isolated"] for c in self.read(lambda r, o=one: r["containers"][1].update(o))["containers"]], [True, False])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

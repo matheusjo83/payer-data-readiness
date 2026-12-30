@@ -171,8 +171,22 @@ The double rounding goes to the [backlog](backlog.md#found-along-the-way). The m
 
 **The times do not compare the engines:** the two campaigns had different processors, and the step that makes the data, which does not use DuckDB, was also about 25% faster in the second one at 10x and 30x.
 
+### What the CI and the campaigns show
+
+They are experimental validation: that the candidate computes what it should, at three sizes. **They are not a security approval, and not a level P3 one.** What each question has as an answer, for the campaigns on `fc6d630`:
+
+| Question | Answer |
+|---|---|
+| Valid for the gate? | yes, for that commit and those with only light files after it. The gate says which files changed, and not that the experiment represents something else |
+| Were the results right? | yes, but for the seven accepted roundings. The programs of the pipeline did not change since |
+| Do they have the local context's isolation? | no. The steps had no internet and were tried against it, but reached Docker's networks; Python used the runner's system libraries, and the databases did not have the thread restriction |
+| Do time and memory represent the local context? | no. They had four threads. The local context has one, and its `dbt build` takes about two and a half times as long at 1x |
+| Do they pass to another context, or to a cloud? | no |
+
+A new candidate needs its own CI and campaigns: that the results are expected to be the same does not replace them.
+
 **What the isolation is, in the contract's words.** The steps of the CI and of the campaign have no internet, but they reach Docker's networks, where the databases are. The contract calls that `named-services`, and level P3 asks for `none`.
-So they validate the candidate, and are not a context in which PyArrow can be approved. The context that can is [the local one](local-sandbox.md), where PostgreSQL runs inside the same isolation as the pipeline.
+So they validate the candidate, and are not a context in which PyArrow can be approved. The context that can is [the local one](local-sandbox.md), where the databases run inside the same isolation as the pipeline.
 The policy does not forbid those runs: it does not let them stand for an approval, and nothing given for the local context passes to them.
 
 ### Isolation of the control engine

@@ -270,8 +270,29 @@ class Isolation(unittest.TestCase):
         self.assertEqual(self.service("fhir-server", **internal), [])
         for change in ({"networks": {"default": None}}, {"ports": [{"host_ip": "127.0.0.1", "published": "8080"}]}):
             self.assertTrue(self.service("fhir-server", **{**internal, **change}))
-        self.assertEqual(self.service("fhir-db", read_only=False), [])
-        self.assertTrue(self.service("fhir-db", cap_add=["CHOWN"], read_only=False))
+        threads = ["no-new-privileges:true", "seccomp:./local_sandbox/seccomp.json"]
+        self.assertEqual(self.service("fhir-db", read_only=False, security_opt=threads), [])
+        self.assertTrue(self.service("fhir-db", cap_add=["CHOWN"], read_only=False, security_opt=threads))
+
+    def test_no_database_creates_threads(self):
+        """By the content of the profile, as Compose names it and as Docker keeps it."""
+        content = (ROOT / "local_sandbox/seccomp.json").read_text()
+        weaker = json.loads(content)
+        weaker["syscalls"].append({"names": ["clone"], "action": "SCMP_ACT_ALLOW"})
+        for name in ci_isolation.DATABASES:
+            self.assertEqual(self.service(name, security_opt=["no-new-privileges:true", "seccomp=" + json.dumps(json.loads(content))]), [])
+            for options in ([], ["seccomp:unconfined"], ["seccomp:local_sandbox/none.json"], ["seccomp={}"], ["seccomp:docker-compose.yml"],
+                            ["seccomp=" + json.dumps(weaker)], ["seccomp=" + content, "seccomp:unconfined"]):
+                self.assertEqual(self.service(name, security_opt=["no-new-privileges:true", *options]), [f"{name}: may create threads"])
+            self.assertIn("seccomp:./local_sandbox/seccomp.json", COMPOSE[name]["security_opt"])
+
+    def test_the_databases_images_are_the_evaluated_ones(self):
+        text = (ROOT / "scripts/ci_images.sh").read_text()
+        self.assertLess(text.index(" build --quiet"), text.index("python scripts/image_content.py --check source catalog"))
+        for role, service in (("source", "legacy-db"), ("catalog", "lakehouse-catalog")):
+            self.assertEqual(json.loads((ROOT / "local_sandbox/expected.json").read_text())["images"][role]["tag"], COMPOSE[service]["image"])
+        self.assertIn("bash scripts/ci_images.sh $profile", (ROOT / ".github/actions/stack/action.yml").read_text())
+        self.assertIn("bash scripts/ci_images.sh api dashboard", (ROOT / ".github/workflows/scale.yml").read_text())
 
     def test_the_networks_and_unknown_services(self):
         good = {"fhir-internal": {"internal": True}, "default": {"driver_opts": {"com.docker.network.bridge.enable_ip_masquerade": "false"}}}
@@ -458,6 +479,8 @@ class Isolation(unittest.TestCase):
     def test_our_images_install_only_locked_packages(self):
         self.assertIn("--no-deps --require-hashes --find-links /tmp/wheels/index.html -r /tmp/requirements.lock", (ROOT / "airflow/Dockerfile").read_text())
         self.assertRegex((ROOT / "python_base/install.sh").read_text(), r"--no-deps --no-compile --only-binary :all: \\\n\s+--require-hashes ")
+        self.assertRegex((ROOT / "local_sandbox/Dockerfile").read_text(),
+                         r"RUN bash /parts/install\.sh /parts/python\.tar\.gz /parts/requirements\.lock /out /tmp/wheels/index\.html\b")
         for path in ("fhir/gateway", "dashboard"):
             self.assertRegex((ROOT / path / "Dockerfile").read_text(),
                              r"RUN bash /parts/install\.sh /parts/python\.tar\.gz /parts/requirements\.lock /out /tmp/wheels/index\.html\b")
@@ -466,7 +489,8 @@ class Isolation(unittest.TestCase):
             self.assertEqual(len(lines), len(locked))
         wanted = dict(re.findall(r"^([\w-]+)==(\S+)$", (ROOT / "dashboard/requirements.txt").read_text(), re.M))
         self.assertEqual(wanted, {n: locked[n] for n in wanted})
-        for path in ("legacy_db/Dockerfile", "legacy_db/build_postgres.sh", "fhir/hapi/Dockerfile", "fhir/gateway/Dockerfile", "dashboard/Dockerfile"):
+        for path in ("legacy_db/Dockerfile", "legacy_db/build_postgres.sh", "fhir/hapi/Dockerfile", "fhir/gateway/Dockerfile", "dashboard/Dockerfile",
+                     "local_sandbox/Dockerfile"):
             self.assertNotRegex((ROOT / path).read_text(), r"\bapt(-get)? |\bapk |curl |wget ", path)
 
     def test_the_published_files_are_only_airflows(self):
@@ -480,7 +504,7 @@ class Isolation(unittest.TestCase):
     def test_the_images_that_run(self):
         """No shell but the databases', no package manager: on a base with a signed statement of its build, or HAPI's on Java's. No image runs as root."""
         attested = "cgr.dev/chainguard/glibc-dynamic@sha256:"
-        for path in ("fhir/gateway", "legacy_db", "dashboard"):
+        for path in ("fhir/gateway", "legacy_db", "dashboard", "local_sandbox"):
             stages = re.findall(r"^FROM (\S+)(?: AS (\S+))?$", (ROOT / path / "Dockerfile").read_text(), re.M)
             self.assertTrue(any(image.startswith(attested) for image, _ in stages), path)
             origin = {name: image for image, name in stages}
@@ -488,7 +512,7 @@ class Isolation(unittest.TestCase):
             while last in origin:
                 last = origin[last]
             self.assertTrue(last.startswith(attested), f"{path}: {last}")
-        for path in ("fhir/hapi", "legacy_db", "dashboard"):
+        for path in ("fhir/hapi", "legacy_db", "dashboard", "local_sandbox"):
             self.assertRegex((ROOT / path / "Dockerfile").read_text(), r"(?m)^USER [1-9]\d*(:\d+)?$", path)
 
     def test_the_engine_brings_its_extensions(self):
@@ -539,7 +563,7 @@ class Isolation(unittest.TestCase):
 
     def test_our_images_take_files_only_by_digest(self):
         """What a Dockerfile brings in: a download with its checksum, another image by digest or one of its own stages."""
-        for path in ("fhir/hapi", "fhir/gateway", "legacy_db", "dashboard", "airflow"):
+        for path in ("fhir/hapi", "fhir/gateway", "legacy_db", "dashboard", "airflow", "local_sandbox"):
             text = re.sub(r"\\\n\s*", "", (ROOT / path / "Dockerfile").read_text())
             stages = set(re.findall(r"^FROM \S+ AS (\S+)", text, re.M))
             for options in re.findall(r"^ADD (.*)$", text, re.M):

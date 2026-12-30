@@ -1,6 +1,6 @@
 # Build context of the images built from the repository root: airflow/Dockerfile
 # needs requirements.lock, dashboard/Dockerfile the dashboard and the lakehouse connection, fhir/gateway/Dockerfile
-# its lock, and both services the program that installs Python.
+# its lock, local_sandbox/Dockerfile its hook, and the services the program that installs Python.
 *
 !requirements.lock
 !dashboard/
@@ -8,3 +8,4 @@
 !python_base/install.sh
 !fhir/gateway/requirements.lock
 !fhir/gateway/sitecustomize.py
+!local_sandbox/sitecustomize.py

@@ -143,7 +143,8 @@ make dbt       # build silver/gold layers and run data tests
 make review    # optional: work the identity review queue as a simulated reviewer (rewrites the decisions seed)
 make coverage  # documentation and test coverage of the dbt models
 make docs      # browse models and the lineage graph
-make docs-static  # write the dbt docs as one static page (dbt/static_index.html)
+make docs-static  # write the dbt docs as one static page (dbt/static_index.html, not kept in the repository)
+make local-sandbox  # the whole pipeline in a closed context, without network (docs/local-sandbox.md)
 ```
 
 `make synthea` never replaces data: it stops if `data/synthea` already has content. To generate

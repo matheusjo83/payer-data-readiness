@@ -150,6 +150,40 @@ class PolicyTests(unittest.TestCase):
                 self.assertEqual(self.finding(0, changed), ("blocks", [why]))
         self.assertEqual(self.finding(0), ("released", []))
 
+    def test_why_what_was_seen_does_not_show_the_condition(self):
+        """The documents say the same in all of these: only what was read of the run is another."""
+        container = {"image_sha256": "5" * 64, "architecture": "amd64", "conditions": ["no-new-threads"], "isolated": True}
+        at = ["runs", 0, "containers"]
+        said = {
+            "no run of this context was read in this evaluation": {"path": ["runs", 0, "context"], "set": "another-cloud"},
+            "the record of a run was not accepted: damaged": {"path": ["runs"], "append": {"error": "damaged"}},
+            "a run did not end well, or did not try what has to be refused": {"path": ["runs", 0, "complete"], "set": False},
+            "a run is older than 30 days, or dated in the future": {"path": ["runs", 0, "finished_at"], "set": "2029-12-03T11:59:59Z"},
+            "a container of another image ran in this context": {"path": at, "append": container},
+            "a container ran on another architecture": {"path": [*at, 1, "architecture"], "set": "arm64"},
+            "a container ran without no-new-threads": {"path": [*at, 1, "conditions"], "set": []},
+            "an image it names was not seen to run": {"path": [*at, 1], "remove": True},
+        }
+        for why, changed in said.items():
+            with self.subTest(why):
+                verdict, notes = self.finding(0, changed)
+                self.assertEqual((verdict, notes[0]), ("blocks", why))
+        self.assertEqual(self.finding(0, {"path": ["runs", 0, "finished_at"], "set": "2029-12-03T12:00:00Z"})[0], "released")
+        self.assertEqual(self.finding(0, {"path": ["runs", 0, "finished_at"], "set": "2030-01-02T12:00:00Z"})[0], "released")
+        # A run of another context, whatever it was, is not this one's.
+        self.assertEqual(self.finding(0, {"path": ["runs"], "append": OUTSIDE["runs"][0] | {
+            "context": "another-cloud", "complete": False, "containers": [container | {"conditions": []}]}})[0], "released")
+
+    def test_a_decision_is_for_the_severity_it_was_given_for(self):
+        """Better or equal, it stays. Worse, somebody has to decide again."""
+        severity, given = ["scans", "scans", 0, "findings", 0, "severity"], ["decisions", "decisions", 0, "severity"]
+        for before, now, used in (("critical", "high", True), ("critical", "critical", True), ("high", "critical", False),
+                                  ("critical", "unknown", False), ("low", "high", False), ("unknown", "critical", True)):
+            with self.subTest(before=before, now=now):
+                verdict, notes = self.finding(0, change(severity, now), change(given, before))
+                self.assertEqual(verdict, "released" if used else "blocks")
+                self.assertEqual(notes, [] if used else [f"given for {before}, and it is {now} now"])
+
     def test_a_run_in_another_context_is_not_this_one(self):
         """Nor does it spoil it: each context has its own decision."""
         run = policy.base_case()[0]["executions"]["records"][1]
@@ -435,6 +469,7 @@ class CommandTests(unittest.TestCase):
                 return {k: policy.format_time(policy.parse_time(v) + shift) if k.endswith("_at") else move(v)
                         for k, v in node.items()}
             return [move(v) for v in node] if isinstance(node, list) else node
+        self.runs = move(OUTSIDE["runs"])
         for name, content in documents.items():
             if name != "controls":
                 (self.dir / f"{name}.json").write_bytes(policy.encode(move(content)))
@@ -450,11 +485,12 @@ class CommandTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(policy.HERE / "policy.py"), command, str(self.dir), "--trust",
                                str(trust or self.trust), *(["--context", context] if context else []), *options], capture_output=True, text=True)
 
-    def main(self, *options, conditions=None):
+    def main(self, *options, conditions=None, verification=None, runs=None):
         """The program in this process, with the synthetic answers in the place of the verifier's."""
         output = io.StringIO()
         with (patch.object(sys, "argv", ["policy.py", *options, "--trust", str(self.trust), "--context", OUTSIDE["context"]]), redirect_stdout(output),
-              patch.object(policy, "verify_artifacts", return_value=OUTSIDE["verification"]),
+              patch.object(policy, "verify_artifacts", return_value=OUTSIDE["verification"] if verification is None else verification),
+              patch.object(policy, "observed_runs", return_value=self.runs if runs is None else runs),
               patch.object(policy, "observed_conditions", return_value=conditions or OUTSIDE["conditions"])):
             return policy.main(), output.getvalue()
 
@@ -485,9 +521,9 @@ class CommandTests(unittest.TestCase):
         scans = json.loads((self.dir / "scans.json").read_text())
         del scans["scans"][0]["findings"][0]
         (self.dir / "scans.json").write_bytes(policy.encode(scans))
-        done = self.run_policy("evaluate", "--execution", "run-1")
-        self.assertEqual(done.returncode, 1, done.stderr)
-        self.assertIn("consistent as declared: True; baseline eligible: False", done.stdout)
+        code, output = self.main("evaluate", str(self.dir), "--execution", "run-1", verification={})
+        self.assertEqual(code, 1)
+        self.assertIn("consistent as declared: True; baseline eligible: False", output)
         self.assertNotEqual(self.approve(), 0)
 
     def test_expected_identities_from_the_evaluated_directory(self):
@@ -515,6 +551,24 @@ class CommandTests(unittest.TestCase):
         with patch.object(policy, "observed_conditions", side_effect=RuntimeError("asked")), self.assertRaisesRegex(RuntimeError, "asked"):
             with patch.object(sys, "argv", ["policy.py", "evaluate", str(self.dir), "--trust", str(self.trust), "--context", "c",
                                             "--configurations", str(directory)]), redirect_stdout(io.StringIO()):
+                policy.main()
+
+    def test_a_run_is_read_and_not_declared(self):
+        """The documents are in order: without the record of the run, or with one of another launcher, nothing rests on it."""
+        for runs in ([], [{"error": "written by another launcher"}]):
+            code, output = self.main("evaluate", str(self.dir), "--execution", "run-1", runs=runs)
+            self.assertEqual(code, 1)
+            for line in ("critical: SYN-2030-0001", "high-not-reviewed: SYN-2030-0003", "p3-isolation-not-shown"):
+                self.assertIn(line, output)
+        self.assertEqual(policy.observed_runs(None), [])
+        directory = Path(self.outside.name) / "runs"
+        directory.mkdir()
+        (directory / "run.json").write_text('{"launcher_sha256": "0"}')
+        with patch.object(policy, "LAUNCHER", self.trust):
+            self.assertEqual(policy.observed_runs(directory), [{"error": "written by another launcher"}])
+        with patch.object(policy, "observed_runs", side_effect=RuntimeError("asked")), self.assertRaisesRegex(RuntimeError, "asked"):
+            with patch.object(sys, "argv", ["policy.py", "evaluate", str(self.dir), "--trust", str(self.trust), "--context", "c",
+                                            "--runs", str(directory)]), redirect_stdout(io.StringIO()):
                 policy.main()
 
     def test_exception_needs_its_execution(self):

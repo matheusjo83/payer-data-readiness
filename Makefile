@@ -9,13 +9,23 @@ FHIR_TX ?= https://tx.fhir.org
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: wheels wheels-prove ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-report dq-report-test dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: wheels wheels-prove local-sandbox local-sandbox-images local-sandbox-test ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-report dq-report-test dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
 
 wheels:    ## The Python packages this project builds from their authors' source, in data/wheels: checked, or built in a container without network (needs Docker and 10 GB of memory; about 20 minutes the first time, most of them for DuckDB)
 	$(PY) security/rebuilds/rebuild.py ensure
 
 wheels-prove: ## Build each of them twice, in two places, and compare the bytes
 	$(PY) security/rebuilds/rebuild.py prove
+
+local-sandbox-images: ## Build the three images of the local context and compare the content of each with the expected one
+	docker compose -f local_sandbox/compose.yml build
+	$(PY) scripts/image_content.py --check source catalog pipeline
+
+local-sandbox: local-sandbox-images ## Run the whole pipeline in the closed local context, in a new directory OUT (docs/local-sandbox.md; about 5 minutes, x86-64 only)
+	$(PY) local_sandbox/run.py $(or $(OUT),data/local_sandbox)
+
+local-sandbox-test: ## Offline check of the local context: what makes it refuse to start, and what it does in the place of threads
+	$(PY) local_sandbox/test_run.py
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
 	docker compose up -d $(COMPOSE_UP) --wait legacy-db lakehouse-catalog
@@ -175,6 +185,7 @@ ci-test: ## Offline check of the CI workflow: every check runs in some job, what
 	$(PY) scripts/test_campaign_gate.py
 	$(PY) scripts/test_ci_supply.py
 	$(PY) scripts/test_tx_proxy.py
+	$(PY) local_sandbox/test_run.py
 
 reset-test: ## Offline check of what make reset deletes and what it keeps, in a temporary project
 	$(PY) scripts/test_reset_data.py

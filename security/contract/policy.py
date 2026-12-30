@@ -47,13 +47,16 @@ import sources
 import verify
 
 HERE = Path(__file__).resolve().parent
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 DOCUMENTS = ("inventory", "scans", "kev", "provenance", "decisions", "exceptions", "p3_approvals", "executions", "publications",
              "evidence", "controls")
 MAX_AGE = timedelta(hours=24)       # scanner database, KEV, the scan itself and the controls' run
 VALIDITY = timedelta(days=90)       # the longest a decision or an exception lasts
 P3_VALIDITY = timedelta(days=90)    # the longest an approval of level P3 lasts
 P3_EVIDENCE_AGE = timedelta(days=30)    # how old its evidence may be when it is given: a new approval needs new evidence
+RUN_AGE = timedelta(days=30)         # how old the run of a context may be that shows its isolation or a condition
+WORSE = ("low", "medium", "high", "critical", "unknown")    # from the least to the worst
+LAUNCHER = HERE.parents[1] / "local_sandbox/run.py"
 RELEASES = {"component-absent", "version-not-affected", "not-applicable"}
 # For a vulnerability known to be exploited, only that the affected code is not there.
 RELEASES_EXPLOITED = {"component-absent", "version-not-affected"}
@@ -247,7 +250,8 @@ def provenance_state(record: dict | None, artifact: dict, expected: dict | None,
 
 class Evaluation:
     def __init__(self, documents: dict, sboms: dict[str, bytes], now: datetime, execution: str | None,
-                 trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], context: str):
+                 trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], runs: list[dict], context: str):
+        self.runs = runs
         self.d, self.sboms, self.now, self.execution, self.context = documents, sboms, now, execution, context
         self.expected = {expectation_key(i): i for i in trust["identities"]}
         self.verification, self.conditions = verification, conditions
@@ -300,9 +304,31 @@ class Evaluation:
                 return f"{latest['artifact']} {published['latest_version']} was published"
         return None
 
+    def runs_problem(self) -> str | None:
+        """Why the runs of this context, read in this evaluation, show nothing, if they do not. One that cannot be read may be of any."""
+        if any("error" in r for r in self.runs):
+            return "the record of a run was not accepted: " + next(r["error"] for r in self.runs if "error" in r)
+        if not self.seen():
+            return "no run of this context was read in this evaluation"
+        for r in self.seen():
+            if not r["complete"]:
+                return "a run did not end well, or did not try what has to be refused"
+            if not timedelta(0) <= self.now - parse_time(r["finished_at"]) <= RUN_AGE:
+                return f"a run is older than {RUN_AGE.days} days, or dated in the future"
+        return None
+
+    def seen(self) -> list[dict]:
+        return [r for r in self.runs if r["context"] == self.context]
+
+    def isolation_problem(self) -> str | None:
+        """The same, and why a container was not isolated, if one was not. Not what the documents say of it."""
+        return self.runs_problem() or (None if all(c["isolated"] for r in self.seen() for c in r["containers"]) else
+                                       "a container that ran in this context was not isolated")
+
     def condition_problem(self, s: dict, a: dict) -> str | None:
         """Why the condition a decision rests on is not shown, if it is not: it has to hold in every use of the artifact recorded in
-        this context, by the images it names and no other, with a configuration whose content was read in this evaluation."""
+        this context, by the images it names and no other, with a configuration whose content was read in this evaluation. And in every
+        container that ran in the context, whatever the documents say of it: a use they leave out does not go unseen."""
         condition = s["condition"]
         runs = [r for r in self.d["executions"]["records"] if r["artifact_sha256"] == a["sha256"] and r["context"] == self.context]
         for r in runs:
@@ -321,6 +347,18 @@ class Evaluation:
             return "an image it names has no run recorded in this context"
         if condition["name"] not in self.conditions.get(condition["configuration_sha256"], []):
             return f"no configuration with that digest was found to enforce {condition['name']} in this evaluation"
+        if problem := self.runs_problem():
+            return problem
+        containers = [(r, c) for r in self.seen() for c in r["containers"]]
+        for r, c in containers:
+            if c["image_sha256"] not in condition["images"]:
+                return "a container of another image ran in this context"
+            if c["architecture"] != s["architecture"]:
+                return "a container ran on another architecture"
+            if r["configuration_sha256"] != condition["configuration_sha256"] or condition["name"] not in c["conditions"]:
+                return f"a container ran without {condition['name']}"
+        if set(condition["images"]) - {c["image_sha256"] for _, c in containers}:
+            return "an image it names was not seen to run"
         return None
 
     def shared_blocks(self) -> list[dict]:
@@ -408,6 +446,11 @@ class Evaluation:
             out.append(reason("evidence-unusable", f"database update: {problem}"))
         return out
 
+    @staticmethod
+    def classification_problem(s: dict, f: dict) -> str | None:
+        """Someone decided about a severity. If it is worse today, nobody decided about this one."""
+        return f"given for {s['severity']}, and it is {f['severity']} now" if WORSE.index(f["severity"]) > WORSE.index(s["severity"]) else None
+
     def finding(self, a: dict, f: dict, notes: list) -> tuple[dict, dict | None]:
         """One finding's line in the result and, if it blocks, the reason."""
         names = {f["vulnerability"], *f["aliases"]}
@@ -424,7 +467,7 @@ class Evaluation:
                     and s["component_version"] == component["version"] and s["artifact_sha256"] == a["sha256"]]
 
         for s in about(self.d["decisions"]["decisions"]):
-            problem = self.bound_problem(s, a, "decided_at")
+            problem = self.bound_problem(s, a, "decided_at") or self.classification_problem(s, f)
             bases = {self.evidence[i]["basis"] for i in s["evidence"] if i in self.evidence}
             if not problem and not bases - WEAK_BASES:
                 problem = "its evidence alone does not show it (not loaded, or the scanner said nothing)"
@@ -442,8 +485,11 @@ class Evaluation:
         exception = None
         for s in about(self.d["exceptions"]["exceptions"]):
             problem = self.bound_problem(s, a, "approved_at")
+            if not problem and s["premise"] == "isolated":
+                problem = self.isolation_problem()
             if not problem and (exploited or f["severity"] != "high"):
                 problem = "exceptions exist only for High vulnerabilities not known to be exploited"
+            problem = problem or self.classification_problem(s, f)
             if not problem and self.execution not in s["scope"]:
                 problem = "another execution"
             if problem:
@@ -511,6 +557,8 @@ class Evaluation:
                 out.append(reason("p3-not-isolated", "a run had network {}, credentials {}, write access {}".format(*found)))
             elif problem := self.evidence_problem(r["evidence"]):
                 out.append(reason("p3-isolation-not-shown", problem))
+        if problem := self.isolation_problem():
+            out.append(reason("p3-isolation-not-shown", problem))
         return out
 
     def artifact(self, a: dict) -> dict:
@@ -540,12 +588,12 @@ class Evaluation:
 
 
 def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution: str | None = None, *,
-             trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], context: str) -> dict:
+             trust: dict, verification: dict[str, dict], conditions: dict[str, list[str]], runs: list[dict], context: str) -> dict:
     """The consolidated result. `documents` maps each name of DOCUMENTS to its content; a missing
     one is an error of structure. `trust` is the reviewed file of expected identities, and
     `verification` what the verifier reported in this run, by digest: neither comes from the
     documents, and an artifact without its verification is not eligible. `conditions` is what was found in the
-    content of each configuration file, by digest, in this run too."""
+    content of each configuration file, by digest, in this run too, and `runs` what was read in the records of the contexts' runs."""
     result = {"contract_version": VERSION, "policy_sha256": policy_sha256(), "trust_sha256": sha256(encode(trust)),
               "context": context, "evaluated_at": format_time(now),
               "inputs": {n: sha256(encode(d)) for n, d in documents.items() if n in DOCUMENTS and d is not None},
@@ -559,7 +607,7 @@ def evaluate(documents: dict, sboms: dict[str, bytes], now: datetime, execution:
         result["blocking"] = [reason("structure-invalid", f"{len(errors)} errors")]
         return result
     result["structure"]["valid"] = True
-    evaluation = Evaluation(documents, sboms, now, execution, trust, verification, conditions, context)
+    evaluation = Evaluation(documents, sboms, now, execution, trust, verification, conditions, runs, context)
     shared = evaluation.shared_blocks()
     inventory = documents["inventory"]["artifacts"]
     artifacts = result["artifacts"] = [evaluation.artifact(a) for a in inventory]
@@ -616,7 +664,7 @@ def base_outside() -> dict:
     """What the clean case has outside its documents: the expected identities, the verifier's answers, what the
     configurations enforce and the context."""
     base = json.loads((HERE / "fixtures/base.json").read_text())
-    return {k: base[k] for k in ("trust", "verification", "conditions", "context")}
+    return {k: base[k] for k in ("trust", "verification", "conditions", "runs", "context")}
 
 
 def base_case(sbom_changes: list[dict] = ()) -> tuple[dict, dict[str, bytes], datetime, str]:
@@ -760,6 +808,11 @@ def observed_conditions(directory: Path | None) -> dict[str, list[str]]:
     return {digest: verify.conditions(path) for digest, path in by_digest(directory).items()}
 
 
+def observed_runs(directory: Path | None) -> list[dict]:
+    """What each record of a run in `directory` says, read now."""
+    return [verify.run_record(path, LAUNCHER) for path in by_digest(directory).values()]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Security contract: structure, policy and approval checks.")
     ap.add_argument("command", choices=("run-controls", "evaluate", "check-approval"))
@@ -771,6 +824,7 @@ def main() -> int:
     ap.add_argument("--sources", type=Path, help="the authors' source archives, for level P2")
     ap.add_argument("--rebuilds", type=Path, help="the report of the project's own builds, for level P2")
     ap.add_argument("--configurations", type=Path, help="the configuration files that decisions with a condition name")
+    ap.add_argument("--runs", type=Path, help="the records that the context's launcher wrote (local_sandbox/run.py)")
     ap.add_argument("--verifier", default="gh", help="the GitHub CLI that verifies them")
     args = ap.parse_args()
     now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -802,7 +856,7 @@ def main() -> int:
     result = evaluate(documents, sboms, now, args.execution, trust=trust,
                       verification=verify_artifacts(args.artifacts, documents, trust, args.verifier, args.sources,
                                                     read_json(args.rebuilds) if args.rebuilds else None),
-                      conditions=observed_conditions(args.configurations), context=args.context)
+                      conditions=observed_conditions(args.configurations), runs=observed_runs(args.runs), context=args.context)
     if errors := structure_errors("result", result):
         raise ValueError(f"result does not follow the schema: {errors[0]}")
     output.write_bytes(encode(result))

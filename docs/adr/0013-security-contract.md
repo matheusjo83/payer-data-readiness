@@ -1,6 +1,6 @@
 # ADR 0013: A security contract for the baseline, independent of the cloud
 
-- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user), and on 2026-12-29 (contract 3.1.0: two more kinds of publisher's statement are read; no rule changed; and contract 3.2.0: a decision or an exception holds for one architecture and one context, and a condition that a decision rests on has to be enforced; stricter in every point); not in operation: it is not a CI gate yet
+- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user), and on 2026-12-29 (contract 3.1.0: two more kinds of publisher's statement are read; no rule changed; and contract 3.2.0: a decision or an exception holds for one architecture and one context, and a condition that a decision rests on has to be enforced; stricter in every point), and on 2026-12-30 (contract 3.3.0: what ran is read from the launcher's record, a statement ends if the severity gets worse, and the worst severity known counts; stricter in every point); not in operation: it is not a CI gate yet
 - **Date:** 2026-12-24
 - **Decided by:** Matheus Julio de Oliveira (the policy and the scope); the design below was prepared by Claude Code
 - **Implements:** item 13.3 of the [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline), its first part
@@ -131,6 +131,13 @@ An affected code that is there and is not reached is released only by something 
 It counts only if *every* recorded use of the artifact in that context is by one of those images, on that architecture and with that configuration, and
 each image has at least one. One more image that uses the artifact in the same context makes the decision count for none.
 
+**What ran is read, not declared** (3.3.0). The launcher of a context writes each container it started, with what Docker says it applied, and the evaluation reads that record
+(`--runs`). A condition has to hold in every container of every run that was read, and level P3 and an exception whose premise is isolation need every one of them closed.
+Without a record, or with one of another launcher, older than 30 days, of a run that did not end, or that is not understood, none of these counts.
+
+**A decision and an exception name the severity they were given for.** If it is worse later, they no longer count. And the severity of a finding is the worse of the scanner's own word and
+that of the public database it relates to it: a distribution's lower one does not make the same code less severe in one image than in another.
+
 ### From reports to documents
 
 `collect.py` turns Grype and Trivy reports, a KEV snapshot and advisories by library into
@@ -200,14 +207,14 @@ equivalence is explained in that file. A program that does not load is not a det
 
 ## Limits
 
-- A component missing from both the inventory and the SBOM is not noticed. The system under the pipeline's Python is one today ([what it is](../local-sandbox.md#the-system-under-python-is-not-evaluated)).
+- A component missing from both the inventory and the SBOM is not noticed by the program. For the local context every file of each image was assigned to an artifact by hand.
 - The verifier's answer is as good as the program and the trusted keys it uses, which the evaluation
   does not check. The scanner's digest is checked against the one given by whoever runs it.
 - The time of the KEV snapshot and what the evidence says are stated by the documents. Evidence has a
   digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
-- `executions` and `publications` are statements with evidence, like the others: the program does not watch the runs or look for new versions. A use of an artifact that nobody recorded is not noticed.
-- That a configuration enforces a condition is read from its content. That a run had it is a statement, with its evidence.
+- `publications` is a statement with evidence: the program does not look for new versions.
+- The record of a run is as good as the machine that wrote it: it is not signed, and whoever can write it can invent it. A use outside the launcher is not noticed, and is not in the context either.
 - GitHub signs the statement of every release with the same certificate. The repository is taken from the signed text, not from the certificate.
 - A program that serves on the network cannot meet the conditions of P3. It needs P1 or P2, or it stays out.
 - Versions of Maven, RPM and Debian packages are not ordered here: for those, only the scanner

@@ -618,3 +618,19 @@ component for the pipeline or a release.
 - **Digest of an image's content,** with modes, owners, links and attributes: equal in two builds from nothing. The images of the CI and of the campaigns stay tied to it only by the recipe.
 - **Found, and open:** the system libraries that the pipeline's Python loads are [not in the inventory](../local-sandbox.md#the-system-under-python-is-not-evaluated). The user decides whether they are platform or have to come in.
 - Only light files changed since `fc6d630`, so its campaign still counts. Nothing was pushed. Not done: any approval, identity or exception.
+
+## 2026-12-30 — Phase 13, round 19: the new candidate, local
+
+- Branch `phase-13-candidate`, from `923cb6d`. Not pushed. `phase-13-integration` and the frozen `fc6d630` were not touched.
+- **The system under Python:** the 15 packages of a Linux distribution that Python loaded are gone. A third image has Python, the packages and this project's libpq on the same attested base as the databases. Built again from nothing: 7,198 files, all equal, and libpq from the database's image.
+- **One thread:** the three containers run under the profile that refuses a second one. What had to change is in `local_sandbox/sitecustomize.py` only. On the way: a pool of dbt's template reader, a thread of DuckDB's PostgreSQL
+  extension, asynchronous work given to a thread that did not exist, and a recursive query that waits for ever with one thread, reproduced alone in a few lines, without the profile too.
+- **Whole run, from a clean clone and with the documented instructions:** 23 steps ended well, the static report included. Against the run of round 18: 183 of 246 tables equal in everything, 53 different only in times, durations,
+  positions and identifiers of the run, and 10 because the clone brought a newer NDC directory; dbt 402, 53 and 402, all equal. The clean clone corrected the instructions four times (the environment, the NDC input, `JAVA_HOME`, a whole JDK).
+- **Refused for real:** without the profile, with an altered one, and with another image. No container started.
+- `sqlparse` 0.6.1 instead of 0.6.0 (within dbt's range, equal to its source): the worst severity known raised a finding of the older one that had only been recorded.
+- **Contract 3.3.0:** reads the launcher's record of each run; severities bound; the worst severity known. 205 controls, and one complete campaign on the final version: 377 mutations, all detected. The first try had a survivor:
+  a new rule refused before an older one, whose control no longer reached it. The control was corrected and the campaign repeated whole.
+- **Inventory:** the locale definitions of Debian in the databases' images had been left out. Nothing in the contract compares an image's files with the inventory: it was found by listing them.
+- **Repository:** profile for the three databases in Compose, tried in a disposable project; content digests of the images in `ci_images.sh`; `CITATION.cff` 3.11.0; dbt's static page left out, because the notices of the libraries inside it are not delivered with it.
+- Not done: no push, no CI, no campaign, no approval.

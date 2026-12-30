@@ -199,6 +199,15 @@ def candidates(wanted: Package, components: list[tuple[str, Package]]) -> list[s
     return [i for i, _ in exact or same]
 
 
+def worst(match: dict) -> str | None:
+    """The worse of the scanner's own word and those of the records it relates to it: a distribution may give its packages a lower
+    severity than the public database gives the vulnerability, and the same code must not be Critical in one place and Low in another.
+    A related record that says nothing does not change it; that of the scanner itself, if it says nothing, stays unknown."""
+    own = match["vulnerability"].get("severity")
+    related = [r.get("severity") for r in match.get("relatedVulnerabilities") or []]
+    return max([own, *(r for r in related if severity(r) != "unknown")], key=lambda word: policy.WORSE.index(severity(word)))
+
+
 def severity(value) -> str:
     """The scanner's word in the contract's terms. A word that is not in the list is unknown."""
     return SEVERITIES.get(str(value).strip().lower(), "unknown")
@@ -218,7 +227,7 @@ def read_grype(report: dict) -> dict:
             "findings": [{"package": package(m["artifact"]["name"], m["artifact"]["version"], m["artifact"].get("purl"),
                                              next((p["path"] for p in m["artifact"].get("locations") or []), None),
                                              ref=m["artifact"].get("id")),
-                          "vulnerability": m["vulnerability"]["id"], "severity": m["vulnerability"].get("severity"),
+                          "vulnerability": m["vulnerability"]["id"], "severity": worst(m),
                           "aliases": [r["id"] for r in m.get("relatedVulnerabilities") or []]}
                          for m in report["matches"]]}
 

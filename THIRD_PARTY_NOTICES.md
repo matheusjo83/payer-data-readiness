@@ -4,18 +4,18 @@ The project is under the [MIT licence](LICENSE). These files come from others, o
 
 | File | From | Terms |
 |---|---|---|
-| `dbt/static_index.html` | the page that dbt writes (`make docs-static`): dbt-docs, by dbt Labs, with the JavaScript and CSS libraries that it has inside | Apache License 2.0 for dbt; the libraries keep theirs. The page was changed: it has this project's data, and a local path was removed |
 | `dbt/seeds/first_name_nicknames_public.csv` | [carltonnorthern/nicknames](https://github.com/carltonnorthern/nicknames), commit `ed160b3` | Apache License 2.0. Changed: a selection, one formal name for each nickname (`scripts/public_names.py`) |
 | `spikes/synthea/rebuild/synthea-4.0.0.patch` | lines of [Synthea](https://github.com/synthetichealth/synthea) 4.0.0, by The MITRE Corporation, and this project's changes to them | Apache License 2.0 |
 | `legacy_db/seed/public_names/*.csv` | names and ZIP codes published by the Social Security Administration and the Census Bureau of the United States ([sources](legacy_db/seed/public_names/SOURCES.json)) | statistics of the federal government. Changed: a selection |
 | `dbt/seeds/place_of_service_codes.csv` | the place of service codes of the Centers for Medicare & Medicaid Services | code set of the federal government |
-| `fhir/server/search_parameters/*.json` | search parameters of HL7's CARIN Blue Button and Da Vinci PDex guides | the CARIN package states CC0-1.0; the PDex file was not checked |
+| `fhir/server/search_parameters/*.json` | search parameters of HL7's CARIN Blue Button and Da Vinci PDex guides | CC0-1.0, as the packages `hl7.fhir.us.carin-bb` 2.1.0 and `hl7.fhir.us.davinci-pdex` 2.1.0 state. Changed: PDex's only in its narrative (`text`) |
 
 **Not here:** no package, image, JAR or terminology of others is distributed with this repository or its releases. They are downloaded, or built from their source, on the machine of
 whoever runs the project, under their own licences. Whoever publishes an image or a package made with it distributes them, and has those licences to follow: among them
 LGPL for psycopg and the C library, MPL 2.0 for certifi, pathspec and the certificates, and the Artistic License or GPL for text-unidecode.
 
-**Known gap:** the page of dbt names a file with the licences of its libraries (`main.js.LICENSE.txt`) that dbt does not deliver with it.
+**The page of dbt:** `make docs-static` writes it on the machine of whoever runs it, and it is not in the repository since version 3.11.0. It has JavaScript and CSS libraries inside and names a
+file with their licences (`main.js.LICENSE.txt`) that dbt does not deliver. Whoever publishes the page has those notices to add. The versions before 3.11.0 have it.
 
 ## Apache License 2.0
 

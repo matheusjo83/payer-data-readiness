@@ -24,7 +24,10 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
-- **Newest, 2026-12-29, round 18, local and not pushed:** contract 3.2.0, which ties each decision to an architecture, a context and, if it rests on one, a condition that is enforced; and [the local context](../local-sandbox.md), defined and run whole.
+- **Newest, 2026-12-30, round 19, local and not pushed: branch `phase-13-candidate`,** from the documents of round 18. It is a *new candidate, not a frozen one*: it changes files that ask for a complete CI and both scale campaigns.
+  The [local context](../local-sandbox.md) starts from the repository (`make local-sandbox`), its Python has nothing of a distribution any more, and contract 3.3.0 reads what ran. The databases have the profile in Compose, and the CI and the campaign compare their images' content.
+  `fc6d630` stays as it is, with its CI and its campaigns, until the user decides.
+- **2026-12-29, round 18, local and not pushed:** contract 3.2.0, which ties each decision to an architecture, a context and, if it rests on one, a condition that is enforced; and [the local context](../local-sandbox.md), defined and run whole.
   Only light files changed: the frozen SHA and its campaign still count. The program that starts that context, and its profile, are in the private evidence: putting them here asks for a new candidate ([backlog](../backlog.md#found-along-the-way)).
 - **Round 17:** the candidate is `fc6d6302bb73bbcdeaa1c2f5057b9533cb4c9411`, with a complete CI all green (run 52654980286) and both scale campaigns done, with [one accepted deviation](../phase-13-approval.md#result-of-the-two-campaigns-2026-12-29).
   What is left is for the user: the identities, the decisions, the exceptions, PyArrow at level P3 and the digest of the final result. Later commits here are documents only and are not pushed. The scale evidence on GitHub expires on 2027-03-30.
@@ -49,7 +52,7 @@ Priorities the user set for the next session (2026-12-27), in this order:
 4. The longest way of the CI: 23.6 minutes, for a goal of 20.
 5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
    a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
-6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.2.0). No artifact is approved, and `trust.json` is empty.
+6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.3.0). No artifact is approved, and `trust.json` is empty.
 7. The scale campaign is [prepared](../phase-13-approval.md#the-control-and-the-candidate): a control with DuckDB 1.5.6 and then the candidate. Neither was started.
 8. **Done here:** twelve packages are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
    `make fhir-up` and the CI do it by themselves. Airflow is outside the baseline (`security/baseline.json`).

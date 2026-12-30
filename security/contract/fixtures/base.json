@@ -3,7 +3,7 @@
  "now": "2030-01-02T12:00:00Z",
  "execution": "run-1",
  "trust": {
-  "contract_version": "3.2.0",
+  "contract_version": "3.3.0",
   "identities": [
    {
     "level": "P1",
@@ -94,7 +94,7 @@
  },
  "documents": {
   "inventory": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "artifacts": [
     {
      "name": "engine",
@@ -345,7 +345,7 @@
    ]
   },
   "scans": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "scans": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -477,7 +477,7 @@
    ]
   },
   "kev": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "source": "https://catalog.example.invalid",
    "catalog_version": "1",
    "retrieved_at": "2030-01-02T06:00:00Z",
@@ -488,7 +488,7 @@
    ]
   },
   "provenance": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "records": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -601,7 +601,7 @@
    ]
   },
   "decisions": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "decisions": [
     {
      "id": "d-1",
@@ -627,7 +627,8 @@
        "6666666666666666666666666666666666666666666666666666666666666666",
        "7777777777777777777777777777777777777777777777777777777777777777"
       ]
-     }
+     },
+     "severity": "critical"
     },
     {
      "id": "d-2",
@@ -649,12 +650,13 @@
      "while_latest": {
       "artifact": "engine",
       "version": "1.0.0"
-     }
+     },
+     "severity": "critical"
     }
    ]
   },
   "exceptions": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "exceptions": [
     {
      "id": "e-1",
@@ -678,12 +680,14 @@
      "while_latest": {
       "artifact": "engine",
       "version": "1.0.0"
-     }
+     },
+     "severity": "high",
+     "premise": "isolated"
     }
    ]
   },
   "p3_approvals": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "approvals": [
     {
      "id": "p3-1",
@@ -718,7 +722,7 @@
    ]
   },
   "executions": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "records": [
     {
      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -763,7 +767,7 @@
    ]
   },
   "publications": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "records": [
     {
      "artifact": "library",
@@ -784,7 +788,7 @@
    ]
   },
   "evidence": {
-   "contract_version": "3.2.0",
+   "contract_version": "3.3.0",
    "records": [
     {
      "id": "ev-package",
@@ -984,5 +988,31 @@
    ]
   }
  },
- "context": "synthetic-runner"
+ "context": "synthetic-runner",
+ "runs": [
+  {
+   "context": "synthetic-runner",
+   "finished_at": "2030-01-02T06:00:00Z",
+   "configuration_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+   "complete": true,
+   "containers": [
+    {
+     "image_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+     "architecture": "amd64",
+     "conditions": [
+      "no-new-threads"
+     ],
+     "isolated": true
+    },
+    {
+     "image_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+     "architecture": "amd64",
+     "conditions": [
+      "no-new-threads"
+     ],
+     "isolated": true
+    }
+   ]
+  }
+ ]
 }
