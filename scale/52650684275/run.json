@@ -1,0 +1,72 @@
+{
+  "artifacts": [
+    {
+      "archived": true,
+      "created_at": "2026-12-30T01:00:35Z",
+      "digest": "sha256:0e801f7a3fad3a34d9050dbea5350a528be341c37b96af79ebf6e12ee4b16628",
+      "expires_at": "2026-12-31T01:00:33Z",
+      "file": "ci-inputs.zip",
+      "id": 18199456490,
+      "name": "ci-inputs",
+      "size_in_bytes": 10783326
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-30T01:24:26Z",
+      "digest": "sha256:93fa76d66d327a06acda9b4dc76050307130509557524783e8515addf450c752",
+      "expires_at": "2027-03-30T01:00:11Z",
+      "file": "scale-evidence.zip",
+      "id": 18199484039,
+      "name": "scale-evidence",
+      "size_in_bytes": 8134306
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-30T01:15:11Z",
+      "digest": "sha256:4901c86c142d546734b02f33dd9afb46487c3cbc48fa54734c7ea8d94ac06a5d",
+      "expires_at": "2027-03-30T01:00:11Z",
+      "file": "scale-results-10x.zip",
+      "id": 18198534275,
+      "name": "scale-results-10x",
+      "size_in_bytes": 3898546
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-30T01:13:18Z",
+      "digest": "sha256:4cabb7ed98aaa7ade5536d792d60f0331a17873053c2dff8f63fe3019fb8574f",
+      "expires_at": "2027-03-30T01:00:11Z",
+      "file": "scale-results-1x.zip",
+      "id": 18199233373,
+      "name": "scale-results-1x",
+      "size_in_bytes": 719232
+    },
+    {
+      "archived": true,
+      "created_at": "2026-12-30T01:23:59Z",
+      "digest": "sha256:43ff07c1e9cc201301e74362a6e0d465fa6d7038d97ffae8e24c24c458606056",
+      "expires_at": "2027-03-30T01:00:11Z",
+      "file": "scale-results-30x.zip",
+      "id": 18201130950,
+      "name": "scale-results-30x",
+      "size_in_bytes": 11368333
+    }
+  ],
+  "kind": "scale",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-30T01:00:09Z",
+    "event": "workflow_dispatch",
+    "head_branch": "phase-13-integration",
+    "head_sha": "fc6d6302bb73bbcdeaa1c2f5057b9533cb4c9411",
+    "html_url": "https://github.com/matheusjo83/payer-data-readiness/actions/runs/52650684275",
+    "id": 52650684275,
+    "name": "Scale benchmark",
+    "path": ".github/workflows/scale.yml",
+    "run_attempt": 1,
+    "run_number": 74,
+    "run_started_at": "2026-12-30T01:00:09Z",
+    "status": "completed",
+    "updated_at": "2026-12-30T01:24:29Z"
+  },
+  "snapshot": "snapshots.json"
+}
