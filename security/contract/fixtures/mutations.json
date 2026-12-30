@@ -2499,6 +2499,18 @@
    "replace": "for sha256 in sorted(files.keys()):"
   },
   {
+   "id": "O40",
+   "file": "observe.py",
+   "find": "\"\".join(f\"|{re.escape(f)}\" for f in FOLDERS)",
+   "replace": "\"\".join(f\"|{re.escape(f)}\" for f in ())"
+  },
+  {
+   "id": "O41",
+   "file": "observe.py",
+   "find": "for k in (\"marks\", \"folders\"))",
+   "replace": "for k in (\"marks\", \"about\"))"
+  },
+  {
    "id": "T01",
    "file": "policy.py",
    "find": "files = (\"policy.py\", \"observe.py\", \"marks.json\", ",

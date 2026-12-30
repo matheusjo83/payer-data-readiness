@@ -1,5 +1,6 @@
 {
- "about": "Texts that only one library leaves in machine code, and, where it writes its version too, how. What is not here is not found by it.",
+ "about": "Texts that only one library leaves in machine code, and, where it writes its version too, how. What is not here is not found by it. And folders whose files are from elsewhere, where nothing in their name says so.",
+ "folders": ["ctypes/macholib", "usr/lib/locale"],
  "marks": {
   "abseil": {
    "text": "4absl"

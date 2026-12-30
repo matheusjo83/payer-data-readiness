@@ -131,6 +131,10 @@ class ObserveTests(unittest.TestCase):
         changed = self.read(zipped(**{"p/_vendor/one/a.py": b"9", "p/_vendor/b.py": b"2"}))["files"][0]
         self.assertNotEqual(changed["sha256"], next(f for f in seen["files"] if f["path"] == "p/_vendor/")["sha256"])
 
+    def test_a_folder_that_is_known_to_be_from_elsewhere(self):
+        seen = self.read(zipped(**{"python/lib/ctypes/macholib/dyld.py": b"1", "usr/lib/locale/en/LC_CTYPE": b"2", "usr/lib/locales/x": b"3", "my-usr/lib/locale-x/y": b"4"}))
+        self.assertEqual({f["path"]: f["kind"] for f in seen["files"]}, dict.fromkeys(("python/lib/ctypes/macholib/", "usr/lib/locale/"), "vendored"))
+
     def test_compressed_files_are_looked_into(self):
         sbom = zipped(**{"x.dist-info/METADATA": META})
         self.assertEqual(self.names(**{"p/data.zip": sbom, "p/more.tar.gz": tarred(**{"js/vega@5.31.0": b"x"}), "p/lib.so.gz": gzip.compress(ELF + b"ares_init_options")}),

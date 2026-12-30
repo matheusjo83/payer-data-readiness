@@ -7,7 +7,7 @@ An inventory is written by somebody, with the lists that they had. This reads th
   names   what names itself: the metadata of Python packages, embedded SBOMs, lists of vendored packages, Java's pom.properties,
           the installed packages of an image, JavaScript files and banners with a version, paths of Rust's libraries, and, in machine
           code, texts that only one library leaves (marks.json)
-  files   what has to be looked at by other means: machine code, Java, JavaScript, archives, directories of vendored code. Each
+  files   what has to be looked at by other means: machine code, Java, JavaScript, archives, directories of vendored code or data. Each
           has to be explained in the content record, with the components it has or the reason why it has none
 
 It finds what it knows how to read. Nothing here shows that a file has nothing else: a library without a mark, linked into another,
@@ -27,10 +27,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MARKS = json.loads((HERE / "marks.json").read_text())["marks"]
+MARKS, FOLDERS = (json.loads((HERE / "marks.json").read_text())[k] for k in ("marks", "folders"))
 MOST, DEPTH = 6 * 2**30, 3       # bytes read of one artifact, and archives inside archives
 NATIVE = (b"\x7fELF", b"MZ", b"!<arch>\n", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
-VENDORED = re.compile(r"(?:^|.*/)(?:_?vendor(?:ed)?|third_party|_?extern(?:al)?)(?=/)")
+VENDORED = re.compile(r"(?:^|.*/)(?:_?vendor(?:ed)?|third_party|_?extern(?:al)?" + "".join(f"|{re.escape(f)}" for f in FOLDERS) + ")(?=/)")
 RUST = re.compile(rb"[/\\]([A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z][A-Za-z0-9_]*)*)-(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.+-]+)?)[/\\]src[/\\]")
 BANNER = re.compile(r"/\*!?[\s*]*(?:@license\s+)?@?([A-Za-z][\w./-]*?)(?:\.js|JS)?\s+[vV]?(\d+\.\d+\.\d+[\w.-]*)")
 AT_VERSION = re.compile(r"(?:^|/)(@?[A-Za-z][\w.-]*)@(\d[\w.-]*?)(?:\.min)?(?:\.m?js)?$")
