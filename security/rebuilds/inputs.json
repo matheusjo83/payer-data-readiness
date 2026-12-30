@@ -153,10 +153,10 @@
    "origin": "Debian 13's package, to build PostgreSQL's client library"
   },
   "openssl-3": {
-   "url": "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-3.6.5",
-   "file": "openssl-3.6.5.tar.gz",
-   "sha256": "f3091b7ccb41a11d877b7406b7afc9dd9c5003d299c6bb33cff882127bc06c91",
-   "origin": "OpenSSL's repository at the version's tag, for DuckDB's PostgreSQL extension: the series its authors build with"
+   "url": "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-3.5.10",
+   "file": "openssl-3.5.10.tar.gz",
+   "sha256": "e828336126e9435ae3a2e066efc0b1c9126a3bfe253454d34d2571d998cac8c1",
+   "origin": "OpenSSL's repository at the version's tag, for DuckDB's PostgreSQL extension: the long-term series, supported until 2030-04-08"
   },
   "openssl-4": {
    "url": "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-4.1.1",
@@ -256,6 +256,38 @@
    "file": "jakartaee-migration-1.0.13-shaded.jar",
    "sha256": "9bab60b247930663924d3abb8332922229da766d60cfd6b8d251a4668771e708",
    "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "hatchling": {
+   "pypi": "hatchling==1.33.0",
+   "file": "hatchling-1.33.0-py3-none-any.whl",
+   "sha256": "415290b84f464d2884303fca8974d38e7b85579069fab02a15db0828fbb1446d"
+  },
+  "pluggy": {
+   "pypi": "pluggy==1.7.0",
+   "file": "pluggy-1.7.0-py3-none-any.whl",
+   "sha256": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+  },
+  "trove-classifiers": {
+   "pypi": "trove-classifiers==2026.9.21.13",
+   "file": "trove_classifiers-2026.9.21.13-py3-none-any.whl",
+   "sha256": "8b1ff4f9c191b1040b71c37f1e445ab99732911e3cd91de52838453a854d7a17"
+  },
+  "tomlkit": {
+   "pypi": "tomlkit==0.15.3",
+   "file": "tomlkit-0.15.3-py3-none-any.whl",
+   "sha256": "a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1"
+  },
+  "dbt-core": {
+   "pypi": "dbt-core==1.12.5",
+   "file": "dbt_core-1.12.5.tar.gz",
+   "sha256": "f17f662aed7b6a8b0d267ecf07448ad1ec03edf147a52abbdf5ee48d25999bb6",
+   "origin": "The authors' source on PyPI. All its files but PKG-INFO are in their repository at the tag v1.12.5, commit 7f78d7b6aa3a88e5efa6dd92753e4983d92aeba4"
+  },
+  "splink": {
+   "pypi": "splink==5.0.0",
+   "file": "splink-5.0.0.tar.gz",
+   "sha256": "389dfc2669b08889324571d5ef19a068bc8901e3a6ea1cc5c23af95fbe021177",
+   "origin": "The authors' source on PyPI. All its files but PKG-INFO are in their repository at the tag v5.0.0, commit d07960fe9a7e94f08ddb5cdb389ad210de9307ed"
   }
  },
  "packages": {
@@ -326,6 +358,26 @@
    "rust",
    "libffi"
   ],
+  "dbt-core": [
+   "dbt-core",
+   "hatchling",
+   "pluggy",
+   "tomlkit",
+   "trove-classifiers",
+   "pathspec",
+   "packaging",
+   "wheel"
+  ],
+  "splink": [
+   "splink",
+   "hatchling",
+   "pluggy",
+   "tomlkit",
+   "trove-classifiers",
+   "pathspec",
+   "packaging",
+   "wheel"
+  ],
   "duckdb": [
    "duckdb",
    "duckdb-engine",
@@ -361,5 +413,49 @@
     "jakartaee-migration"
    ]
   }
+ },
+ "left_out": {
+  "dbt-core": [
+   {
+    "why": "The page that `dbt docs` writes: one HTML file with the JavaScript libraries it needs compiled into it. It is for a browser, and no step of the pipeline writes or opens it.",
+    "paths": [
+     "dbt/task/docs/index.html"
+    ]
+   }
+  ],
+  "splink": [
+   {
+    "why": "JavaScript libraries that Splink writes into its interactive pages. They are for a browser, and no step of the pipeline makes such a page.",
+    "paths": [
+     "splink/internals/files/external_js/d3@7.8.5",
+     "splink/internals/files/external_js/stdlib.js@5.8.3",
+     "splink/internals/files/external_js/vega-embed@6.20.2",
+     "splink/internals/files/external_js/vega-lite@5.2.0",
+     "splink/internals/files/external_js/vega@5.31.0",
+     "splink/internals/files/labelling_tool/slt.js",
+     "splink/internals/files/splink_vis_utils/splink_vis_utils.js"
+    ]
+   },
+   {
+    "why": "The templates and styles of the same pages: without the libraries they show nothing.",
+    "paths": [
+     "splink/internals/files/labelling_tool/template.html",
+     "splink/internals/files/splink_cluster_studio/cluster_template.html",
+     "splink/internals/files/splink_cluster_studio/custom.css",
+     "splink/internals/files/splink_comparison_viewer/custom.css",
+     "splink/internals/files/splink_comparison_viewer/template.html",
+     "splink/internals/files/templates/chart_fragment.html",
+     "splink/internals/files/templates/single_chart_template.html"
+    ]
+   },
+   {
+    "why": "Functions in Java for Apache Spark, which is neither used nor installed.",
+    "paths": [
+     "splink/internals/files/spark_jars/scala-udf-similarity-0.1.2_spark3.x.jar",
+     "splink/internals/files/spark_jars/scala-udf-similarity-0.2.0_spark4.x.jar",
+     "splink/internals/files/spark_jars/scala-udf-similarity-0.2.1_spark4.x.jar"
+    ]
+   }
+  ]
  }
 }

@@ -105,6 +105,11 @@ case "$package" in
     python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall('cldr/cldr-47')" "$(file cldr)"
     quiet python scripts/import_cldr.py -f cldr/cldr-47/common
     wheel ;;
+  dbt-core|splink)
+    # Without the files for a browser and for Java, which nothing here opens (inputs.json, left_out). The result says in itself that it is this project's.
+    python /recipe/leave_out.py source "$package" "$work"
+    wheel
+    python /recipe/leave_out.py mark "$package" /out/*.whl ;;
   rapidfuzz)
     export CXXFLAGS="$CFLAGS" CMAKE_BUILD_PARALLEL_LEVEL=$heavy CMAKE_GENERATOR=Ninja SKBUILD_BUILD_DIR=/tmp/skbuild RAPIDFUZZ_BUILD_EXTENSION=1
     export CFLAGS="$CFLAGS -ffile-prefix-map=/tmp/skbuild=." CXXFLAGS="$CXXFLAGS -ffile-prefix-map=/tmp/skbuild=."
@@ -131,8 +136,8 @@ case "$package" in
     echo "openssl v4.1.1|Apache-2.0" >> /out/libraries.txt ;;
   duckdb)
     # Its authors' engine, with DuckLake and the PostgreSQL extension inside the package: nothing is downloaded later, and nothing is
-    # loaded from a file. The versions are those that DuckDB 2.0.1 names; OpenSSL and libpq are the last
-    # corrections of the same series.
+    # loaded from a file. The versions are those that DuckDB 2.0.1 names, but for two: libpq is the last correction of the same series,
+    # and OpenSSL is of the long-term series 3.5, because 3.6, which DuckDB names, has no support since 2026-11-01.
     openssl openssl-3
     for name in bison flex m4; do dpkg-deb -x "$(file $name)" /tmp/debian; done
     export PATH=/tmp/debian/usr/bin:$PATH BISON_PKGDATADIR=/tmp/debian/usr/share/bison M4=/tmp/debian/usr/bin/m4
@@ -185,7 +190,7 @@ linked = duckdb.sql(\"SELECT extension_name FROM duckdb_extensions() WHERE insta
 assert {'ducklake', 'postgres_scanner', 'parquet', 'icu', 'json'} <= {name for name, in linked}, linked"
     # Those put in here, and those that DuckDB's authors keep in their own source and compile in.
     printf '%s\n' "croaring v4.7.1|Apache-2.0 OR MIT" "duckdb-postgres 8b9d0bbe|MIT" "ducklake 08089b16|MIT" "libpq v18.7|PostgreSQL" \
-      "nanobind v3.1.0|BSD-3-Clause" "openssl v3.6.5|Apache-2.0" \
+      "nanobind v3.1.0|BSD-3-Clause" "openssl v3.5.10|Apache-2.0" \
       "brotli v1.1.0|MIT" "cpp-httplib v0.53.1|MIT" "fmt v6.1.2|MIT" "jemalloc v5.3.0-196|BSD-2-Clause" "lz4 v1.9.4|BSD-2-Clause" "mbedtls v3.6.7|Apache-2.0 OR GPL-2.0-or-later" \
       "miniz v10.0.3|MIT" "utf8proc v2.9.0|MIT" "yyjson v0.9.0|MIT" "zstd v1.5.6|BSD-3-Clause OR GPL-2.0-only" > /out/libraries.txt
     # Of these the source says no version.

@@ -4,6 +4,7 @@ tools/*.jar
 
 # Python
 .venv/
+.venv-docs/
 __pycache__/
 *.pyc
 

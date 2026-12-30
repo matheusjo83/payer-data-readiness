@@ -2,8 +2,8 @@
 # on x86-64 Linux. Installed with `pip install --no-deps --require-hashes`, so nothing else comes along.
 # Left out on purpose: dbt-core-experimental-parser, a native program that dbt-core asks for and uses only
 # with USE_V2_PARSER. scripts/test_ci_supply.py compares this file with requirements.txt.
-# The twelve packages of security/rebuilds/manifest.json are built by this project from their authors' source, because no published file
-# has a proof of its build: `make wheels` puts them in data/wheels, for --find-links data/wheels/index.html. DuckDB is one of them, with
+# The fourteen packages of security/rebuilds/manifest.json are built by this project from their authors' source: twelve because no published file
+# has a proof of its build, dbt-core and splink to leave out files for a browser and for Java. `make wheels` puts them in data/wheels, for --find-links data/wheels/index.html. DuckDB is one of them, with
 # its two extensions inside. protobuf and charset-normalizer are their authors' packages without native code. psycopg uses the system's
 # libpq, not psycopg-binary.
 agate==1.9.1 --hash=sha256:1cf329510b3dde07c4ad1740b7587c9c679abc3dcd92bb1107eabc10c2e03c50
@@ -19,7 +19,7 @@ cryptography==51.0.1 --hash=sha256:bc11bb7acd0de3f0be47e76354a04dcf3ec2e4dc8a0a2
 daff==1.4.2 --hash=sha256:88981a21d065e4378b5c4bd40b975dbfdea9b7ff540071f3bb5e20cc8b3590b5
 dbt-adapters==1.24.5 --hash=sha256:32345118b921160722a13f12c3e369b9d59a0fb8fb9b3297e29d8cd53f973411
 dbt-common==1.39.0 --hash=sha256:30d63490b9ef2aad6f469ec841fb758430fcb1d997b79ff3df36fcb7b79a241f
-dbt-core==1.12.5 --hash=sha256:77661a8c9ee1d1ec7a8ed904d15a0937289d12ba6fd2d86d6f36d3eea735ce3d
+dbt-core==1.12.5 --hash=sha256:8e1c56c81fbf14f2a0385072d7b241d005604592fdba6e55790f4eb189496830
 dbt-duckdb==1.11.0 --hash=sha256:bac8c77771de890efa1af5b003af7c74de50c5ef67dba5891894e78348f7091b
 dbt-extractor==0.6.0 --hash=sha256:dfd56ad2526121bb4d1b6160dfea12df1d457fa34dadde409775d454bd5cbdc1
 dbt-protos==1.0.565 --hash=sha256:130a8333fcd644ba1f00c8377e8f8013b28cca696a6af56037feb55a011f964c
@@ -62,7 +62,7 @@ requests==2.34.2 --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1
 rpds-py==2026.12.2 --hash=sha256:a69b78c69c0bce86d03f7813f7983a2e7b6629aa31459ed41956140004768cf1
 six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
 snowplow-tracker==1.1.0 --hash=sha256:24ea32ddac9cca547421bf9ab162f5f33c00711c6ef118ad5f78093cee962224
-splink==5.0.0 --hash=sha256:4b4b99a9d9d59f313a6bee766832d5632d33ff39083d153f5e9a5ab505325a1c
+splink==5.0.0 --hash=sha256:19a71d71af5e566ac8cc7f0c408c97441253b1f6df5de730c623332cde3e9d0c
 sqlglot==30.20.0 --hash=sha256:886fd92eba9bf944dee97164b16760f21576a7f55ef4a9211337903442e8aded
 sqlparse==0.6.1 --hash=sha256:3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f
 tabulate==0.10.0 --hash=sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3

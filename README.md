@@ -144,6 +144,7 @@ make review    # optional: work the identity review queue as a simulated reviewe
 make coverage  # documentation and test coverage of the dbt models
 make docs      # browse models and the lineage graph
 make docs-static  # write the dbt docs as one static page (dbt/static_index.html, not kept in the repository)
+                  # both are experimental and use an environment of their own, outside the baseline (dbt_docs/README.md)
 make local-sandbox  # the whole pipeline in a closed context, without network (docs/local-sandbox.md)
 ```
 

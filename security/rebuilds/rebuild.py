@@ -164,8 +164,8 @@ def members(wheel: Path, place: str) -> dict[str, bytes]:
 
 
 def recipe() -> str:
-    """One digest for what decides the result: the inputs and the two programs."""
-    return hashlib.sha256("".join(digest(HERE / n) for n in ("inputs.json", "build.sh", "rebuild.py")).encode()).hexdigest()
+    """One digest for what decides the result: the inputs and the three programs."""
+    return hashlib.sha256("".join(digest(HERE / n) for n in ("inputs.json", "build.sh", "leave_out.py", "rebuild.py")).encode()).hexdigest()
 
 
 def prove(report: Path | None, keep: Path | None, packages: tuple = PACKAGES + PROOFS) -> int:

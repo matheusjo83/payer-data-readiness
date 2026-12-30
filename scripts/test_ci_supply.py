@@ -525,6 +525,19 @@ class Isolation(unittest.TestCase):
         for name, same, version in changed:
             self.assertEqual((same, version), (name, locked[name]))
 
+    def test_dbts_page_is_apart(self):
+        """Its libraries are nobody's to update here. What this project installs has no such page, and only the two targets that say so use the other."""
+        docs, lock = campaign_gate.locked(ROOT / "dbt_docs/requirements.lock"), campaign_gate.locked()
+        self.assertEqual(docs, {"dbt-core": lock["dbt-core"]})
+        self.assertNotIn(re.search(r"sha256:(\w+)", (ROOT / "dbt_docs/requirements.lock").read_text())[1], (ROOT / "requirements.lock").read_text())
+        listed = subprocess.run(["git", "ls-files", ".github", "scripts", "ingestion", "airflow", "fhir", "local_sandbox", "legacy_db", "dashboard", "docker-compose*.yml", "Makefile"],
+                                cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        using = [p for p in listed if p != "scripts/test_ci_supply.py" and re.search(r"venv-docs|dbt_docs/requirements|docs (?:generate|serve)\b(?!`)", (ROOT / p).read_text(errors="ignore"))]
+        self.assertEqual(using, ["Makefile"])
+        rules = dict(re.findall(r"(?m)^([\w-]+):([^\n]*(?:\n\t[^\n]*)*)", (ROOT / "Makefile").read_text()))
+        self.assertEqual({t for t, rule in rules.items() if "venv-docs" in rule or "docs-env" in rule}, {"docs-env", "docs", "docs-static"})
+        self.assertIn("--host 127.0.0.1", rules["docs"])
+
     def test_the_images_that_run(self):
         """No shell but the databases', no package manager: on a base with a signed statement of its build, or HAPI's on Java's. No image runs as root."""
         attested = "cgr.dev/chainguard/glibc-dynamic@sha256:"
@@ -690,7 +703,7 @@ class Baseline(unittest.TestCase):
 
     def test_every_service_and_lock_has_one_place(self):
         self.assertEqual(sorted(self.core["services"] + [s for a in self.apart for s in a["services"]] + self.out), sorted(COMPOSE))
-        self.assertEqual(sorted(self.scope["locks"]), sorted(str(p.relative_to(ROOT)) for p in ROOT.glob("**/requirements.lock")
+        self.assertEqual(sorted(self.scope["locks"] + [o["lock"] for o in self.scope["left_out"] if "lock" in o]), sorted(str(p.relative_to(ROOT)) for p in ROOT.glob("**/requirements.lock")
                                                              if not {"data", ".venv"} & set(p.relative_to(ROOT).parts)))
         self.assertEqual(sorted(self.core["locks"] + [l for a in self.apart for l in a["locks"]]), sorted(self.scope["locks"]))
 
@@ -776,6 +789,49 @@ class Rebuilds(unittest.TestCase):
         self.assertRegex(self.rebuild.INPUTS["proofs"]["tomcat"]["image"], r"@sha256:[0-9a-f]{64}$")
         version = re.search(r"apache-tomcat-([\d.]+)-src", self.rebuild.INPUTS["files"]["tomcat"]["file"])[1]
         self.assertEqual(len(re.findall(rf"tomcat-embed-(?:core|el|websocket)-{re.escape(version)}\.jar", (ROOT / "fhir/hapi/Dockerfile").read_text())), 3)
+
+    def test_what_is_left_out_of_a_package(self):
+        """Exactly what is listed, each path with its reason, the notices kept, and the result says whose it is."""
+        import leave_out
+        self.assertEqual(set(self.rebuild.INPUTS["left_out"]), {"dbt-core", "splink"})
+        for package in self.rebuild.INPUTS["left_out"]:
+            paths = leave_out.listed(package)
+            self.assertTrue(paths and all(paths.values()))
+            self.assertFalse([p for p in paths if re.search(r"(?i)licen[cs]e|notice|\.py$|\.json$", p)], "neither notices nor code of the package")
+            self.assertEqual(leave_out.remaining(paths), sorted(paths), "only files for a browser or for Java")
+            self.assertIn(f"-{leave_out.BUILD}-", self.wheels[package]["file"])
+        self.assertEqual(leave_out.remaining(["a.py", "x/y.JS", "x/d3@7.8.5", "a@b/c.json", "LICENSE", "p.jar"]), ["p.jar", "x/d3@7.8.5", "x/y.JS"])
+        with tempfile.TemporaryDirectory() as temp, patch.object(leave_out, "listed", return_value={"p/a.js": "why"}):
+            top = Path(temp)
+            (top / "p").mkdir()
+            with self.assertRaises(FileNotFoundError):      # what is listed has to be there
+                leave_out.source("x", top)
+            for name in ("a.js", "code.py", "LICENSE"):
+                (top / "p" / name).write_text("x")
+            leave_out.source("x", top)
+            self.assertEqual(sorted(p.name for p in (top / "p").iterdir()), ["LICENSE", "code.py"])
+            for name in ("a.js", "new.html"):
+                (top / "p" / name).write_text("x")
+            with self.assertRaisesRegex(SystemExit, "new.html"):
+                leave_out.source("x", top)
+
+    def test_the_record_of_a_package_is_checked(self):
+        import base64
+        import leave_out
+
+        def check(files, rows=None):
+            def row(n, d):
+                return f"{n},sha256={base64.urlsafe_b64encode(hashlib.sha256(d).digest()).rstrip(b'=').decode()},{len(d)}"
+            record = "\n".join([*(rows or [row(n, d) for n, d in files.items()]), "p.dist-info/RECORD,,"])
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                for n, d in (files | {"p.dist-info/RECORD": record.encode()}).items():
+                    z.writestr(n, d)
+            leave_out.check(zipfile.ZipFile(out))
+        check({"p.py": b"x"})
+        for files, rows, why in (({"p.py": b"x"}, ["p.py,sha256=AAAA,1"], "not what RECORD says"), ({"p.py": b"x", "q.py": b"y"}, ["p.py,,"], "differ"), ({"p.js": b"x"}, None, "stayed")):
+            with self.assertRaisesRegex(SystemExit, why):
+                check(files, rows)
 
     def test_the_build_has_no_network(self):
         with patch.object(subprocess, "run") as run, tempfile.TemporaryDirectory() as temp:

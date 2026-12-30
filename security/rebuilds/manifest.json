@@ -262,6 +262,18 @@
     "openssl v4.1.1|Apache-2.0"
    ]
   },
+  "dbt-core": {
+   "file": "dbt_core-1.12.5-1pdr-py3-none-any.whl",
+   "sha256": "8e1c56c81fbf14f2a0385072d7b241d005604592fdba6e55790f4eb189496830",
+   "license": "Apache-2.0",
+   "about": "Without its documentation page. Which files are left out, and why: inputs.json, left_out, and PROJECT_BUILD.json inside the package."
+  },
+  "splink": {
+   "file": "splink-5.0.0-1pdr-py3-none-any.whl",
+   "sha256": "19a71d71af5e566ac8cc7f0c408c97441253b1f6df5de730c623332cde3e9d0c",
+   "license": "MIT",
+   "about": "Without the files of its charts and dashboards for a browser and without its Java archives for Spark. Which, and why: inputs.json, left_out, and PROJECT_BUILD.json inside the package."
+  },
   "duckdb": {
    "file": "duckdb-2.0.1-cp312-abi3-linux_x86_64.whl",
    "sha256": "3abcd772eb3172111046853beeee746f84f05db5afef29dc3b292ad974643539",
