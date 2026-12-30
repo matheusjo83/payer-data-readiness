@@ -171,7 +171,7 @@ security-contract-test: ## Test the security contract offline: schema, policy, a
 	$(PY) security/contract/test_scan.py
 	$(PY) security/contract/test_observe.py
 
-security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (1.5 minutes on 20 processors, more on fewer)
+security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (4.5 minutes on 20 processors, more on fewer)
 	$(PY) security/contract/mutation_check.py
 
 synthea-isolated: ## The canonical Synthea data, generated in a container without network and checked by digest (JAVA_HOME; needs Docker)

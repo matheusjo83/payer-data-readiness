@@ -15,7 +15,7 @@
 - Open the pull request as a **draft**: only the offline checks run, and `pipeline` fails on purpose.
   Marking it ready for review runs everything, with the scale benchmark at 1x, 10x and 30x.
 - Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
-  all offline, and `make security-contract-mutations` (1.5 minutes on 20 processors). All are in the job `offline` of the CI.
+  all offline, and `make security-contract-mutations` (4.5 minutes on 20 processors). All are in the job `offline` of the CI.
 - What was compared, how, and what was not: [equivalence matrix](../equivalence.md).
 - Evidence is in the user's local evidence directory, outside the repository.
 
@@ -24,7 +24,12 @@ purpose, and does not block it.
 
 ### Next, each with its own approval
 
-- **Newest, 2026-12-30, after the runs of round 20:** `8c081ab` has its complete CI, both scale campaigns ([result](../phase-13-approval.md#result-of-the-two-campaigns-of-the-new-candidate-2026-12-30)) and a complete CI all green that reads their evidence (52756749634).
+- **Newest, 2026-12-30, round 24:** `8c081ab` is **not to be released**: a complete look at what each file has inside found old browser libraries with critical findings in dbt-core and Splink. Its evidence stays as it is and does not pass to the new candidate.
+  The new one is on `phase-13-candidate`: dbt-core and Splink are built here without the files for a browser or for Java, the engine has OpenSSL 3.5 LTS, and contract 3.4.0 reads each file by itself instead of trusting the inventory.
+  Run whole in the [local context](../local-sandbox.md) and compared with `8c081ab` on the same inputs ([work log](WORK_LOG.md)). Authorized, once each and in this order: one push to `phase-13-integration`, a complete CI, the control and then the candidate campaign, and a CI that reads their evidence.
+  Nothing is signed. Signatures, approval of the digest, protection of `main`, merges, tag and release are the user's.
+  **Use this system's own Docker engine only.** Docker Desktop takes the socket when it starts, and is reserved for other work: check `docker info` first.
+- **2026-12-30, after the runs of round 20:** `8c081ab` has its complete CI, both scale campaigns ([result](../phase-13-approval.md#result-of-the-two-campaigns-of-the-new-candidate-2026-12-30)) and a complete CI all green that reads their evidence (52756749634).
   The first complete run stopped in one job, because the public terminology server did not answer, and only the failed jobs were run again. All the runs that were authorized are used. Commits after `8c081ab` are documents only and are not pushed.
   What is left is the user's: identities, decisions, exceptions, the P3 approval and the digest of the result. They have a date, and the scan and the KEV list have to be of the day.
   The engine has a series of OpenSSL whose support ended ([backlog](../backlog.md#found-along-the-way)).
@@ -60,9 +65,9 @@ Priorities the user set for the next session (2026-12-27), in this order:
 4. The longest way of the CI: 23.6 minutes, for a goal of 20.
 5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
    a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
-6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.3.0). No artifact is approved, and `trust.json` is empty.
+6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.4.0). No artifact is approved, and `trust.json` is empty.
 7. The scale campaign is [prepared](../phase-13-approval.md#the-control-and-the-candidate): a control with DuckDB 1.5.6 and then the candidate. Neither was started.
-8. **Done here:** twelve packages are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
+8. **Done here:** fourteen packages are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
    `make fhir-up` and the CI do it by themselves. Airflow is outside the baseline (`security/baseline.json`).
 9. Open, for the user: the critical items that are left (four in the FHIR servers' package and the known exploited one, all with evidence bound to the final files); exceptions for the high findings without a corrected version;
    the identities for `trust.json`; the approval of PyArrow at level P3. They stop the approval, not the push, the CI or the campaign.

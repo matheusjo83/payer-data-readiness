@@ -182,6 +182,8 @@ The double rounding goes to the [backlog](backlog.md#found-along-the-way). The m
 
 ### Result of the two campaigns of the new candidate (2026-12-30)
 
+**Of a candidate that was replaced.** Later on the same day `8c081ab` was found to have old browser libraries inside two packages, and is not to be released. What follows stays as the record of its runs. It is no evidence of the candidate after it, which needs its own.
+
 On `8c081aba5894241b25cbaef0af970f28a9e61e52`: control [52747467254](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52747467254) and candidate
 [52751918331](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52751918331), whole and isolated, with the same NDC directory. The gate refuses the control and accepts the candidate. **Within the criteria.**
 

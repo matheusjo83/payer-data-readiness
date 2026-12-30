@@ -616,7 +616,7 @@ component for the pipeline or a release.
 - **[The local context](../local-sandbox.md),** which no document defined, now has a definition, and ran whole with the project's two PostgreSQL images and the profile that refuses threads.
 - **A correction:** the earlier isolated run had the PostgreSQL of a Linux distribution, and not the project's images. The results are the same.
 - **Digest of an image's content,** with modes, owners, links and attributes: equal in two builds from nothing. The images of the CI and of the campaigns stay tied to it only by the recipe.
-- **Found, and open:** the system libraries that the pipeline's Python loads are [not in the inventory](../local-sandbox.md#the-system-under-python-is-not-evaluated). The user decides whether they are platform or have to come in.
+- **Found, and open:** the system libraries that the pipeline's Python loads are [not in the inventory](../local-sandbox.md). The user decides whether they are platform or have to come in.
 - Only light files changed since `fc6d630`, so its campaign still counts. Nothing was pushed. Not done: any approval, identity or exception.
 
 ## 2026-12-30 — Phase 13, round 19: the new candidate, local
@@ -659,3 +659,16 @@ component for the pipeline or a release.
 - **Contract:** not changed. Evaluated on the drafts, with uses that have to be refused, planted findings and dates before and after each end. Nothing is signed.
 - New guide: [evaluating the baseline yourself](../security-evaluation.md). The user accepted the reading of the memory limit ([result](../phase-13-approval.md#result-of-the-two-campaigns-of-the-new-candidate-2026-12-30)).
 - Not done: no push, no CI, no campaign, no image, no approval.
+
+## 2026-12-30 — Phase 13, round 24: the inventory is read from the files, and a new candidate
+
+- **Why a new candidate:** the inventory of `8c081ab` had what recipes and package lists said, and not all that the files have inside. A second look at every file found more than twice as many components, and critical findings in browser libraries inside dbt-core and Splink. No exception is allowed for those.
+- **dbt-core 1.12.5 and Splink 5.0.0** are built here from their authors' source without the files for a browser or for Java ([list and reasons](../../security/rebuilds/inputs.json)). Licences and notices stay. No line that computes is changed. The files are gone from the wheels and from the final image, looked for by name and by content, also inside archives, with the earlier image as the control.
+- **The engine** is built with OpenSSL 3.5.10, of the long-term series, in place of 3.6, whose support ended. Everything that had been read in the earlier file was read again in the new one.
+- **Proof:** the fourteen packages built twice on this system's own Docker engine. Ten are equal byte by byte. The four with Rust differ only in the name of the directory where they were built. A first try had run on Docker Desktop without being noticed. It does not count, and was repeated.
+- **Contract 3.4.0:** its own program reads each file, and the inventory has to explain everything that is seen. 177 tests; one complete campaign on the final version, 472 planted defects, all detected. That shows that the tests notice these defects, and not that nothing else can be missed.
+- **Local context, whole, against `8c081ab` on the same inputs and the same NDC directory:** 185 of 246 tables equal in everything, 61 different only in times, durations, positions in the log and identifiers of the run. dbt 402, 53 and 402 results, all equal. Identity pairs, scores and decisions are among the equal ones.
+- **A lost answer to a `COMMIT`:** the same behaviour and the same recovery with both engines.
+- **Report and dashboard:** 43 series, 15 benchmarks, 1,496 charts and 11,872 values compared, no difference. The report from the archive has the same bytes with either build of the packages.
+- **CI:** the job `offline` has 30 minutes in place of 15, because there are more planted defects. Nothing was taken out of it.
+- Not done yet when this was written: push, CI, campaigns. Nothing is signed.

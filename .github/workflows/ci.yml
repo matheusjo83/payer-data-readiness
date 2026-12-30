@@ -107,7 +107,7 @@ jobs:
   offline:
     needs: wheels
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30       # most of them for the planted defects: about 13 with 472 of them and 4 processors
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
