@@ -50,6 +50,15 @@ It leaves out times, the division in layers and the history. Two builds from not
 **Limit:** it was taken from the images of this context. Those of the twelve jobs of the CI and of the campaigns were not kept: what ties them to these is the recipe, whose files are
 compared by digest when they are built. That they were equal byte by byte is not shown.
 
+## The system under Python is not evaluated
+
+The pipeline's Python and its packages are in the inventory. What they load from the system is not: the C and C++ libraries, PostgreSQL's client library, and what that one needs
+(OpenSSL, Kerberos, LDAP, SASL, compression). Here it is 15 packages of the Linux distribution of the published Python image. In the CI it is the runner's system.
+
+- **An evaluation of the baseline says nothing about them.** The scanner has findings of High severity for some, none of them known to be exploited, and nobody has decided on them.
+- **The restriction on threads is PostgreSQL's only.** Python creates threads, so nothing decided about the C library of PostgreSQL's images holds for the one that Python uses.
+- To accept the system as part of the platform, like the kernel, or to bring it into the inventory, is a decision for the user.
+
 ## Whole run on 2026-12-29
 
 All 17 steps of the pipeline ended well in 77 seconds, with both images under the profile. Of the 1,579 looks at the processes of the two databases, none found one with two

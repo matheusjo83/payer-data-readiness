@@ -200,7 +200,7 @@ equivalence is explained in that file. A program that does not load is not a det
 
 ## Limits
 
-- A component missing from both the inventory and the SBOM is not noticed.
+- A component missing from both the inventory and the SBOM is not noticed. The system under the pipeline's Python is one today ([what it is](../local-sandbox.md#the-system-under-python-is-not-evaluated)).
 - The verifier's answer is as good as the program and the trusted keys it uses, which the evaluation
   does not check. The scanner's digest is checked against the one given by whoever runs it.
 - The time of the KEV snapshot and what the evidence says are stated by the documents. Evidence has a

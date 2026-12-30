@@ -616,4 +616,5 @@ component for the pipeline or a release.
 - **[The local context](../local-sandbox.md),** which no document defined, now has a definition, and ran whole with the project's two PostgreSQL images and the profile that refuses threads.
 - **A correction:** the earlier isolated run had the PostgreSQL of a Linux distribution, and not the project's images. The results are the same.
 - **Digest of an image's content,** with modes, owners, links and attributes: equal in two builds from nothing. The images of the CI and of the campaigns stay tied to it only by the recipe.
+- **Found, and open:** the system libraries that the pipeline's Python loads are [not in the inventory](../local-sandbox.md#the-system-under-python-is-not-evaluated). The user decides whether they are platform or have to come in.
 - Only light files changed since `fc6d630`, so its campaign still counts. Nothing was pushed. Not done: any approval, identity or exception.
