@@ -352,4 +352,4 @@ Matheus Julio de Oliveira, data engineering specialist focused on data platform 
 
 ## License
 
-MIT
+MIT. Some files come from others and keep their terms: [third-party notices](THIRD_PARTY_NOTICES.md).
