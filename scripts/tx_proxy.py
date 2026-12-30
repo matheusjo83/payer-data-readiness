@@ -18,6 +18,7 @@ import http.client
 import http.server
 import json
 import os
+import random
 import re
 import socket
 import socketserver
@@ -35,7 +36,9 @@ BASE = "/r4"
 SERVER = f"https://{HOST}"                 # what the reports name
 LOCAL = f"http://127.0.0.1:8080{BASE}"     # what the validator is given
 MOST_REQUEST, MOST_ANSWER = 32 * 2**20, 64 * 2**20
-SECONDS, WAITS = 60, (1, 4)
+# A question is asked again a few times, with waits that grow and vary, and never for longer than LONGEST. Without an answer after
+# that it is `unavailable`, which fails the validation: nothing is taken as checked.
+SECONDS, WAITS, LONGEST = 60, (1, 4, 10), 120
 AGENT = "fhir-validator"
 
 # What may follow each operation: names, and the form of their values. A definition is looked for by its canonical URL.
@@ -225,7 +228,7 @@ class Upstream(threading.local):
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version, sys_version = "tx-proxy", ""
-    upstream, lock, waits, log, taken = Upstream(), threading.Lock(), WAITS, None, False
+    upstream, lock, waits, longest, log, taken = Upstream(), threading.Lock(), WAITS, LONGEST, None, False
 
     def address_string(self):
         return "validator"
@@ -265,7 +268,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                    **({"Content-Type": "application/fhir+json"} if body is not None else {}),
                    **{h: v for h in HEADERS if (v := self.headers.get(h)) and re.fullmatch(r"[\w.-]{1,100}", v)}}
         data = json.dumps(body).encode() if body is not None else None
-        started, why = time.monotonic(), None
+        started, why, since = time.monotonic(), None, round(time.time(), 3)
         for wait in (*self.waits, None):
             try:
                 status, said, answer = self.upstream.ask(method, target, data, headers)
@@ -274,13 +277,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 why = f"status {status}"
             except (OSError, http.client.HTTPException) as e:
                 why = type(e).__name__
-            if wait is None:
-                self.record(operation, "unavailable", why=why, codes=len(asked(question)))
+            wait = None if wait is None else wait * random.uniform(1, 1.5)
+            if wait is None or time.monotonic() - started + wait > self.longest:
+                self.record(operation, "unavailable", why=why, codes=len(asked(question)), asked=since)
                 return self.say(503, "The terminology server is not available")
             time.sleep(wait)
         ms = round(1000 * (time.monotonic() - started))
         if 300 <= status < 400:
-            self.record(operation, "unavailable", why="a redirect, which is not followed", codes=len(asked(question)))
+            self.record(operation, "unavailable", why="a redirect, which is not followed", codes=len(asked(question)), asked=since)
             return self.say(502, "The terminology server answered with a redirect")
         systems = asked(question)
         try:
@@ -292,7 +296,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         by_system: dict = {}
         for s, r in zip(systems, got):
             by_system.setdefault(s, Counter())[r] += 1
-        self.record(operation, "answered", status=status, ms=ms, systems=by_system)
+        self.record(operation, "answered", status=status, ms=ms, systems=by_system, asked=since)
         self.answer(status, answer, {k: v for k, v in said.items() if k in (*HEADERS, "content-type")})
 
     def do_GET(self) -> None:

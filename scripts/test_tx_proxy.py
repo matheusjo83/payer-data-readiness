@@ -3,6 +3,7 @@ is never a code that was checked. A stand-in takes the place of the server."""
 
 import json
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -160,6 +161,18 @@ class Proxy(unittest.TestCase):
         self.assertEqual(self.request("POST", VALIDATE, question())[0], 200)
         self.assertEqual((len(self.calls), self.coverage()["complete"]), (3, True))
 
+    def test_it_does_not_ask_for_ever(self):
+        """Four times at the most, and no more once the time is over."""
+        self.assertEqual((len(tx.WAITS), sum(tx.WAITS) * 1.5 < tx.LONGEST), (3, True))
+        with patch.object(tx.Handler, "waits", (0, 0, 0)):
+            self.replies[:] = [OSError("down")] * 9
+            self.assertEqual(self.request("POST", VALIDATE, question())[0], 503)
+            self.assertEqual(len(self.calls), 4)
+            with patch.object(tx.Handler, "longest", -1):
+                self.assertEqual(self.request("POST", VALIDATE, question())[0], 503)
+        self.assertEqual(len(self.calls), 5)
+        self.assertEqual(self.coverage()["unavailable"], 2)
+
     def test_what_came_back(self):
         fragment = {"name": "issues", "resource": {"resourceType": "OperationOutcome", "issue": [{"severity": "warning", "code": "code-invalid"}]}}
         for reply, said in ((answered(False), "invalid"), (answered(True, fragment), "not_in_fragment"), (answered(False, {"name": "x-caused-by-unknown-system", "valueCanonical": ICD}), "system_not_there"),
@@ -212,6 +225,64 @@ class Report(unittest.TestCase):
             with self.subTest(requests=requests), tempfile.TemporaryDirectory() as temp, patch("builtins.print"):
                 summary = validate.summarize([], {"Patient": 1}, {}, Path(temp), tx=tx.SERVER, coverage=tx.coverage(requests))
                 self.assertEqual((summary["terminology_checked"], validate.report(summary, Path(temp)) == []), (passes, passes))
+
+
+class Session(unittest.TestCase):
+    """The whole validation is made again only when the server did not open the session, and what counts is the run that gave the results."""
+    STOPPED = "at org.hl7.fhir.r4.utils.client.FHIRToolingClient.getCapabilitiesStatement(FHIRToolingClient.java:142)\nSocketException: Socket closed"
+    DOWN = {"operation": "GET metadata", "outcome": "unavailable", "why": "TimeoutError", "codes": 0}
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(tx.__file__).parents[1] / "fhir"))
+        import validate
+        self.v, self.waited = validate, []
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.log = self.dir / "requests.jsonl"
+        self.enterContext(patch.object(validate.time, "sleep", self.waited.append))
+        self.enterContext(patch.object(validate, "isolation", lambda *_: ["java"]))
+
+    def run_with(self, *runs):
+        """Each run: what the validator printed, what the proxy wrote down, whether there is a result."""
+        left = list(runs)
+
+        def run(cmd, **_):
+            said, asked, result = left.pop(0)
+            with open(self.log, "a") as f:
+                f.writelines(json.dumps({"asked": self.v.time.time(), **r}) + "\n" for r in asked)
+            if result:
+                (self.dir / "results.json").write_text("{}")
+            return subprocess.CompletedProcess(cmd, 0 if result else 1, said, "")
+        with patch.object(self.v.subprocess, "run", run), patch("builtins.print"):
+            try:
+                return self.v.run_validator([], self.dir, tx=tx.SERVER, log=self.log)[1]
+            finally:
+                self.left = len(left)
+
+    def test_again_after_a_session_that_did_not_open(self):
+        good = {"operation": "POST ValueSet/$validate-code", "outcome": "answered", "status": 200, "ms": 9, "systems": {ICD: {"valid": 1}}}
+        late = {**self.DOWN, "asked": 1.0}      # of the first run, written down during the second
+        slow = {"operation": "GET metadata", "outcome": "answered", "status": 200, "ms": 25_000, "systems": {}}
+        asked = self.run_with((self.STOPPED, [self.DOWN], False), (self.STOPPED, [slow], False), ("", [late, good], True))
+        self.assertEqual((self.waited, tx.coverage(asked)["complete"], tx.coverage(asked)["requests"]), (list(self.v.SESSION_WAITS), True, 1))
+
+    def test_not_for_ever(self):
+        with self.assertRaisesRegex(SystemExit, "did not answer"):
+            self.run_with(*[(self.STOPPED, [self.DOWN], False)] * 9)
+        self.assertEqual((self.left, sum(self.waited) <= 120), (9 - 3, True))
+
+    def test_any_other_failure_is_final(self):
+        code = {"operation": "POST ValueSet/$validate-code", "outcome": "unavailable", "why": "TimeoutError", "codes": 1}
+        fast = {"operation": "GET metadata", "outcome": "answered", "status": 200, "ms": 90, "systems": {}}
+        refused = {"operation": "GET other", "outcome": "refused", "why": "x"}
+        for said, asked in (("OutOfMemoryError", [self.DOWN]), (self.STOPPED, [self.DOWN, code]), (self.STOPPED, [fast]), (self.STOPPED, [refused])):
+            with self.subTest(asked=asked), self.assertRaises(SystemExit):
+                self.run_with((said, asked, False), ("", [], True))
+            self.assertEqual((self.left, self.waited), (1, []))
+
+    def test_an_answer_missing_in_the_run_that_counts(self):
+        """There are results, but not of every code: not repeated, and not complete."""
+        code = {"operation": "POST ValueSet/$validate-code", "outcome": "unavailable", "why": "TimeoutError", "codes": 1}
+        self.assertFalse(tx.coverage(self.run_with(("", [code], True)))["complete"])
 
 
 if __name__ == "__main__":

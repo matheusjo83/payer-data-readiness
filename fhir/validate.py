@@ -83,6 +83,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -460,7 +461,21 @@ def isolation(work_dir: Path, tx: str) -> list[str]:
             *program[1:], "-Xmx5g", "-XX:+UseParallelGC", "-XX:+UseTransparentHugePages", "-Duser.home=/home/validator"]
 
 
-def run_validator(sources: list[Path], work_dir: Path, extra_args: list[str] = (), tx: str = "n/a") -> dict:
+# The validator opens a session with the terminology server before it reads anything. If the server does not answer then, the whole run
+# is made again, after these seconds: twice at the most. Any other failure is not repeated.
+SESSION_WAITS = (20, 60)
+SLOW = 10_000   # milliseconds. The validator gives up before the proxy does: an answer that took longer may have come too late.
+
+
+def session_not_opened(log: str, asked: list[dict]) -> bool:
+    """Whether a run that left no result stopped at the server's description of itself, for want of an answer, and before any
+    question about a code. ASKED is what the proxy wrote down of it: both have to say so."""
+    return "getCapabilitiesStatement" in log and all(
+        r["outcome"] == "unavailable" and not r.get("codes") or r["outcome"] == "answered" and not r.get("systems") and r["ms"] > SLOW for r in asked)
+
+
+def run_validator(sources: list[Path], work_dir: Path, extra_args: list[str] = (), tx: str = "n/a", log: Path | None = None) -> tuple[dict, list[dict]]:
+    """The validator's results, and what it asked the terminology server in the run that gave them (LOG is the proxy's)."""
     # -clear-tx-cache: the validator caches terminology answers between runs, so
     # without it an offline run would reuse codes checked by an earlier online one,
     # and an online run answers from what the server said last time.
@@ -470,11 +485,21 @@ def run_validator(sources: list[Path], work_dir: Path, extra_args: list[str] = (
     cmd = [*(isolation(work_dir, tx) if isolated else ["java"]), "-jar", str(VALIDATOR_JAR), *map(str, sources),
            "-version", "4.0.1", "-tx", tx_proxy.LOCAL if isolated and tx != "n/a" else tx, "-clear-tx-cache", *extra_args, "-output", str(output)]
     print("Running:", " ".join(cmd))
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    (work_dir / "validator.log").write_text(proc.stdout + proc.stderr)
-    if not output.exists():
-        raise SystemExit(f"Validator produced no output (exit {proc.returncode}); see {work_dir / 'validator.log'}")
-    return json.loads(output.read_text())
+    for wait in (*SESSION_WAITS, None):
+        before, began = len(tx_proxy.lines(log)) if log else 0, time.time()
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        said = proc.stdout + proc.stderr
+        (work_dir / "validator.log").write_text(said)
+        # The proxy may still write down a question of the run before.
+        asked = [r for r in tx_proxy.lines(log)[before:] if r.get("asked", began) >= began - 0.01] if log else []
+        if output.exists():
+            return json.loads(output.read_text()), asked
+        outside = log is not None and session_not_opened(said, asked)
+        if wait is None or not outside:
+            why = f"; the terminology server did not answer: {tx_proxy.coverage(asked)['why']}" if outside else ""
+            raise SystemExit(f"Validator produced no output (exit {proc.returncode}); see {work_dir / 'validator.log'}{why}")
+        print(f"The terminology server did not open the session: nothing was validated. All of it again in {wait} s")
+        time.sleep(wait)
 
 
 def outcomes_of(results: dict) -> list[dict]:
@@ -660,9 +685,8 @@ def main() -> None:
     # systems): the exported copies carry no meta.profile, so no profile applies.
     extra = [arg for package in packages for arg in ("-ig", package)]
     log = Path(os.environ["FHIR_TX_PROXY"]) / "requests.jsonl" if args.tx != "n/a" and os.environ.get("FHIR_VALIDATOR_ISOLATED") == "1" and os.environ.get("FHIR_TX_PROXY") else None
-    before = len(tx_proxy.lines(log)) if log else 0
-    outcomes = outcomes_of(run_validator(list(inputs.values()), work_dir, extra, args.tx))
-    coverage = tx_proxy.coverage(tx_proxy.lines(log)[before:]) if log else None
+    results, asked = run_validator(list(inputs.values()), work_dir, extra, args.tx, log)
+    outcomes, coverage = outcomes_of(results), tx_proxy.coverage(asked) if log else None
 
     failures = []
     for m in modes:
