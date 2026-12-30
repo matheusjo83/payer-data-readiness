@@ -25,7 +25,7 @@ sys.exit(int((here / "exit").read_text()))
 """
 DATA = b"synthetic artifact"
 DIGEST = hashlib.sha256(DATA).hexdigest()
-EXPECTED = {"level": "P1", "artifact": "tool", "version": "1", "architecture": "amd64", "issuer": "https://issuer.example.invalid",
+EXPECTED = {"level": "P1", "artifact": "tool", "version": "1", "architecture": "amd64", "sha256": DIGEST, "issuer": "https://issuer.example.invalid",
             "repository": "https://github.com/synthetic/tool", "revision": "r1",
             "build": "https://github.com/synthetic/tool/.github/workflows/build.yml@refs/tags/v1"}
 ANSWER = {"verificationResult": {
@@ -46,6 +46,54 @@ SIGNED = EXPECTED | {"level": "P3", "sha256": DIGEST, "statement": "detached-sig
                      "repository": verify.NOT_SHOWN, "revision": "signed at 2026-06-01T00:00:00Z", "build": verify.NOT_SHOWN}
 IDENTITY = ("issuer", "repository", "revision", "build")
 GOOD = {"statement": "build", "subject_sha256": DIGEST} | {k: EXPECTED[k] for k in ("issuer", "repository", "revision", "build")}
+
+
+class ConditionTests(unittest.TestCase):
+    """What a syscall profile enforces, by its content."""
+
+    def profile(self, **changes):
+        clone = {"names": ["clone"], "action": "SCMP_ACT_ALLOW", "args": [{"index": 0, "value": 0x7E030000, "op": "SCMP_CMP_MASKED_EQ"}]}
+        return {"defaultAction": "SCMP_ACT_ERRNO", "archMap": [{"architecture": "SCMP_ARCH_X86_64", "subArchitectures": []}],
+                "syscalls": [{"names": ["fork", "read"], "action": "SCMP_ACT_ALLOW"}, clone | changes.pop("clone", {}), *changes.pop("more", [])]} | changes
+
+    def test_forbids(self):
+        argument = {"index": 0, "value": 0x10000, "op": "SCMP_CMP_MASKED_EQ"}
+        for name, changes in {"clone without the flag": {}, "only that flag": {"clone": {"args": [argument]}},
+                              "without clone": {"syscalls": []},
+                              "clone3 refused by name": {"more": [{"names": ["clone3"], "action": "SCMP_ACT_ERRNO"}]},
+                              "another action": {"defaultAction": "SCMP_ACT_KILL_PROCESS"}}.items():
+            with self.subTest(name):
+                self.assertTrue(verify.forbids_threads(self.profile(**changes)))
+
+    def test_does_not_forbid(self):
+        argument, amd64 = {"index": 0, "value": 0x10000, "op": "SCMP_CMP_MASKED_EQ"}, {"architecture": "SCMP_ARCH_X86_64", "subArchitectures": []}
+        allowed = lambda *names: {"names": list(names), "action": "SCMP_ACT_ALLOW"}  # noqa: E731
+        for name, changes in {
+                "what is not named is allowed": {"defaultAction": "SCMP_ACT_ALLOW"}, "only logged": {"defaultAction": "SCMP_ACT_LOG"},
+                "clone without conditions": {"clone": {"args": []}}, "clone without arguments": {"clone": {"args": None}},
+                "the flag as an alternative": {"clone": {"args": [argument, {"index": 0, "value": 0x10000, "op": "SCMP_CMP_EQ"}]}},
+                "with one more argument": {"clone": {"args": [argument, {"index": 1, "value": 1, "op": "SCMP_CMP_EQ"}]}},
+                "a second rule for clone": {"more": [allowed("clone")]},
+                "a rule for some capability": {"more": [allowed("clone") | {"includes": {"caps": ["CAP_SYS_ADMIN"]}}]},
+                "clone3": {"more": [allowed("read", "clone3")]}, "clone3 with a condition": {"more": [allowed("clone3") | {"args": [argument]}]},
+                "clone only logged": {"more": [allowed("clone") | {"action": "SCMP_ACT_LOG"}]},
+                "Docker's own": {"clone": {"args": [argument | {"value": 2114060288}]}},
+                "the flag asked for": {"clone": {"args": [argument | {"valueTwo": 0x10000}]}},
+                "another argument": {"clone": {"args": [argument | {"index": 1}]}}, "another comparison": {"clone": {"args": [argument | {"op": "SCMP_CMP_NE"}]}},
+                "calls of 32 bits": {"archMap": [amd64 | {"subArchitectures": ["SCMP_ARCH_X86"]}]},
+                "one more architecture": {"archMap": [amd64, {"architecture": "SCMP_ARCH_AARCH64"}]}, "another architecture": {"archMap": [{"architecture": "SCMP_ARCH_AARCH64"}]},
+                "the older list": {"architectures": ["SCMP_ARCH_X86_64"]}, "the older name": {"more": [{"name": "clone", "names": [], "action": "SCMP_ACT_ALLOW"}]}}.items():
+            with self.subTest(name):
+                self.assertFalse(verify.forbids_threads(self.profile(**changes)))
+
+    def test_what_is_not_understood_enforces_nothing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "profile.json"
+            for content, expected in ((json.dumps(self.profile()).encode(), ["no-new-threads"]), (b"{}", []), (b"[]", []), (b"", []), (b"\xff\x00", []),
+                                      (json.dumps({"defaultAction": "SCMP_ACT_ERRNO"}).encode(), []), (json.dumps(self.profile(syscalls=[1])).encode(), [])):
+                with self.subTest(content=content[:20]):
+                    path.write_bytes(content)
+                    self.assertEqual(verify.conditions(path), expected)
 
 
 class WithStandIn(unittest.TestCase):

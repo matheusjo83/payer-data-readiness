@@ -3,13 +3,14 @@
  "now": "2030-01-02T12:00:00Z",
  "execution": "run-1",
  "trust": {
-  "contract_version": "3.1.0",
+  "contract_version": "3.2.0",
   "identities": [
    {
     "level": "P1",
     "artifact": "engine",
     "version": "1.0.0",
     "architecture": "amd64",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "issuer": "release-workflow",
     "repository": "https://source.example.invalid/engine",
     "revision": "r1",
@@ -20,6 +21,7 @@
     "artifact": "panel",
     "version": "1.0.0",
     "architecture": "amd64",
+    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "issuer": "release-workflow",
     "repository": "https://source.example.invalid/engine",
     "revision": "r1",
@@ -85,9 +87,14 @@
    "unexplained": []
   }
  },
+ "conditions": {
+  "8888888888888888888888888888888888888888888888888888888888888888": [
+   "no-new-threads"
+  ]
+ },
  "documents": {
   "inventory": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "artifacts": [
     {
      "name": "engine",
@@ -338,7 +345,7 @@
    ]
   },
   "scans": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "scans": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -470,7 +477,7 @@
    ]
   },
   "kev": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "source": "https://catalog.example.invalid",
    "catalog_version": "1",
    "retrieved_at": "2030-01-02T06:00:00Z",
@@ -481,7 +488,7 @@
    ]
   },
   "provenance": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "records": [
     {
      "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -594,7 +601,7 @@
    ]
   },
   "decisions": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "decisions": [
     {
      "id": "d-1",
@@ -610,7 +617,17 @@
      ],
      "decided_by": "reviewer",
      "decided_at": "2030-01-02T06:00:00Z",
-     "expires_at": "2030-02-01T00:00:00Z"
+     "expires_at": "2030-02-01T00:00:00Z",
+     "architecture": "amd64",
+     "context": "synthetic-runner",
+     "condition": {
+      "name": "no-new-threads",
+      "configuration_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+      "images": [
+       "6666666666666666666666666666666666666666666666666666666666666666",
+       "7777777777777777777777777777777777777777777777777777777777777777"
+      ]
+     }
     },
     {
      "id": "d-2",
@@ -626,12 +643,18 @@
      ],
      "decided_by": "reviewer",
      "decided_at": "2030-01-02T06:00:00Z",
-     "expires_at": "2030-02-01T00:00:00Z"
+     "expires_at": "2030-02-01T00:00:00Z",
+     "architecture": "amd64",
+     "context": "synthetic-runner",
+     "while_latest": {
+      "artifact": "engine",
+      "version": "1.0.0"
+     }
     }
    ]
   },
   "exceptions": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "exceptions": [
     {
      "id": "e-1",
@@ -649,12 +672,18 @@
      "owner": "owner",
      "approved_by": "approver",
      "approved_at": "2030-01-02T06:00:00Z",
-     "expires_at": "2030-02-01T00:00:00Z"
+     "expires_at": "2030-02-01T00:00:00Z",
+     "architecture": "amd64",
+     "context": "synthetic-runner",
+     "while_latest": {
+      "artifact": "engine",
+      "version": "1.0.0"
+     }
     }
    ]
   },
   "p3_approvals": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "approvals": [
     {
      "id": "p3-1",
@@ -689,7 +718,7 @@
    ]
   },
   "executions": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "records": [
     {
      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -700,14 +729,52 @@
      "evidence": [
       "ev-isolation"
      ]
+    },
+    {
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "context": "synthetic-runner",
+     "network": "none",
+     "credentials": "none",
+     "write_access": "task-only",
+     "use": {
+      "image_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "architecture": "amd64",
+      "configuration_sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+     },
+     "evidence": [
+      "ev-isolation"
+     ]
+    },
+    {
+     "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "context": "synthetic-runner",
+     "network": "none",
+     "credentials": "none",
+     "write_access": "task-only",
+     "use": {
+      "image_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "architecture": "amd64",
+      "configuration_sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+     },
+     "evidence": [
+      "ev-isolation"
+     ]
     }
    ]
   },
   "publications": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "records": [
     {
      "artifact": "library",
+     "latest_version": "1.0.0",
+     "checked_at": "2030-01-02T06:00:00Z",
+     "evidence": [
+      "ev-official"
+     ]
+    },
+    {
+     "artifact": "engine",
      "latest_version": "1.0.0",
      "checked_at": "2030-01-02T06:00:00Z",
      "evidence": [
@@ -717,7 +784,7 @@
    ]
   },
   "evidence": {
-   "contract_version": "3.1.0",
+   "contract_version": "3.2.0",
    "records": [
     {
      "id": "ev-package",

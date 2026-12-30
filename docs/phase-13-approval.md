@@ -172,7 +172,8 @@ The double rounding goes to the [backlog](backlog.md#found-along-the-way). The m
 **The times do not compare the engines:** the two campaigns had different processors, and the step that makes the data, which does not use DuckDB, was also about 25% faster in the second one at 10x and 30x.
 
 **What the isolation is, in the contract's words.** The steps of the CI and of the campaign have no internet, but they reach Docker's networks, where the databases are. The contract calls that `named-services`, and level P3 asks for `none`.
-So they validate the candidate, and are not a context in which PyArrow can be approved. The context that can is the local one, where PostgreSQL runs inside the same isolation as the pipeline.
+So they validate the candidate, and are not a context in which PyArrow can be approved. The context that can is [the local one](local-sandbox.md), where PostgreSQL runs inside the same isolation as the pipeline.
+The policy does not forbid those runs: it does not let them stand for an approval, and nothing given for the local context passes to them.
 
 ### Isolation of the control engine
 

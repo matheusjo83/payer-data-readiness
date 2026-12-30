@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Security contract documents, version 3.1.0",
+  "title": "Security contract documents, version 3.2.0",
   "$defs": {
     "text": {"type": "string", "pattern": "\\S"},
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
-    "version": {"const": "3.1.0"},
+    "version": {"const": "3.2.0"},
     "evidence_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
     "some_evidence": {"$ref": "#/$defs/evidence_ids", "minItems": 1},
     "role": {"enum": ["required", "candidate", "pending", "experiment"]},
@@ -245,20 +245,45 @@
         "records": {"type": "array", "items": {"$ref": "#/$defs/provenance_record"}}
       }
     },
+    "condition": {
+      "description": "What must hold wherever the artifact is used, for the decision to count: by which images, and with which configuration, whose content the evaluation reads.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "configuration_sha256", "images"],
+      "properties": {
+        "name": {"enum": ["no-new-threads"]},
+        "configuration_sha256": {"$ref": "#/$defs/sha256"},
+        "images": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}}
+      }
+    },
+    "while_latest": {
+      "description": "The statement ends when a newer version of this is published.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact", "version"],
+      "properties": {
+        "artifact": {"$ref": "#/$defs/text"},
+        "version": {"$ref": "#/$defs/text"}
+      }
+    },
     "decision": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "vulnerability", "component", "component_version", "artifact_sha256", "classification",
-        "rationale", "evidence", "decided_by", "decided_at", "expires_at"],
+      "required": ["id", "vulnerability", "component", "component_version", "artifact_sha256", "architecture", "context",
+        "classification", "rationale", "evidence", "decided_by", "decided_at", "expires_at"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "vulnerability": {"$ref": "#/$defs/vulnerability"},
         "component": {"$ref": "#/$defs/id"},
         "component_version": {"$ref": "#/$defs/text"},
         "artifact_sha256": {"$ref": "#/$defs/sha256"},
+        "architecture": {"$ref": "#/$defs/architecture"},
+        "context": {"$ref": "#/$defs/id"},
         "classification": {
           "enum": ["component-absent", "version-not-affected", "not-applicable", "reduced-exposure", "accepted-risk"]
         },
+        "condition": {"$ref": "#/$defs/condition"},
+        "while_latest": {"$ref": "#/$defs/while_latest"},
         "rationale": {"$ref": "#/$defs/text"},
         "evidence": {"$ref": "#/$defs/some_evidence"},
         "decided_by": {"$ref": "#/$defs/text"},
@@ -345,6 +370,17 @@
               "network": {"enum": ["none", "named-services", "open", "unknown"]},
               "credentials": {"enum": ["none", "present", "unknown"]},
               "write_access": {"enum": ["task-only", "wider", "unknown"]},
+              "use": {
+                "description": "The image that had the artifact in it, by its content, and the configuration it ran with.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["image_sha256", "architecture", "configuration_sha256"],
+                "properties": {
+                  "image_sha256": {"$ref": "#/$defs/sha256"},
+                  "architecture": {"enum": ["amd64", "arm64"]},
+                  "configuration_sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]}
+                }
+              },
               "evidence": {"$ref": "#/$defs/some_evidence"}
             }
           }
@@ -376,14 +412,17 @@
     "exception": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "vulnerability", "component", "component_version", "artifact_sha256", "scope", "justification",
-        "evidence", "owner", "approved_by", "approved_at", "expires_at"],
+      "required": ["id", "vulnerability", "component", "component_version", "artifact_sha256", "architecture", "context",
+        "while_latest", "scope", "justification", "evidence", "owner", "approved_by", "approved_at", "expires_at"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "vulnerability": {"$ref": "#/$defs/vulnerability"},
         "component": {"$ref": "#/$defs/id"},
         "component_version": {"$ref": "#/$defs/text"},
         "artifact_sha256": {"$ref": "#/$defs/sha256"},
+        "architecture": {"$ref": "#/$defs/architecture"},
+        "context": {"$ref": "#/$defs/id"},
+        "while_latest": {"$ref": "#/$defs/while_latest"},
         "scope": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/id"}},
         "justification": {"$ref": "#/$defs/text"},
         "evidence": {"$ref": "#/$defs/some_evidence"},
@@ -554,12 +593,13 @@
     "identity_p1": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["level", "artifact", "version", "architecture", "issuer", "repository", "revision", "build"],
+      "required": ["level", "artifact", "version", "architecture", "sha256", "issuer", "repository", "revision", "build"],
       "properties": {
         "level": {"const": "P1"},
         "artifact": {"$ref": "#/$defs/text"},
         "version": {"$ref": "#/$defs/text"},
-        "architecture": {"$ref": "#/$defs/architecture"},
+        "architecture": {"enum": ["amd64", "arm64"]},
+        "sha256": {"$ref": "#/$defs/sha256"},
         "issuer": {"$ref": "#/$defs/text"},
         "repository": {"$ref": "#/$defs/text"},
         "revision": {"$ref": "#/$defs/text"},

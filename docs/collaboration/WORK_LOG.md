@@ -604,3 +604,16 @@ component for the pipeline or a release.
 - **PyArrow compared again with the exact file of the baseline:** the earlier comparison had used another file of the same version. The 246 tables are equal but for times and identifiers of a run. No new run: the ones that were kept were compared.
 - **A correction:** the steps of the CI and of the campaign have no internet, and do reach the databases. That is not the isolation that level P3 asks for, so its approval can only be for the local context.
 - Everything a person has to decide is prepared in the private evidence. Not done: any approval, identity, exception, push, merge or release.
+
+## 2026-12-29 — Phase 13, round 18: decisions tied to where they hold
+
+- **Contract 3.2.0,** stricter in every point. A decision or an exception names its architecture and its context, and lasts 90 days at the most. A critical finding whose code is there is released only by a
+  condition that every recorded use enforces, by named images, with a configuration whose content the evaluation reads. The identity of a build names the file's digest. An image is known by the manifest of
+  one architecture, and not by an index. 184 negative controls.
+- **Why:** a decision about a library shared by several images would have counted for all of them, and in any context. And "no thread was seen" was a test, not a restriction.
+- **Planted defects:** the whole set ran once on 337, and one was not noticed, for lack of a control; with it, it is. Reading the change again showed a mistake in how a profile was read (two comparisons
+  of one argument are alternatives for the container runtime): corrected, with its test and one more defect, and the 15 defects of that part ran again. 338, all noticed.
+- **[The local context](../local-sandbox.md),** which no document defined, now has a definition, and ran whole with the project's two PostgreSQL images and the profile that refuses threads.
+- **A correction:** the earlier isolated run had the PostgreSQL of a Linux distribution, and not the project's images. The results are the same.
+- **Digest of an image's content,** with modes, owners, links and attributes: equal in two builds from nothing. The images of the CI and of the campaigns stay tied to it only by the recipe.
+- Only light files changed since `fc6d630`, so its campaign still counts. Nothing was pushed. Not done: any approval, identity or exception.

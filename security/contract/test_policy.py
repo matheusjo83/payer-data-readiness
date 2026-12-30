@@ -18,6 +18,10 @@ import policy  # noqa: E402
 
 ENGINE, PANEL, LIBRARY, HELPER = "a" * 64, "b" * 64, "d" * 64, "e" * 64
 OUTSIDE = policy.base_outside()
+# The least that forbids a second thread, in Docker's format.
+PROFILE = {"defaultAction": "SCMP_ACT_ERRNO", "archMap": [{"architecture": "SCMP_ARCH_X86_64", "subArchitectures": []}], "syscalls": [
+    {"names": ["read"], "action": "SCMP_ACT_ALLOW"}, {"names": ["clone3"], "action": "SCMP_ACT_ERRNO", "errnoRet": 38},
+    {"names": ["clone"], "action": "SCMP_ACT_ALLOW", "args": [{"index": 0, "value": 0x10000, "op": "SCMP_CMP_MASKED_EQ"}]}]}
 
 
 def evaluated(*changes):
@@ -89,7 +93,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_negative_controls(self):
         controls = policy.registered_controls()
-        self.assertGreaterEqual(len(controls), 149)
+        self.assertGreaterEqual(len(controls), 184)
         self.assertEqual(len({c["id"] for c in controls}), len(controls))
         for control in controls:
             with self.subTest(control=control["id"]):
@@ -115,6 +119,62 @@ class PolicyTests(unittest.TestCase):
                                "vulnerabilities not known to be exploited"),
                               [(n["code"], n["detail"]) for n in engine["notes"]])
                 self.assertNotEqual(engine["findings"][2]["verdict"], "excepted")
+
+    # --- What bounds a decision or an exception
+
+    def finding(self, number, *changes):
+        """The finding's line and the notes of the statements that were not used."""
+        engine = evaluated(*changes)["artifacts"][0]
+        return engine["findings"][number]["verdict"], [n["detail"].split(": ", 1)[1] for n in engine["notes"]]
+
+    def test_the_last_moment_and_the_longest_time(self):
+        decision, given = ["decisions", "decisions", 0], policy.parse_time("2030-01-02T06:00:00Z")
+        for days, seconds, used in ((90, 0, True), (90, 1, False)):
+            with self.subTest(days=days, seconds=seconds):
+                ends = change([*decision, "expires_at"], policy.format_time(given + timedelta(days=days, seconds=seconds)))
+                self.assertEqual(self.finding(0, ends)[0], "released" if used else "blocks")
+
+    def test_why_a_condition_does_not_count(self):
+        runs, other = ["executions", "records"], "5" * 64
+        said = {
+            "another image uses it in this context": change([*runs, 1, "use", "image_sha256"], other),
+            "a run was on another architecture": change([*runs, 1, "use", "architecture"], "arm64"),
+            "a run had another configuration": change([*runs, 1, "use", "configuration_sha256"], None),
+            "a run does not say which image it was": {"path": ["documents", *runs, 1, "use"], "remove": True},
+            "an image it names has no run recorded in this context": {"path": ["documents", *runs, 2], "remove": True},
+            "no configuration with that digest was found to enforce no-new-threads in this evaluation": {"path": ["conditions"], "set": {}},
+            "evidence ev-none does not exist": change([*runs, 2, "evidence"], ["ev-none"]),
+        }
+        for why, changed in said.items():
+            with self.subTest(why):
+                self.assertEqual(self.finding(0, changed), ("blocks", [why]))
+        self.assertEqual(self.finding(0), ("released", []))
+
+    def test_a_run_in_another_context_is_not_this_one(self):
+        """Nor does it spoil it: each context has its own decision."""
+        run = policy.base_case()[0]["executions"]["records"][1]
+        run |= {"context": "another-cloud", "use": run["use"] | {"image_sha256": "5" * 64}}
+        self.assertEqual(self.finding(0, {"path": ["documents", "executions", "records"], "append": run})[0], "released")
+        run |= {"context": OUTSIDE["context"], "artifact_sha256": PANEL}
+        self.assertEqual(self.finding(0, {"path": ["documents", "executions", "records"], "append": run})[0], "released")
+
+    def test_a_condition_binds_whatever_the_classification(self):
+        self.assertEqual(self.finding(1, change(["decisions", "decisions", 1, "condition"], {
+            "name": "no-new-threads", "configuration_sha256": "8" * 64, "images": ["5" * 64]}))[0], "blocks")
+
+    def test_not_applicable_by_the_code_alone_is_for_high_at_the_most(self):
+        """A High one may rest on what the file does not call. A critical or an unknown one may not."""
+        severity, bare = ["scans", "scans", 0, "findings", 0, "severity"], {"path": ["documents", "decisions", "decisions", 0, "condition"], "remove": True}
+        for level, verdict in (("high", "released"), ("critical", "blocks"), ("unknown", "blocks")):
+            with self.subTest(level):
+                self.assertEqual(self.finding(0, change(severity, level), bare)[0], verdict)
+        self.assertEqual(self.finding(0, bare, change(["decisions", "decisions", 0, "classification"], "component-absent"))[0], "released")
+
+    def test_a_file_for_any_architecture_has_decisions_for_any(self):
+        """It is the same file everywhere. An image is not: its index names other files."""
+        any_ = [change(["inventory", "artifacts", 0, "architecture"], "any"), change(["exceptions", "exceptions", 0, "architecture"], "any")]
+        self.assertEqual(self.finding(2, *any_)[0], "excepted")
+        self.assertEqual(self.finding(2, any_[0])[0], "blocks")
 
     def test_candidate_isolated_and_left_out(self):
         broken = change(["provenance", "records", 1, "integrity"], "invalid")
@@ -390,11 +450,12 @@ class CommandTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(policy.HERE / "policy.py"), command, str(self.dir), "--trust",
                                str(trust or self.trust), *(["--context", context] if context else []), *options], capture_output=True, text=True)
 
-    def main(self, *options):
+    def main(self, *options, conditions=None):
         """The program in this process, with the synthetic answers in the place of the verifier's."""
         output = io.StringIO()
         with (patch.object(sys, "argv", ["policy.py", *options, "--trust", str(self.trust), "--context", OUTSIDE["context"]]), redirect_stdout(output),
-              patch.object(policy, "verify_artifacts", return_value=OUTSIDE["verification"])):
+              patch.object(policy, "verify_artifacts", return_value=OUTSIDE["verification"]),
+              patch.object(policy, "observed_conditions", return_value=conditions or OUTSIDE["conditions"])):
             return policy.main(), output.getvalue()
 
     def approve(self):
@@ -420,6 +481,10 @@ class CommandTests(unittest.TestCase):
             self.assertIn("--context is needed", done.stderr)
 
     def test_without_a_verification_there_is_nothing_to_approve(self):
+        # Without the one finding whose decision needs a configuration: here only the verification is missing.
+        scans = json.loads((self.dir / "scans.json").read_text())
+        del scans["scans"][0]["findings"][0]
+        (self.dir / "scans.json").write_bytes(policy.encode(scans))
         done = self.run_policy("evaluate", "--execution", "run-1")
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("consistent as declared: True; baseline eligible: False", done.stdout)
@@ -434,6 +499,23 @@ class CommandTests(unittest.TestCase):
             done = self.run_policy("evaluate", "--execution", "run-1", trust=path)
             self.assertEqual(done.returncode, 2)
             self.assertIn("must not come from the evaluated directory", done.stderr)
+
+    def test_a_condition_needs_the_configuration_itself(self):
+        """Its content, in this evaluation: not what a document says of it."""
+        code, output = self.main("evaluate", str(self.dir), "--execution", "run-1", conditions={"9" * 64: ["no-new-threads"]})
+        self.assertEqual(code, 1)
+        self.assertIn("critical: SYN-2030-0001", output)
+        directory = Path(self.outside.name) / "configurations"
+        directory.mkdir()
+        (directory / "good.json").write_text(json.dumps(PROFILE))
+        (directory / "other.json").write_text("{}")
+        self.assertEqual(policy.observed_conditions(directory),
+                         {policy.sha256((directory / "good.json").read_bytes()): ["no-new-threads"], policy.sha256(b"{}"): []})
+        self.assertEqual(policy.observed_conditions(None), {})
+        with patch.object(policy, "observed_conditions", side_effect=RuntimeError("asked")), self.assertRaisesRegex(RuntimeError, "asked"):
+            with patch.object(sys, "argv", ["policy.py", "evaluate", str(self.dir), "--trust", str(self.trust), "--context", "c",
+                                            "--configurations", str(directory)]), redirect_stdout(io.StringIO()):
+                policy.main()
 
     def test_exception_needs_its_execution(self):
         code, output = self.main("evaluate", str(self.dir))
@@ -461,7 +543,7 @@ class CommandTests(unittest.TestCase):
     def test_forged_controls_record_is_replaced(self):
         (self.dir / "controls.json").write_text('{"controls": []}')
         self.assertEqual(self.main("evaluate", str(self.dir), "--execution", "run-1")[0], 0)
-        self.assertGreaterEqual(len(json.loads((self.dir / "controls.json").read_text())["controls"]), 149)
+        self.assertGreaterEqual(len(json.loads((self.dir / "controls.json").read_text())["controls"]), 184)
 
 
 if __name__ == "__main__":

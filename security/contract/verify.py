@@ -138,6 +138,42 @@ def signature(path: Path, expected: dict) -> dict:
             "repository": NOT_SHOWN, "revision": version, "build": f"{engine} {platform}"}
 
 
+CLONE_THREAD = 0x10000
+REFUSING = {"SCMP_ACT_ERRNO", "SCMP_ACT_KILL", "SCMP_ACT_KILL_THREAD", "SCMP_ACT_KILL_PROCESS", "SCMP_ACT_TRAP"}
+
+
+def conditions(path: Path) -> list[str]:
+    """The conditions that a configuration file enforces, by its content and not by its name. [] for anything not understood."""
+    try:
+        return ["no-new-threads"] if forbids_threads(json.loads(path.read_bytes())) else []
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def forbids_threads(profile: dict) -> bool:
+    """Whether a container's syscall profile (Docker's format) leaves no way to create a thread, on x86-64 only. The kernel has two:
+    clone, whose flags are its first argument there, and clone3, whose flags no profile can read. So everything has to be refused but
+    what is named, clone3 not named, and clone only with the flag CLONE_THREAD compared with zero. Other architectures order the
+    arguments in another way, or add the calls of 32 bits, so one more in the list is a no."""
+    if profile["defaultAction"] not in REFUSING or profile.get("architectures"):
+        return False
+    if [(a["architecture"], a.get("subArchitectures") or []) for a in profile["archMap"]] != [("SCMP_ARCH_X86_64", [])]:
+        return False
+    for rule in profile["syscalls"]:
+        # A rule that holds only with some capability or version is taken as one that holds.
+        if rule["action"] in REFUSING:
+            continue
+        if "name" in rule or "clone3" in rule["names"]:
+            return False
+        if "clone" in rule["names"]:
+            # One comparison and no other: the container runtime takes two of the same argument as alternatives, not as both.
+            args = rule.get("args") or []
+            a = args[0] if len(args) == 1 else {"index": None, "op": None}
+            if not ((a["index"], a["op"]) == (0, "SCMP_CMP_MASKED_EQ") and a["value"] & CLONE_THREAD and not a.get("valueTwo", 0) & CLONE_THREAD):
+                return False
+    return True
+
+
 def read(result: dict, digest: str) -> dict:
     certificate, statement = result["signature"]["certificate"], result["statement"]
     subjects = {s["digest"].get("sha256") for s in statement["subject"]}

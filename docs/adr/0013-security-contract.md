@@ -1,6 +1,6 @@
 # ADR 0013: A security contract for the baseline, independent of the cloud
 
-- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user), and on 2026-12-29 (contract 3.1.0: two more kinds of publisher's statement are read; no rule changed); not in operation: it is not a CI gate yet
+- **Status:** accepted as the initial design (2026-12-24); revised on 2026-12-27 (contract 2.0.0) and on 2026-12-28 (contract 3.0.0: the four levels of provenance, adopted by the user), and on 2026-12-29 (contract 3.1.0: two more kinds of publisher's statement are read; no rule changed; and contract 3.2.0: a decision or an exception holds for one architecture and one context, and a condition that a decision rests on has to be enforced; stricter in every point); not in operation: it is not a CI gate yet
 - **Date:** 2026-12-24
 - **Decided by:** Matheus Julio de Oliveira (the policy and the scope); the design below was prepared by Claude Code
 - **Implements:** item 13.3 of the [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline), its first part
@@ -27,10 +27,10 @@ applies the rules. Clouds share the schema, the rules and the test cases, not wo
 | `scans` | scanner, version and configuration; its database (version, date, source, digest, proof of the update); which SBOM it read; how many components it identified; the findings |
 | `kev` | the snapshot of the catalog of known exploited vulnerabilities, with its digest |
 | `provenance` | integrity, signature, attestation (and what it states: a build, a publication or a release), issuer, source revision and build process, each with its own state |
-| `decisions` | one vulnerability, component, version and digest at a time: classification, evidence, author, expiry |
-| `exceptions` | the same, limited to named executions, with owner, approver and expiry |
+| `decisions` | one vulnerability, component, version, digest, architecture and context at a time: classification, evidence, author, expiry; the condition it rests on, if any; the version that ends it when a newer one is published |
+| `exceptions` | the same, limited to named executions, with owner, approver and expiry; always ended by a newer version |
 | `p3_approvals` | a person's approval of one file of level P3, for one architecture and one context, with an end |
-| `executions` | how each file of level P3 ran in each context: network, credentials, what it could write |
+| `executions` | how an artifact ran in each context: network, credentials, what it could write; and, for a decision with a condition, the image by its content, its architecture and its configuration |
 | `publications` | the latest version published of each, and when that was looked up |
 | `evidence` | what each statement rests on, its digest, and whether it was sanitized |
 | `controls` | the negative controls executed with these rules, and their outcome |
@@ -87,7 +87,9 @@ by version and architecture, with the level each one is for. It is changed only 
 | Scan, database, KEV snapshot or controls older than 24 hours | blocks |
 | Provenance absent, inconclusive or invalid | blocks (P4) |
 | Only the publisher is shown (P3) | blocks without the five conditions |
-| Expired, generic, or for another digest or version | the decision or exception does not count |
+| Expired, generic, for more than 90 days, or for another digest, version, architecture or context | the decision or exception does not count |
+| Critical or unknown, "not applicable", with no condition that is enforced | the decision does not count |
+| An image known only by an index of several architectures | not a valid inventory |
 | Missing or unreadable document, or an unexpected error | not eligible, non-zero exit code |
 
 - **Severity, known exploitation and applicability are three fields.** One never stands in for another.
@@ -115,6 +117,19 @@ by version and architecture, with the level each one is for. It is changed only 
   artifact is eligible. A record of controls found in the input is replaced.
 - **No rule names a product, version or vulnerability.** An earlier release is refused, if it is, by
   what its inventory and findings show.
+
+### A decision that rests on a condition
+
+An affected code that is there and is not reached is released only by something that prevents it, not by a test in which it did not happen. Such a decision names:
+
+- **the condition**, from a closed list. There is one: `no-new-threads`;
+- **the configuration that enforces it**, by digest. The evaluation reads its content (`--configurations`) and decides by it: a name proves nothing. For
+  `no-new-threads` it is a container's syscall profile that refuses everything but what it names, for x86-64 only, without `clone3`, and with `clone` only
+  if one comparison excludes the thread flag;
+- **the images it holds for**, by the digest of their content.
+
+It counts only if *every* recorded use of the artifact in that context is by one of those images, on that architecture and with that configuration, and
+each image has at least one. One more image that uses the artifact in the same context makes the decision count for none.
 
 ### From reports to documents
 
@@ -191,7 +206,8 @@ equivalence is explained in that file. A program that does not load is not a det
 - The time of the KEV snapshot and what the evidence says are stated by the documents. Evidence has a
   digest, but the file behind it is not opened.
 - Who approved is a name, not an authenticated identity.
-- `executions` and `publications` are statements with evidence, like the others: the program does not watch the runs or look for new versions.
+- `executions` and `publications` are statements with evidence, like the others: the program does not watch the runs or look for new versions. A use of an artifact that nobody recorded is not noticed.
+- That a configuration enforces a condition is read from its content. That a run had it is a statement, with its evidence.
 - GitHub signs the statement of every release with the same certificate. The repository is taken from the signed text, not from the certificate.
 - A program that serves on the network cannot meet the conditions of P3. It needs P1 or P2, or it stays out.
 - Versions of Maven, RPM and Debian packages are not ordered here: for those, only the scanner
