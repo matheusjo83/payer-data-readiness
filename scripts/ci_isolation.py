@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -252,7 +253,43 @@ class Probe:
         self.say("processors: the limit is there", done.stdout.split()[:1] == ["400000"])
 
 
-def step_problems(with_docker: bool = True) -> list[str]:
+# Filesystems of the kernel's own, which are not a place to keep a file.
+KERNEL = {"proc", "sysfs", "cgroup", "cgroup2", "devpts", "mqueue", "hugetlbfs", "debugfs", "tracefs", "securityfs", "pstore", "bpf",
+          "configfs", "fusectl", "binfmt_misc", "autofs", "nsfs", "efivarfs", "rpc_pipefs", "selinuxfs"}
+
+
+def writable_mounts(mountinfo: str) -> set[str]:
+    """Where a filesystem is mounted for writing: the last mount on a place is the one that is seen."""
+    seen = {}
+    for line in mountinfo.splitlines():
+        mount, _, filesystem = line.partition(" - ")
+        fields = mount.split()
+        seen[fields[4]] = "rw" in fields[5].split(",") and filesystem.split()[0] not in KERNEL
+    return {place for place, writable in seen.items() if writable}
+
+
+def disk_problems(writes: list[str], reads: list[str]) -> list[str]:
+    found = [f"{m} can be written" for m in sorted(writable_mounts(Path("/proc/self/mountinfo").read_text()) - {*writes, "/dev/shm"})]
+
+    def writes_in(place) -> bool:
+        if Path(place).is_file():
+            return os.access(place, os.W_OK)
+        path = Path(place) / f".pdr-probe-{os.getpid()}"
+        try:
+            path.touch()
+            path.unlink()
+            return True
+        except OSError:
+            return False
+    found += [f"{p} can be written" for p in (ROOT, ROOT / "scripts", Path.home(), "/tmp", "/var/tmp", Path(sys.prefix), *reads) if writes_in(p)]
+    found += [f"{p} cannot be written" for p in writes if not writes_in(p)]
+    if shutil.disk_usage("/dev/shm").total > 2**26:
+        found.append("/dev/shm is not the step's own")
+    print(f"  written only in {', '.join(os.path.relpath(w, ROOT) for w in writes)}; read only: {', '.join(os.path.relpath(r, ROOT) for r in reads)}")
+    return found
+
+
+def step_problems(with_docker: bool = True, writes: list[str] | None = None, reads: list[str] = ()) -> list[str]:
     """Asked by a process that has loaded PyArrow, the one library whose build nobody has shown. The steps that load it have
     the shell without Docker, where this is asked too (scripts/test_ci_supply.py)."""
     import pyarrow
@@ -279,6 +316,8 @@ def step_problems(with_docker: bool = True) -> list[str]:
         found.append("it may gain privileges")
     if (docker("version", check=False).returncode == 0) != with_docker:
         found.append("Docker does not answer" if with_docker else "Docker answers")
+    if writes is not None:
+        found += disk_problems([str(Path(w).resolve()) for w in writes], [str(Path(r).resolve()) for r in reads])
     return found + [f"it is given {n}" for n in ("GITHUB_TOKEN", "GH_TOKEN", "ACTIONS_RUNTIME_TOKEN") if os.environ.get(n)]
 
 
@@ -299,6 +338,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=("config", "probe", "containers", "step", "step-without-docker", "firewall"))
     ap.add_argument("--project", default="pdr-isolation-probe", help="Compose project of the stand-ins")
+    ap.add_argument("--write", action="append", help="step-without-docker: the only directories it may write in (repeatable)")
+    ap.add_argument("--read", action="append", default=[], help="step-without-docker: directories inside those that it may not write in")
     args = ap.parse_args()
     if args.command == "probe":
         failed = Probe(args.project).run()
@@ -307,7 +348,7 @@ def main() -> int:
     if args.command == "config":
         problems = config_problems(json.loads(docker("compose", *PROFILES, "config", "--format", "json").stdout))
     else:
-        problems = {"containers": containers_problems, "step": step_problems, "step-without-docker": lambda: step_problems(False),
+        problems = {"containers": containers_problems, "step": step_problems, "step-without-docker": lambda: step_problems(False, args.write, args.read),
                     "firewall": firewall}[args.command]()
     print("\n".join(problems) or "Every rule holds")
     return 1 if problems else 0

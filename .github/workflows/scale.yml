@@ -22,6 +22,11 @@
 # baseline of a release needs; terminology_week reuses an ISO week's code system
 # cache (the NDC directory changes weekly), while GitHub keeps it (7 days unused).
 #
+# In two parts, as the CI: first, with network, everything is brought in and checked, the code systems once for all the
+# factors (the job inputs), and the images are built; then the way out is closed and tried, and every step of the benchmark
+# runs without network, Docker or credentials (scale_benchmark.py --isolated). With pipeline_ref it does not: an earlier
+# version brings in what it needs as it goes, and its evidence never counts as a campaign.
+#
 # Only run by hand (Actions > Scale benchmark > Run workflow), once, on the commit that is the candidate: at 30x it
 # takes hours. The CI then asks for its evidence (scripts/campaign_gate.py) and fails without it. Runs of one ref cancel each other (concurrency): repeated runs of a
 # stage go one after the other.
@@ -75,24 +80,76 @@ concurrency:
   group: scale-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  COMPOSE_UP: "--no-build --pull never"
+
 jobs:
-  factors:
+  # What the factors share: the packages built here, which stay in the cache, and one copy of the NDC directory.
+  inputs:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     outputs:
       list: ${{ steps.list.outputs.list }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      terminology: ${{ steps.said.outputs.terminology }}
     steps:
       - id: list
         env:
           SCALES: ${{ inputs.scales || '1 10 30' }}
         run: echo "list=$(echo "$SCALES" | jq -Rc 'split(" ") | map(select(length > 0) | tonumber)')" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+
+      - name: Week
+        id: week
+        env:
+          WEEK: ${{ inputs.terminology_week }}
+        run: echo "week=${WEEK:-$(date -u +%G-%V)}" >> "$GITHUB_OUTPUT"
+
+      # The control and the candidate of a campaign take the same copy from here.
+      - name: Cache the NDC directory of the week
+        id: terminology
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            data/terminology/ndctext.zip
+            data/terminology/ndctext.modified
+          key: scale-ndc-${{ steps.week.outputs.week }}
+
+      - name: The NDC directory, by its rules
+        env:
+          KEPT: ${{ steps.terminology.outputs.cache-hit }}
+        run: python scripts/ci_inputs.py "$([ "$KEPT" = true ] && echo place || echo fetch)" ndc
+
+      - name: What the evidence says of it
+        id: said
+        env:
+          KEY: scale-ndc-${{ steps.week.outputs.week }}
+          KEPT: ${{ steps.terminology.outputs.cache-hit }}
+        run: echo "terminology=$(jq -nc --arg key "$KEY" --argjson hit "$([ "$KEPT" = true ] && echo true || echo false)" '{key:$key,hit:$hit}')" >> "$GITHUB_OUTPUT"
+
+      - name: Pack the NDC directory
+        id: pack
+        run: python scripts/ci_jobs.py pack inputs inputs.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-inputs
+          path: inputs.tar
+          retention-days: 1
+          compression-level: 1
+
   benchmark:
-    needs: factors
+    needs: inputs
     name: benchmark ${{ matrix.factor }}x
     strategy:
       fail-fast: false
       matrix:
-        factor: ${{ fromJSON(needs.factors.outputs.list) }}
+        factor: ${{ fromJSON(needs.inputs.outputs.list) }}
     # The same runner as the CI, so the base scale compares with it.
     runs-on: ubuntu-24.04
     # GitHub's maximum for a job on its runners.
@@ -103,6 +160,7 @@ jobs:
       GIT_CONFIG_VALUE_0: main
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       EVIDENCE_STAGE: ${{ inputs.stage }}
+      ISOLATED: ${{ inputs.pipeline_ref == '' && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,20 +204,10 @@ jobs:
           path: tools/*.jar
           key: tools-synthea-${{ hashFiles('scripts/generate_synthea.sh') }}
 
-      - name: Week
-        id: week
-        env:
-          WEEK: ${{ inputs.terminology_week }}
-        run: echo "week=${WEEK:-$(date -u +%G-%V)}" >> "$GITHUB_OUTPUT"
-
-      - name: Cache code system releases
-        id: terminology
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            data/terminology/*.zip
-            data/terminology/*.modified
-          key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
+          name: ci-inputs
+          path: handed-over
 
       # An earlier version (pipeline_ref) installs its own requirements instead of the lock.
       - uses: ./.github/actions/wheels
@@ -173,8 +221,23 @@ jobs:
           if [ "$CONTROL" = true ] && [ -n "$REF" ]; then echo "::error::control and pipeline_ref are two different comparisons"; exit 1; fi
           # Another ref brings its own requirements, for which there may be no lock.
           if [ -n "$REF" ]; then pip install -r requirements.txt; else pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock; fi
+          # What is installed is what was built; the control then changes one package.
+          if [ -z "$REF" ]; then python security/rebuilds/installed.py; fi
           if [ "$CONTROL" = true ]; then pip install --no-deps --require-hashes -r scripts/scale_control.lock; fi
           python -c "import duckdb; print('duckdb', duckdb.__version__)"
+
+      # By digest, and the NDC directory by the digest that the job inputs gave. The control's DuckDB is the published one, whose
+      # extensions are files apart: brought here, so that it finds them and downloads nothing.
+      - name: Inputs from outside, by digest
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          REF: ${{ inputs.pipeline_ref }}
+          CONTROL: ${{ inputs.control }}
+        run: |
+          python scripts/ci_jobs.py inputs handed-over/inputs.tar
+          rm -r handed-over
+          python scripts/ci_inputs.py place ndc
+          if [ -z "$REF" ]; then python scripts/ci_inputs.py fetch terminology $([ "$CONTROL" = true ] && echo control); fi
 
       - name: Runner
         run: |
@@ -186,12 +249,34 @@ jobs:
       - name: Generate Synthea data
         run: make synthea-isolated
 
+      - name: Images
+        if: inputs.pipeline_ref == ''
+        run: |
+          { echo "HOST_UID=$(id -u)"; echo "HOST_GID=$(id -g)"; } >> "$GITHUB_ENV"
+          bash scripts/ci_images.sh api dashboard
+
+      - name: Close the way out, and try it with stand-ins
+        if: inputs.pipeline_ref == ''
+        run: |
+          python scripts/ci_isolation.py firewall
+          python scripts/ci_isolation.py config
+          python scripts/ci_isolation.py probe
+
+      # The engine that is to be measured, in the isolation: its extensions are there, and nothing is downloaded.
+      - name: The engine, without a way out
+        if: inputs.pipeline_ref == ''
+        env:
+          CONTROL: ${{ inputs.control }}
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: |
+          python scripts/ci_isolation.py step-without-docker
+          if [ "$CONTROL" = true ]; then python security/rebuilds/installed.py control; else python security/rebuilds/installed.py extensions; fi
+
+      # Each step in scripts/ci_offline.sh, which this one starts: it uses Docker and sudo, and computes nothing itself.
       - name: Scale benchmark
         env:
-          EVIDENCE_TERMINOLOGY_CACHE: >-
-            {"key": "terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}",
-            "hit": ${{ steps.terminology.outputs.cache-hit == 'true' }}}
-        run: make scale SCALE="${{ matrix.factor }}" SEED="${{ inputs.seed || '42' }}" NAMES="${{ inputs.names || 'original' }}"
+          EVIDENCE_TERMINOLOGY_CACHE: ${{ needs.inputs.outputs.terminology }}
+        run: make scale SCALE="${{ matrix.factor }}" SEED="${{ inputs.seed || '42' }}" NAMES="${{ inputs.names || 'original' }}" ISOLATED="$ISOLATED"
 
       # The token is only here: the steps that compute do not have it.
       - name: Runs of main, from GitHub
@@ -199,11 +284,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: make dq-fetch
 
-      - name: Data quality history and dashboard
+      - name: Data quality history
         env:
           QUALITY_GITHUB: fetched
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make dq-history
+
+      - name: Dashboard, and the checks of the benchmark
+        shell: bash scripts/ci_offline.sh {0}
         run: |
-          make dq-history
           make dashboard-up
           make scale-check
 

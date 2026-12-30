@@ -13,6 +13,7 @@ any other change asks for a new one. What it must be:
     the three factors, once each, of that run and commit, without local changes or another ref's pipeline
     the standard configuration: seeds, names, volumes and change batch
     the packages of requirements.lock, and the canonical Synthea files (scripts/synthea_dataset.json)
+    every step isolated: without network, Docker or credentials (scale_benchmark.py --isolated)
     one dataset and one set of dbt rules, those of this commit, all of it recorded by the run itself
 
 Anything missing, unreadable or unknown is a failure, and says what. There is no option to pass without it."""
@@ -41,7 +42,7 @@ BASE = {"members": 5000, "claims": 25000, "prior-auths": 3000, "providers": 300}
 RECORDED = ["git.commit", "git.pipeline_commit", "git.dirty", "run.event", "run.ci_run_id", "parameters.factor", "parameters.volumes",
             "parameters.names", "versions.packages", "versions.containers", "versions.synthea", "parameters.synthea",
             "dataset.synthea_ndjson", "dataset.legacy_tables", "dataset.pbm_files", "dataset.terminology", "dataset.fingerprint",
-            "rules_version", *SEEDS]
+            "rules_version", "limits.isolation", *SEEDS]
 
 
 def locked(path: Path | None = None) -> dict[str, str]:
@@ -65,6 +66,7 @@ def package_problems(manifest: dict, commit: str, run_id: int | None, rules: str
     want("git.commit", commit, "the run's commit")
     want("git.pipeline_commit", commit, "the run's commit: another ref's pipeline")
     want("git.dirty", False)
+    want("limits.isolation", "isolated")
     want("run.event", "workflow_dispatch")
     if run_id is not None:
         want("run.ci_run_id", run_id)

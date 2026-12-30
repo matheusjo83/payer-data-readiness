@@ -3,6 +3,7 @@ validator are pinned by digest and checked, also when they come from a cache; an
 DuckDB's results, which DuckDB 2.0 made stricter."""
 
 import ast
+import gzip
 import hashlib
 import io
 import json
@@ -331,6 +332,100 @@ class Isolation(unittest.TestCase):
             done = subprocess.run(["bash", "scripts/ci_offline.sh", *option, "Makefile"], cwd=ROOT, env={"PATH": "/usr/bin:/bin", "GITHUB_TOKEN": "x"}, capture_output=True, text=True)
             self.assertEqual((done.returncode, done.stderr), (1, "Not run: the step would have GITHUB_TOKEN\n"))
 
+    def test_the_scale_campaign_is_isolated_too(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/scale.yml").read_text())["jobs"]
+        steps = jobs["benchmark"]["steps"]
+        at = {s.get("name", s.get("uses")): i for i, s in enumerate(steps)}
+        # Preparation, then the way out is closed and tried, then the engine and the benchmark; the token after, alone.
+        order = [at[n] for n in ("Inputs from outside, by digest", "Generate Synthea data", "Images", "Close the way out, and try it with stand-ins",
+                                 "The engine, without a way out", "Scale benchmark", "Runs of main, from GitHub", "Data quality history",
+                                 "Dashboard, and the checks of the benchmark")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual([s["name"] for s in steps if "GITHUB_TOKEN" in s.get("env", {})], ["Runs of main, from GitHub"])
+        self.assertFalse({"GITHUB_TOKEN", "GH_TOKEN"} & jobs["benchmark"]["env"].keys())
+        self.assertEqual(jobs["benchmark"]["env"]["ISOLATED"], "${{ inputs.pipeline_ref == '' && '1' || '' }}")
+        self.assertIn('ISOLATED="$ISOLATED"', steps[at["Scale benchmark"]]["run"])
+        # Whoever computes without being asked for something else has no network.
+        open_steps = [s["name"] for s in steps if "make " in s.get("run", "") and "ci_offline.sh" not in s.get("shell", "")]
+        self.assertEqual(open_steps, ["Generate Synthea data", "Scale benchmark", "Runs of main, from GitHub"])
+        # The CI shows the same on a runner, before the one campaign.
+        tried = next(s for s in yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["inputs"]["steps"] if "--write" in s.get("shell", ""))
+        self.assertEqual(tried["shell"], "bash scripts/ci_offline.sh --without-docker --write data --read data/ci_inputs {0}")
+        self.assertIn("ci_isolation.py step-without-docker --write data --read data/ci_inputs", tried["run"])
+        # Every command of the benchmark goes through the isolation, or is Docker's or git's.
+        text = (ROOT / "scripts/scale_benchmark.py").read_text()
+        self.assertNotRegex(text, r"(?m)^(import|from) (duckdb|lakehouse|pyarrow|splink|scale_tables)")
+        for call in re.findall(r"subprocess\.(?:run|Popen)\((.{0,20})", text):
+            self.assertRegex(call, r'^(\["docker"|command, cwd=ROOT|cmd, cwd=cwd|marts, cwd=ROOT)', call)
+
+    def test_a_step_of_the_benchmark(self):
+        import scale_benchmark as scale
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data/terminology").mkdir(parents=True)
+            (root / "data/synthea").mkdir()
+            for name in ("ndctext.zip", "ndctext.modified", "ndc_package.txt"):
+                (root / "data/terminology" / name).touch()
+            with patch.multiple(scale, DATA=root / "data", OUT=root / "data/scale", WRITES=[root / "data"]):
+                command, result = scale.isolated("x", [sys.executable, "-c", "import sys; sys.exit(3)"], root, root / "data/scale/steps")
+                given = scale.limits()
+            self.assertEqual(command[:3], ["bash", str(ROOT / "scripts/ci_offline.sh"), "--without-docker"])
+            self.assertEqual([Path(a).name for a in given if not a.startswith("--")], ["data", "synthea", "ndctext.modified", "ndctext.zip"])
+            self.assertEqual(subprocess.run(["bash", command[-1]]).returncode, 3)      # the step itself, without the isolation
+            measured = json.loads(result.read_text())
+            self.assertEqual(measured["exit_code"], 3)
+            self.assertGreater(measured["seconds"], 0)
+            self.assertGreater(measured["peak_rss_kib"], 1000)
+
+    def test_where_a_step_may_write(self):
+        import ci_isolation
+        line = "36 35 98:0 / {} {},noatime - {} /dev/x rw\n"
+        text = line.format("/", "ro", "ext4") + line.format("/w/data", "rw", "ext4") + line.format("/proc", "rw", "proc") + line.format("/run", "rw", "tmpfs")
+        self.assertEqual(ci_isolation.writable_mounts(text), {"/w/data", "/run"})
+        self.assertEqual(ci_isolation.writable_mounts(text + line.format("/run", "ro", "tmpfs")), {"/w/data"})     # the last one covers
+
+    def test_the_extensions_of_the_control(self):
+        control = ci_inputs.PINS["control"]
+        self.assertEqual(control["version"], campaign_gate.locked(ROOT / "scripts/scale_control.lock")["duckdb"])
+        content = b"extension"
+        packed = gzip.compress(content)
+        pins = {"control": {**control, "files": {"a.duckdb_extension": [ci_inputs.digest(packed), ci_inputs.digest(content)]}}}
+        with tempfile.TemporaryDirectory() as temp, patch.multiple(ci_inputs, PINS=pins, STORE=Path(temp) / "store", get=lambda url: (packed, None)):
+            ci_inputs.take_control(True, [], Path(temp))
+            placed = Path(temp) / f".duckdb/extensions/v{control['version']}/linux_amd64/a.duckdb_extension"
+            self.assertEqual(placed.read_bytes(), content)
+            pins["control"]["files"]["a.duckdb_extension"][1] = "0" * 64
+            with self.assertRaisesRegex(ci_inputs.InputError, "another content"):
+                ci_inputs.take_control(True, [], Path(temp))
+
+    def test_two_campaigns_compared(self):
+        import duckdb
+        import scale_tables
+        with tempfile.TemporaryDirectory() as temp:
+            def side(name, link="'m1'", score="0.5", extra=""):
+                target = Path(temp) / name
+                target.mkdir()
+                con = duckdb.connect()
+                con.execute(f"CREATE TABLE pairs AS SELECT * FROM (VALUES ('c1', {link}, {score}::DOUBLE, 1), ('c2', 'm2', 0.9::DOUBLE, 2){extra}) t(card, member, p, _loaded_at)")
+                con.execute(f"COPY pairs TO '{target}/gold.member_xref.parquet'")
+                table = scale_tables.describe(con, "pairs") | {"sha256": scale_tables.hashlib.sha256((target / "gold.member_xref.parquet").read_bytes()).hexdigest()}
+                (target / "tables.json").write_text(json.dumps({"duckdb": "x", "tables": {"gold.member_xref": table}}))
+                return target
+            base = side("base")
+            same = scale_tables.compare(base, side("same"))
+            self.assertEqual((same["summary"]["equal"], same["summary"]["other_differences"]), (1, []))
+            close = scale_tables.compare(base, side("close", score="0.5000001"))["identity"]["gold.member_xref"]
+            self.assertEqual((close["decisions_only_in_one"], close["scores"]["p"]["rows_that_differ"]), ([0, 0], 1))
+            self.assertAlmostEqual(close["scores"]["p"]["greatest_difference"], 1e-7, 12)
+            self.assertEqual(scale_tables.compare(base, side("other", link="'m9'"))["identity"]["gold.member_xref"]["decisions_only_in_one"], [1, 1])
+            lost = scale_tables.compare(base, side("null", score="NULL"))["identity"]["gold.member_xref"]
+            self.assertEqual(lost["scores"]["p"]["missing_in_one"], 1)
+            more = scale_tables.compare(base, side("more", extra=", ('c3', 'm3', 0.1, 1)"))
+            self.assertEqual((more["summary"]["other_differences"], more["identity"]["gold.member_xref"]["decisions_only_in_one"]), (["gold.member_xref"], [0, 1]))
+            (base / "gold.member_xref.parquet").write_bytes(b"other")
+            with self.assertRaises(SystemExit):
+                scale_tables.compare(base, base)
+
     def test_the_validator_has_no_network(self):
         sys.path.insert(0, str(ROOT / "fhir"))
         import validate
@@ -423,7 +518,7 @@ class Isolation(unittest.TestCase):
             text = (ROOT / f".github/workflows/{path}.yml").read_text()
             for job in re.split(r"(?m)^  (?=[a-z-]+:$)", text.split("\njobs:\n")[1])[1:]:
                 if use := re.search(r"\bpip install|\bpython3? |\bmake ", job):
-                    self.assertIn("uses: ./.github/actions/python", job[:use.start()], path)
+                    self.assertRegex(job[:use.start()], r"uses: \./\.github/actions/(python|stack)\b", path)
         stack = (ROOT / ".github/actions/stack/action.yml").read_text()
         self.assertLess(stack.index("uses: ./.github/actions/python"), stack.index("uses: ./.github/actions/wheels"))
 

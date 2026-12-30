@@ -272,8 +272,8 @@ evidence-verify: ## Verify the evidence packages under evidence/ (committed), da
 	$(PY) scripts/evidence.py verify $(wildcard data/scale/*/evidence data/evidence/*/ evidence/*/*/)
 
 SCALE ?= 1 10 30
-scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; NAMES=public the public-names scenario of item 8.5; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
-	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED)) $(if $(NAMES),--names $(NAMES))
+scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; NAMES=public the public-names scenario of item 8.5; ISOLATED=1 every step without network, Docker or credentials, for a CI runner; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
+	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED)) $(if $(NAMES),--names $(NAMES)) $(if $(ISOLATED),--isolated)
 
 scale-api: ## The FHIR APIs at one scale factor (item 9.0, measured only): publish gold to both HAPI servers on STORE=h2 or postgres and measure startup, publish, reads, memory and disk (after scale with that SCALE; writes data/scale/<SCALE>x/api_<STORE>.json)
 	$(PY) scripts/scale_api.py --factor $(SCALE) --store $(STORE)

@@ -25,9 +25,11 @@ purpose, and does not block it.
 ### Next, each with its own approval
 
 - **Newest, 2026-12-29, round 14:** the static report, the scope (FHIR servers and dashboard apart, as experimental) and the comparison of PyArrow ([what and why](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)).
-  Nothing that computes changed since `2aa4b2f`. The authorized push and complete CI were used on `4b1d81e`: the CI stopped at `inputs`, for a step that is corrected here and **not pushed**. Two
+  Nothing that computes changed since `2aa4b2f`. Then the images' Python and the isolation of whatever computes, in the CI and in the scale campaign
+  (rounds 15 and 16). **The user authorized one push, one complete CI, and, if it is green but for the campaign, the control, the candidate and the CI that reads their evidence.**
+  Before that, the authorized push and complete CI were used on `4b1d81e`: the CI stopped at `inputs`, for a step that is corrected here and **not pushed**. Two
   more commits, also **not pushed**, replace the runner's Python by the images' and take the network from the steps that compute.
-  Next, with the user's approval: one push and one complete CI on the last commit, and then the scale campaign.
+  All of it goes in one push, on one frozen commit.
 - **Round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`: images on attested bases, PostgreSQL and twelve
   packages built from source ([what and why](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), [levels](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)), contract 3.1.0.
   That content was frozen at `2aa4b2f`.

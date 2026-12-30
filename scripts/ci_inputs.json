@@ -82,5 +82,19 @@
   "us.nlm.vsac#0.19.0": "cdcb393235ffdbb1c91863b4ddb56e5afccc5381b8cddc46c23716e8dc4b30c0",
   "us.nlm.vsac#0.21.0": "a05b33e1c6fad9e7e26dc61f499237284e1eebe3f8795c9568f392ee712cfd6b",
   "us.nlm.vsac#0.7.0": "723ec30c207f8f04de5d830394637de69581fb5ffa88f92a903cd3c6f016e668"
+ },
+ "control": {
+  "version": "1.5.6",
+  "source": "https://extensions.duckdb.org/v1.5.6/linux_amd64/",
+  "files": {
+   "ducklake.duckdb_extension": [
+    "38da09c6a8949ff41fdd711d677d5d877f24d93fca5d33e15590f046a86d1214",
+    "ea906a0ffba2dabe96935e8ca19b5214b50640490a27db9139e86c5d369edb64"
+   ],
+   "postgres_scanner.duckdb_extension": [
+    "f3720b2c67f770b1060f39d01c7b0127ef9135bc045e7f1dbb82de472664e544",
+    "6706047a549bbb4b73afe6c81c87df2f6daf863545bf38b8af2fc2d60e501fc3"
+   ]
+  }
  }
 }

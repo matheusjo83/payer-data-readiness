@@ -4,7 +4,8 @@
     python scripts/ci_inputs.py place GROUP...    the same without network: a missing file is an error
 
 Groups: terminology (ICD-10-CM), ndc, conformance (the SQL on FHIR tests),
-validator (the HL7 validator) and packages (the FHIR packages it reads).
+validator (the HL7 validator), packages (the FHIR packages it reads) and control (the extensions of the published DuckDB
+that a scale campaign's control runs with; the one built here has them inside).
 
 scripts/ci_inputs.json has the digest of every file, but for the ICD-10-CM releases and the validator, which are
 where they are used. A file with another digest is refused, also when it comes from a cache. The FDA replaces its
@@ -14,6 +15,7 @@ update from a file that is not what it should be. Every job of a run uses the on
 data/ci_inputs/manifest.json says where each file came from, its version, its digest and how it was accepted."""
 
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -34,7 +36,7 @@ PINS = json.loads((ROOT / "scripts/ci_inputs.json").read_text())
 STORE = ROOT / "data/ci_inputs/pinned"
 MANIFEST = ROOT / "data/ci_inputs/manifest.json"
 REGISTRIES = ("https://packages.fhir.org", "https://packages2.fhir.org/packages")
-GROUPS = ("terminology", "ndc", "conformance", "validator", "packages")
+GROUPS = ("terminology", "ndc", "conformance", "validator", "packages", "control")
 AGENT = {"User-Agent": "Mozilla/5.0 (payer-data-readiness reference data loader)"}
 
 
@@ -219,6 +221,18 @@ def take_packages(network: bool, seen: list, home: Path | None = None) -> None:
     with ProcessPoolExecutor(4) as pool:
         for done in [pool.submit(unpack_package, STORE / f"packages/{p}.tgz", cache / p) for p in PINS["fhir_packages"]]:
             done.result()
+
+
+def take_control(network: bool, seen: list, home: Path | None = None) -> None:
+    """Where DuckDB looks for its extensions, which it then does not download. It checks their signature when it loads them."""
+    control = PINS["control"]
+    target = (home or Path.home()) / f".duckdb/extensions/v{control['version']}/linux_amd64"
+    for name, (packed, sha256) in control["files"].items():
+        data = gzip.decompress(pinned(f"control/{name}.gz", [f"{control['source']}{name}.gz"], packed, network))
+        if digest(data) != sha256:
+            raise InputError(f"{name} has another content")
+        place(target / name, data)
+        seen.append({"name": name, "version": control["version"], "source": control["source"], "sha256": sha256, "accepted": "digest"})
 
 
 def main() -> int:

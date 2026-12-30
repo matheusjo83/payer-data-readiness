@@ -86,7 +86,7 @@ A change in anything the pipeline reads goes back to step 2.
 | Memory at 30x | peak of 9.0 to 9.9 GB with 1.5.6, on 16 GB. 2.0.1 has more threads for files | the limit of DuckDB stays; the lowest free memory is recorded |
 | Disk | 2 GB of Parquet and 1 GB of database at 30x; the runner has 14 GB or more | recorded at each step |
 | The code systems change by the week | the NDC directory | both in the same ISO week, or `terminology_week` in both |
-| A download fails | the extensions and the code systems are fetched | the job fails; it is run again whole, and never in part |
+| A download fails | everything is fetched before the first step, and nothing after | the job fails before it measures; it is run again whole, and never in part |
 
 **Stop, and do not repeat without a cause found:** a job that ends for lack of memory or passes 60 minutes; free memory under 1 GB; a failure other than the two known quality
 gates at 10x and 30x; a fingerprint or rules that differ between the two.
@@ -126,6 +126,20 @@ A difference above a tolerance is not accepted by widening it. Its cause is foun
 | Full build against the control | 1.2 times: reported. 1.5 times: both repeated once, and the medians decide | above 1.5 after that: not accepted |
 | Repetitions | one, and only for time | a third needs the user |
 
+### Isolation of what computes, in both
+
+Until round 16 the campaign computed with network, and downloaded the code systems in a timed step. An approval of PyArrow at level P3 asks for a process without network, so it could not cover the campaign. Now:
+
+- **Preparation, with network:** the code systems once for the three factors, and from the cache of the week for the second campaign; packages, images, generator and extensions, all by digest or by the rules of the NDC directory.
+- **Then every step of the benchmark, timed or not, runs in `scripts/ci_offline.sh`:** no network but the databases', no Docker, no sudo, no credential, limits of memory and processes, and it writes only in `data/` and in dbt's output, not in the inputs.
+- **It is tried in the job itself, before the first step**, by a process with PyArrow loaded. If it does not hold, nothing runs. What it said is in the evidence, and the gate refuses a campaign without it (`limits.isolation`).
+- `scripts/scale_benchmark.py` stays outside, because it starts containers and steps. It loads neither DuckDB nor PyArrow, and fails if it finds them loaded. Names can still be looked up through the runner's resolver, as in the CI.
+- Time and memory are taken inside, without what the isolation takes to be made. Processor time is measured too.
+
+**What is compared is in the evidence:** at the end, fingerprints of every table, and the tables of the identity decisions whole. `scripts/scale_tables.py compare` puts two runs side by side.
+
+Tried here at 1x with both engines (2026-12-29), whole and isolated: no decision differs, and the greatest difference of a score is 1.1e-14.
+
 ### Isolation of the control engine
 
 DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one kind of compressed file. It is in the control for its results, and nowhere else.
@@ -135,7 +149,7 @@ DuckDB 1.5.6 has a known exploited vulnerability in the library that reads one k
 - **The files of that kind that it reads were written by the same run**, from synthetic data, and none is compressed in that way. What comes from outside is the code systems, which are zipped text.
 - The gate refuses its package as evidence of the candidate, and nothing that it writes is used by another run, but for the quality history, marked as the control.
 - In the contract it is an `experiment`: never eligible, and it blocks if its isolation is not shown.
-- This is a control with network, on GitHub. It could not be the evidence of a P3 approval, which asks for runs without network.
+- Its steps have the same isolation as the candidate's (below). Its extensions, which the published package does not have inside, are brought before, by digest (`scripts/ci_inputs.json`).
 
 ### What ties the evidence to the candidate
 

@@ -583,3 +583,12 @@ component for the pipeline or a release.
 - The runner's Python has no statement of origin: replaced by the images' ([why, and what was compared](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)).
 - `make dq-fetch`: the only step with the token computes nothing, and those that compute have neither network nor token. Tried on a real lakehouse with the public history: 71 of 71 checks.
 - Not done: a complete CI on the corrected commit; the scale campaign; any approval, identity or exception.
+
+## 2026-12-29 — Phase 13, round 16: the campaign isolated, then frozen
+
+- **Scale benchmark:** preparation and computation apart, every step in the isolation of the CI and writing only where it has to ([how](../phase-13-approval.md#isolation-of-what-computes-in-both)). The gate asks for it.
+- **Its evidence now has what the criteria compare:** fingerprints of every table and the identity decisions whole; `scripts/scale_tables.py compare`. Before, it had only totals. Processor time too.
+- **The control's extensions** come by digest, before the computation.
+- **Rehearsed here at 1x**, whole, with both engines and the real services, in a container without a way out. Stand-ins: `sudo` and `systemd-run`, whose limits Docker gave. The CI tries the real ones in the job `inputs`.
+- **PyArrow:** the 48 raw FHIR tables, before only counted, compared by content from the files of the earlier runs.
+- Nothing in `dbt/`, `ingestion/`, `fhir/`, `legacy_db/`, the images, the locks or the contract changed.

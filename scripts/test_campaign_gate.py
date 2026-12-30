@@ -29,7 +29,7 @@ def facts(factor: int, **changes) -> dict:
               "dataset.synthea_ndjson": {n: {"lines": f["lines"], "sorted_lines_sha256": f["sorted_lines_sha256"], "stable": True}
                                          for n, f in DATASET["files"].items()},
               "dataset.legacy_tables": {"t": 1}, "dataset.pbm_files": {"p": 1}, "dataset.terminology": {"ndc.zip": {"sha256": "1"}},
-              "dataset.fingerprint": f"sha256:{factor}", "rules_version": RULES, "seeds.legacy": 42, "seeds.pbm": 42, "seeds.change_batch": 42}
+              "dataset.fingerprint": f"sha256:{factor}", "rules_version": RULES, "limits.isolation": "isolated", "seeds.legacy": 42, "seeds.pbm": 42, "seeds.change_batch": 42}
     out = {n: evidence.unknown("test") for n in evidence.SCALE_FIELDS}
     out |= {n: evidence.fact(v, "recorded") for n, v in (values | changes).items()}
     return out
@@ -79,7 +79,7 @@ class Campaign(unittest.TestCase):
         for n, (name, value) in enumerate([
                 ("git.commit", "b" * 40), ("git.pipeline_commit", "b" * 40), ("git.dirty", True), ("run.event", "pull_request"),
                 ("run.ci_run_id", 78), ("parameters.names", "public"), ("seeds.legacy", 7), ("seeds.pbm", 7), ("seeds.change_batch", 7),
-                ("parameters.volumes", gate.BASE), ("rules_version", "sha256:other"), ("versions.synthea", "v3.0.0"),
+                ("parameters.volumes", gate.BASE), ("limits.isolation", "none"), ("rules_version", "sha256:other"), ("versions.synthea", "v3.0.0"),
                 ("versions.packages", packages | {"duckdb": packages["duckdb"] + "0"}), ("versions.packages", {k: v for k, v in packages.items() if k != "splink"}),
                 ("parameters.synthea", settings | {"timezone": "America/Sao_Paulo"}),
                 ("parameters.synthea", settings | {"jar_sha256": "0" * 64}), ("dataset.synthea_ndjson", {k: v for k, v in files.items() if k != first}),

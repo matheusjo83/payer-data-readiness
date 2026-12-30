@@ -177,6 +177,13 @@ jobs:
         shell: bash scripts/ci_offline.sh --without-docker {0}
         run: python scripts/ci_isolation.py step-without-docker
 
+      # The campaign runs once and takes long: that its steps can be held to these directories is seen here before.
+      - name: A step as those of the scale campaign, which writes only in data
+        shell: bash scripts/ci_offline.sh --without-docker --write data --read data/ci_inputs {0}
+        run: |
+          python scripts/ci_isolation.py step-without-docker --write data --read data/ci_inputs
+          TMPDIR="$PWD/data" python security/rebuilds/installed.py extensions
+
       - name: Pack the NDC directory
         id: pack
         run: python scripts/ci_jobs.py pack inputs inputs.tar

@@ -726,7 +726,7 @@ The CI makes it in each run, checks every value against gold and each chart of t
 
 | | Result |
 |---|---|
-| Tables, before and after a batch of changes | 246: 185 equal, and 61 that differ only in times and identifiers of a run |
+| Tables, before and after a batch of changes | 246: 137 equal row by row, 48 (the raw FHIR input) counted, and 61 that differ only in times and identifiers of a run |
 | Identity decisions, and Splink's scores | equal |
 | dbt's results | the same 402, 53 and 402 |
 | Against the run of round 10, with other builds of DuckDB and PyArrow | the same: 185 and 61 |
@@ -740,10 +740,10 @@ baseline. The workflows now bring the CPython of the project's images, by the sa
 
 **The token of GitHub and the computation are apart.** Two steps of the closing job loaded DuckDB and PyArrow with network and a read-only token. `make dq-fetch` now brings what they read, with Python's own library alone, and they run like the
 others, without network or token. The steps that load PyArrow do not have Docker either, which could start a container with any network: none of them uses it.
-The probe of the isolation runs in a process that has PyArrow loaded, in the same shell. **The scale benchmark still computes with network**, without the token.
+The probe of the isolation runs in a process that has PyArrow loaded, in the same shell. **So does the scale benchmark now**, step by step ([how, and how it is tried](phase-13-approval.md#isolation-of-what-computes-in-both)).
 
 **PyArrow 27.0.0 of two builders:** the published file and Arch Linux's signed package, on the same Python with everything else equal. Of 246 tables, counted before and after the changes, 137 are equal row by row and 61 differ only in times and
-identifiers of the run; the other 48 are the raw FHIR input, compared by their number of rows. It shows the same results for this pipeline, and not that the published file was built from its source.
+identifiers of the run. The other 48 (24 tables, twice) are the raw FHIR input, first only counted; then their 609,078 rows were compared by content, and they too differ only in the time and the identifier of the load. It shows the same results for this pipeline, and not that the published file was built from its source.
 
 **The complete CI on `4b1d81e`** ([run 52629171391](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52629171391), 33 minutes) **stopped at the job `inputs`**, so no functional job ran. A step still asked DuckDB to install its two extensions, which this project's
 build has inside; it tried to download them where there is no way out. The step now checks that they are inside, and a test reads the CI's steps for it.
