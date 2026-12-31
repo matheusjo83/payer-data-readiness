@@ -33,6 +33,9 @@ dq-archive-test evidence-test fhir-validate-test names-test change-batch-test dq
 dq-check""".split()
 VALIDATED = {"carin-bb", "pdex", "provider-access", "payer-to-payer", "prior-auth"}
 HEAVY = {"data", "provider-api", "prior-auth", "validation"}
+HELD = HEAVY | {"synthea", "campaign", "closing"}
+TX = "https://tx.fhir.org"
+CONDITION = "needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'"
 
 
 def state(job):
@@ -70,9 +73,11 @@ def targets(job):
 class WorkflowTests(unittest.TestCase):
     def test_every_check_still_runs(self):
         everything = {t for job in JOBS for t in targets(job)}
-        self.assertEqual(set(BEFORE) - everything, set())
+        # The generator runs in a container, in a job of its own.
+        self.assertEqual(set(BEFORE) - everything, {"synthea"})
+        self.assertEqual([j for j in JOBS for t in targets(j) if t == "synthea-isolated"], ["synthea"])
         for target in ("security-contract-test", "security-contract-mutations", "synthea-timezone-test", "reset-test",
-                       "sql-lambda-test", "ci-test"):
+                       "sql-lambda-test", "ci-test", "dq-report-test"):
             self.assertIn(target, targets("offline"))
         # Twice each, as before: the first build and after the change batch.
         self.assertEqual([targets("data").count(t) for t in ("dbt", "fhir-reference-audit")], [2, 2])
@@ -83,7 +88,7 @@ class WorkflowTests(unittest.TestCase):
         for job in JOBS:
             for target in targets(job):
                 if recipe := re.search(rf"^{target}:.*\n\t\$\(PY\) fhir/validate\.py --ig ((?:[a-z-]+ )+?)--", makefile, re.M):
-                    self.assertIn("--tx https://tx.fhir.org", makefile[recipe.start():].split("\n")[1])
+                    self.assertIn("--tx $(FHIR_TX)", makefile[recipe.start():].split("\n")[1])
                     validated += recipe[1].split()
         self.assertEqual((set(validated), len(validated)), (VALIDATED, 5))
 
@@ -93,7 +98,7 @@ class WorkflowTests(unittest.TestCase):
                 "provider-api": ["dbt", "fhir-publish", "fhir-provider-api-check", "fhir-security-check", "fhir-validate-p2p"],
                 "prior-auth": ["dbt", "fhir-publish", "fhir-prior-auth-check", "fhir-failure-check", "fhir-validate-prior-auth"],
                 "validation": ["dbt", "fhir-validate-gold"],
-                "closing": ["up", "traceability", "dq-snapshot", "dq-history", "dashboard-up", "dq-check"]}.items():
+                "closing": ["up", "traceability", "dq-snapshot", "dq-fetch", "dq-history", "dq-report", "dashboard-up", "dq-check"]}.items():
             with self.subTest(job=job):
                 found = targets(job)
                 positions = [found.index(t) for t in order]
@@ -101,12 +106,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("slot-drill", targets("provider-api") + targets("prior-auth") + targets("validation"))
         self.assertNotIn("fhir-up", targets("validation"))
 
-    def test_a_failure_of_the_generator_in_the_background_stops_the_job(self):
+    def test_a_failure_of_a_service_or_generator_stops_the_job(self):
         """The step itself, with a stand-in for make."""
         step = next(s for s in ACTION if s.get("name") == "Start the services and generate the data")
         for state_, failing, code, called in (
-                ("fhir", "", 0, {"synthea", "up", "fhir-up", "seed pbm"}), ("lakehouse", "", 0, {"synthea", "up", "seed pbm"}),
-                ("fhir", "synthea", 1, {"synthea", "up", "fhir-up", "seed pbm"}), ("fhir", "up", 1, None)):
+                ("fhir", "", 0, {"up", "fhir-up", "seed pbm"}), ("lakehouse", "", 0, {"up", "seed pbm"}),
+                ("fhir", "seed pbm", 1, {"up", "fhir-up", "seed pbm"}), ("fhir", "up", 1, None)):
             with self.subTest(state=state_, failing=failing), tempfile.TemporaryDirectory() as temp:
                 make = Path(temp) / "make"
                 make.write_text(f'#!/bin/sh\necho "$*" >> {temp}/calls\n[ "$*" != "$FAILING" ]\n')
@@ -125,38 +130,43 @@ class WorkflowTests(unittest.TestCase):
         # No paths: the result is always reported. The usual events, and the end of a draft.
         self.assertEqual(WORKFLOW[True]["pull_request"], {"types": ["opened", "synchronize", "reopened", "ready_for_review"]})
         self.assertNotIn("continue-on-error", TEXT + str(ACTION))
-        for job in JOBS.values():
-            self.assertTrue(job["timeout-minutes"] <= 30 and job["runs-on"] == "ubuntu-24.04")
+        for name, job in JOBS.items():      # only the job that compiles DuckDB, when the cache does not have it, may take longer
+            self.assertTrue(job["timeout-minutes"] <= (90 if name == "wheels" else 30) and job["runs-on"] == "ubuntu-24.04")
 
     def test_actions_are_pinned(self):
         """By commit, with the version in a comment, and one version of each in these files."""
         seen = {}
-        for name in ("workflows/ci.yml", "workflows/scale.yml", "actions/stack/action.yml"):
-            for uses, comment in USES.findall((ROOT / ".github" / name).read_text()):
+        for path in [*sorted((ROOT / ".github/workflows").iterdir()), *sorted((ROOT / ".github/actions").glob("*/action.yml"))]:
+            for uses, comment in USES.findall(path.read_text()):
                 if uses.startswith("./"):
                     continue
                 self.assertRegex(uses, r"^actions/[a-z/-]+@[0-9a-f]{40}$")
                 self.assertRegex(comment, r"^ # v\d+\.\d+\.\d+$")
                 action, _, commit = uses.partition("@")
                 self.assertEqual(seen.setdefault("/".join(action.split("/")[:2]), (commit, comment)), (commit, comment))
-        self.assertEqual(len(seen), 6)
+        self.assertEqual(len(seen), 5)
 
     def test_no_checkout_keeps_the_token(self):
-        for name in ("ci.yml", "scale.yml"):
-            for job in yaml.safe_load((ROOT / ".github/workflows" / name).read_text())["jobs"].values():
+        for path in sorted((ROOT / ".github/workflows").iterdir()):
+            for job in yaml.safe_load(path.read_text())["jobs"].values():
                 for step in job["steps"]:
                     if step.get("uses", "").startswith("actions/checkout@"):
                         self.assertIs(step["with"]["persist-credentials"], False)
 
     def test_a_draft_runs_no_server_or_generator(self):
         """Neither here nor in the benchmark, the other workflow that a change of the pipeline starts."""
-        for job in HEAVY | {"closing"}:
+        for job in HELD:
             self.assertIn("needs.scope.outputs.held == 'false'", JOBS[job]["if"])
-        self.assertEqual({t for job in ("scope", "offline", "pipeline") for t in targets(job)} &
-                         {"up", "fhir-up", "synthea", "seed", "ingest", "dbt", "fhir-publish", "dashboard-up"}, set())
-        # A run of it that skips its jobs would still be archived.
-        scale = yaml.safe_load((ROOT / ".github/workflows/scale.yml").read_text())
-        self.assertEqual(scale[True]["pull_request"]["types"], ["ready_for_review"])
+        self.assertEqual({t for job in ("scope", "wheels", "offline", "inputs", "pipeline") for t in targets(job)} &
+                         {"up", "fhir-up", "synthea", "synthea-isolated", "seed", "ingest", "dbt", "fhir-publish", "dashboard-up"}, set())
+        for path in sorted((ROOT / ".github/workflows").iterdir()):
+            workflow = yaml.safe_load(path.read_text())
+            if path.name == "scale.yml":    # only by hand: no event starts a campaign
+                self.assertEqual(set(workflow[True]), {"workflow_dispatch"})
+            elif path.name != "ci.yml" and "pull_request" in workflow[True]:
+                self.assertIn("ready_for_review", workflow[True]["pull_request"]["types"])
+                for job in workflow["jobs"].values():
+                    self.assertEqual(job["if"], "github.event_name != 'pull_request' || github.event.pull_request.draft == false")
 
     def test_only_a_pull_requests_runs_are_cancelled(self):
         concurrency = WORKFLOW["concurrency"]
@@ -165,17 +175,24 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_result_waits_for_every_job(self):
         self.assertEqual(set(JOBS["pipeline"]["needs"]), set(JOBS) - {"pipeline"})
-        self.assertEqual(set(JOBS) - {"pipeline"}, ci_jobs.ALWAYS | set(ci_jobs.REPORTS) | {"closing"})
+        self.assertEqual(set(JOBS) - {"pipeline"}, ci_jobs.ALWAYS | set(ci_jobs.REPORTS) | ci_jobs.HEAVY)
+        self.assertEqual(set(ci_jobs.REPORTS) | ci_jobs.HEAVY, HELD)
         self.assertEqual(JOBS["pipeline"]["if"], "always()")
         self.assertEqual(set(JOBS["closing"]["needs"]), HEAVY | {"scope"})
         for job in HEAVY:
-            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), ("scope", "needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'"))
+            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), (["scope", "inputs", "synthea"], CONDITION))
+        for job in ("synthea", "campaign"):
+            self.assertEqual((JOBS[job]["needs"], JOBS[job]["if"]), (["scope", "wheels"], CONDITION))
         self.assertNotIn("if", JOBS["offline"])
+        self.assertNotIn("if", JOBS["inputs"])
+        # The packages built from source come first: every other job installs them.
+        self.assertNotIn("needs", JOBS["wheels"])
+        self.assertEqual((JOBS["offline"]["needs"], JOBS["inputs"]["needs"]), ("wheels", "wheels"))
 
     def test_the_reports_of_the_run(self):
         """The final artifact has what the jobs hand over, and each report comes from one job."""
         final = next(s for s in JOBS["closing"]["steps"] if s.get("with", {}).get("name") == "reports")["with"]["path"].split()
-        own = {"data/traceability.md", "data/traceability.json", "data/quality_snapshot.json", "data/quality_check.json"}
+        own = {"data/traceability.md", "data/traceability.json", "data/quality_snapshot.json", "data/quality_check.json", "data/quality_report.html"}
         given = [p for patterns in ci_jobs.REPORTS.values() for p in patterns]
         self.assertEqual(len(given), len(set(given)))
         merged = {p.replace("publish_check_*", "publish_check*") for p in given} - {"data/fhir_publish_check.json"}
@@ -208,8 +225,10 @@ class ScopeTests(unittest.TestCase):
             self.assertLessEqual(set(checks), set(offline), path)
             if Path(path).name.startswith("test_"):
                 self.assertTrue(any(re.search(rf"^{c}:.*\n(?:\t.*\n)*?\t\$\(PY\) {re.escape(path)}$", makefile, re.M) for c in checks), path)
-        # Nothing of the security contract is left to the rule for unknown files by oversight.
-        self.assertEqual([p for p in listed if p.startswith("security/") and not ci_jobs.is_light(p)], [])
+        # Nothing of the security contract is left to the rule for unknown files by oversight. What builds the packages that
+        # every job installs is the exception: a change there runs everything.
+        self.assertEqual({p.rsplit("/", 1)[0] for p in listed if p.startswith("security/") and not ci_jobs.is_light(p)}, {"security/rebuilds"})
+        self.assertFalse(any(ci_jobs.is_light(p) for p in listed if p.startswith("security/rebuilds/")))
 
     def test_a_draft_holds_the_heavy_jobs(self):
         self.assertTrue(ci_jobs.held("pull_request", "true") and ci_jobs.held("pull_request", ""))
@@ -252,16 +271,26 @@ class ResultTests(unittest.TestCase):
         needs = {job: {"result": "success", "outputs": {}} for job in JOBS["pipeline"]["needs"]}
         needs["scope"]["outputs"] = {"full": full, "held": held}
         if (full, held) != ("true", "false"):
-            for job in HEAVY | {"closing"}:
+            for job in HELD:
                 needs[job]["result"] = "skipped"
         return needs
 
     def test_the_runs_that_pass(self):
         for full, held in (("true", "false"), ("false", "false"), ("false", "true")):
-            self.assertEqual(ci_jobs.result(self.needs(full, held)), [])
+            self.assertEqual(ci_jobs.result(self.needs(full, held), TX), [])
+
+    def test_a_run_without_a_terminology_server_does_not_pass(self):
+        """The workflow says itself, in FHIR_TX, whether the codes are checked. """
+        for tx in ("n/a", "", "http://localhost:1", "http://tx.fhir.org", "https://tx.example"):
+            self.assertEqual(ci_jobs.result(self.needs(), tx), [
+                "no terminology server checked the codes of the validated resources: the validator ran without network"])
+            self.assertEqual(ci_jobs.result(self.needs("false", "false"), tx), [])     # nothing was validated
+        self.assertEqual(WORKFLOW["env"]["DO_NOT_TRACK"], "1")
+        self.assertIn('ci_jobs.py result "$FHIR_TX"', JOBS["pipeline"]["steps"][-1]["run"])
+        self.assertEqual((WORKFLOW["env"]["FHIR_VALIDATOR_ISOLATED"], WORKFLOW["env"]["FHIR_TX"]), ("1", TX))
 
     def test_a_draft_that_needs_the_heavy_jobs(self):
-        self.assertIn("a draft", ci_jobs.result(self.needs("true", "true"))[0])
+        self.assertIn("a draft", ci_jobs.result(self.needs("true", "true"), "n/a")[0])
 
     def test_a_job_that_did_not_succeed(self):
         for full, held in (("true", "false"), ("false", "false")):
@@ -271,16 +300,16 @@ class ResultTests(unittest.TestCase):
                     right = needs[job]["result"]
                     needs[job]["result"] = value
                     with self.subTest(full=full, job=job, value=value):
-                        self.assertEqual(bool(ci_jobs.result(needs)), value != right)
+                        self.assertEqual(bool(ci_jobs.result(needs, TX)), value != right)
 
     def test_a_job_that_is_not_waited_for(self):
         for job in self.needs():
             needs = self.needs()
             del needs[job]
             with self.subTest(job=job):
-                self.assertEqual(ci_jobs.result(needs), [f"{job}: not among the jobs waited for"])
-        self.assertEqual(ci_jobs.result(self.needs() | {"new": {"result": "success"}}), ["new: not a job this program knows"])
-        self.assertEqual(len(ci_jobs.result({})), 7)
+                self.assertEqual(ci_jobs.result(needs, TX), [f"{job}: not among the jobs waited for"])
+        self.assertEqual(ci_jobs.result(self.needs() | {"new": {"result": "success"}}, TX), ["new: not a job this program knows"])
+        self.assertEqual(len(ci_jobs.result({}, TX)), 11)
 
     def test_a_scope_that_is_not_known(self):
         for outputs in ({}, None, {"full": "true"}, {"held": "false"}, {"full": "", "held": "false"}, {"full": "True", "held": "false"},
@@ -288,13 +317,13 @@ class ResultTests(unittest.TestCase):
             needs = self.needs()
             needs["scope"]["outputs"] = outputs
             with self.subTest(outputs=outputs):
-                self.assertEqual(ci_jobs.result(needs), ["the scope of the run is not known"])
+                self.assertEqual(ci_jobs.result(needs, TX), ["the scope of the run is not known"])
 
     def test_command(self):
         cancelled = self.needs()
         cancelled["closing"]["result"] = "cancelled"
-        for needs, code in ((self.needs(), 0), (cancelled, 1), ({}, 1)):
-            done = subprocess.run([sys.executable, "scripts/ci_jobs.py", "result"], cwd=ROOT, capture_output=True,
+        for needs, tx, code in ((self.needs(), TX, 0), (self.needs(), "n/a", 1), (cancelled, TX, 1), ({}, TX, 1)):
+            done = subprocess.run([sys.executable, "scripts/ci_jobs.py", "result", tx], cwd=ROOT, capture_output=True,
                                   env=os.environ | {"NEEDS": json.dumps(needs)})
             self.assertEqual(done.returncode, code)
 
@@ -313,6 +342,11 @@ class HandOverTests(unittest.TestCase):
         patcher = patch.object(ci_jobs, "POSTGRES", [sys.executable, str(self.fake)])
         patcher.start()
         self.addCleanup(patcher.stop)
+        # These tests are of what is inside an archive that has the digest its job gave; that digest has its own test.
+        given = patch.object(ci_jobs, "promised", lambda job: ci_jobs.sha256(self.top / f"jobs/job-{job}/{job}.tar"))
+        self.given = given
+        given.start()
+        self.addCleanup(patch.stopall)
 
     def fill(self, job):
         root = self.top / job
@@ -414,6 +448,32 @@ class HandOverTests(unittest.TestCase):
             self.refused("data: of another job, commit or run")
         (self.top / "jobs/job-prior-auth/prior-auth.tar").replace(self.top / "jobs/job-data/data.tar")
         self.refused("data: of another job, commit or run")
+
+    def test_the_digest_is_the_one_the_job_gave(self):
+        self.hand_over()
+        said = {job: {"result": "success", "outputs": {"sha256": ci_jobs.sha256(self.top / f"jobs/job-{job}/{job}.tar")}} for job in ci_jobs.REPORTS}
+        self.given.stop()
+        (self.top / "whole").mkdir()
+        with patch.dict(os.environ, {"NEEDS": json.dumps(said)}):
+            ci_jobs.unpack(self.top / "jobs", self.top / "whole")
+        for value in ("0" * 64, "", None):
+            other = json.loads(json.dumps(said))
+            other["data"]["outputs"]["sha256"] = value
+            with self.subTest(value=value), patch.dict(os.environ, {"NEEDS": json.dumps(other)}):
+                self.refused("data: not the file the job wrote" if value else "data: the job did not say their digest")
+        for needs in ("", "{}", "null", '{"data": {}}'):
+            with self.subTest(needs=needs), patch.dict(os.environ, {"NEEDS": needs}):
+                self.refused("data: the job did not say their digest")
+
+    def test_every_archive_has_its_digest_as_an_output(self):
+        for job in [*ci_jobs.REPORTS, "synthea", "inputs"]:
+            self.assertEqual(JOBS[job]["outputs"]["sha256"], "${{ steps.pack.outputs.sha256 }}")
+            step = next(s for s in JOBS[job]["steps"] if s.get("id") == "pack")
+            self.assertIn(f"ci_jobs.py pack {job} {job}.tar", step["run"])
+        for job in HEAVY | {"closing"}:
+            stack = next(s for s in JOBS[job]["steps"] if s.get("uses") == "./.github/actions/stack")
+            self.assertEqual(stack["with"]["needs"], "${{ toJSON(needs) }}")
+        self.assertIn("toJSON(needs)", str(next(s for s in JOBS["closing"]["steps"] if "unpack" in s.get("run", ""))["env"]))
 
     def test_the_command_fails(self):
         with patch.object(sys, "argv", ["ci_jobs.py", "unpack", str(self.top / "jobs")]), patch.object(ci_jobs, "unpack") as unpack:

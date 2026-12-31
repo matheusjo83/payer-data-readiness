@@ -336,11 +336,13 @@ not to the server image. While a component is pending, the whole solution is not
 | | Engine | Synthea | Time zone | State |
 |---|---|---|---|---|
 | E0 | DuckDB 1.5.6 | official | Brasília (UTC-3) | the local campaigns up to v3.10.0; historical |
-| E1 | DuckDB 1.5.6 | official | UTC | record counts and digests of the generated files exist; the pipeline's results on them do not |
-| E2 | DuckDB 1.5.6 | rebuilt | UTC | not run |
-| E3 | DuckDB 2.0.x | rebuilt | UTC | not run |
+| E1 | DuckDB 1.5.6 | official | UTC | **done** (2026-12-27): the control, with one thread ([plan](phase-13-plan.md#e1-the-control-2026-12-27)) |
+| E2a | DuckDB 1.5.6 | rebuilt from the public source | UTC | ran, **not accepted**: [other data](phase-13-plan.md#e2a-the-rebuild-from-the-public-source-2026-12-27) |
+| E2b | DuckDB 1.5.6 | rebuilt, with the official simulation resources | UTC | **accepted** for what this project uses ([plan](phase-13-plan.md#e2b-the-rebuild-with-those-resources-2026-12-27)) |
+| E3a | DuckDB 2.0.1 | official, the files of E1 | UTC | [the same decisions](phase-13-plan.md#5-duckdb-201-on-the-pipeline-e3-2026-12-27); scores differ after the 14th digit |
+| E3b | DuckDB 2.0.1 | the files of E2b | UTC | the same as E3a |
 
-- E0 to E1 shows the effect of the time zone, E1 to E2 that of the rebuild, and E2 to E3 that of the
+- E0 to E1 shows the effect of the time zone, E1 to E2b that of the rebuild, and E1 to E3a that of the
   engine. PyArrow, dbt-duckdb and the extensions change with the engine: every other changed
   dependency is recorded, and a difference calls for further runs that isolate its cause.
 - Running a component with pending findings needs its own approval, and isolation.
@@ -356,10 +358,10 @@ minutes. It has not run on GitHub.
 
 | ID | Done, locally | Still to do |
 |---|---|---|
-| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the check of an engine, with its reference on 1.5.6 | the new engine, first alone and then on the pipeline (E3); the pins |
-| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run ready | E1, the rebuild, E2 |
-| 13.3 | contract 2.0.0, reviewed; scanner run and read on a real public artifact, for two architectures | the inventory of the whole baseline, the expected identities, decisions on findings, the first evaluation of a release |
-| 13.4 | the CI divided into jobs | its first run on GitHub; the joint validation; the release |
+| 13.1 | SQL and benchmark; static inventory and provenance of the candidates; the new engine tested alone and on the pipeline, with a budget of threads; the memory of nested `repeat`, corrected in the compiler; the FHIR servers; the pins, as a candidate | the campaign at 1x, 10x and 30x, and its control ([strategy](phase-13-approval.md#the-control-and-the-candidate)) |
+| 13.2 | UTC, data never replaced, incomplete runs refused, reset by an explicit list; the comparison and the isolated run; E1, E2a and E2b; the official JAR accepted as the external generator, in isolation (2026-12-28) | nothing that blocks; it is not distributed |
+| 13.3 | contract 3.4.0, which compares each inventory with what the file says (2026-12-30), with the four levels of provenance the user adopted (2026-12-28) and decisions tied to architecture, context and enforced conditions (2026-12-29); scanner run and read on a real public artifact, for two architectures; an [inventory and static scan](phase-13-plan.md#inventory-and-static-scan-2026-12-28) of what the candidate runs; [fourteen packages, PostgreSQL and wal2json built here, on attested base images](../security/rebuilds/README.md); [evidence for each of the 13 critical findings](phase-13-plan.md#9-the-13-critical-findings-2026-12-28); the [scope of the baseline](../security/baseline.json), with the FHIR servers and the dashboard apart as experimental; the [static report](phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29); PyArrow compared with another build, without network | the user's decisions on the critical findings that are left, the high ones without a corrected version, the expected identities and the approval of level P3; what serves on the network and has only its publisher's word; the first evaluation of a release |
+| 13.4 | the CI divided into jobs; the campaign's evidence, the pinned inputs, and the work without network, tried with stand-ins; two complete runs on GitHub, the second with every functional job green (on `5210050`, before the changes of round 10), and a third on `b049564`, before those of round 13 | a complete run of the present candidate; the scale campaign; the release |
 
 ## Future perspectives (not planned)
 
@@ -424,6 +426,26 @@ Problems outside the current items. They are not added to a release automaticall
   it installed a package on demand; planned for Phase 11: load the guides' packages first. **Done**
   in item 11.3: the cause was the validator killed for memory after the warm-up; restarted before
   each kit, every test reaches it.
+
+- Phase 13 (scale campaigns, 2026-12-29): the probability shown in `identity_review_queue` is rounded twice, to 6 and then to 4 decimals, so a tie can be shown
+  differently by two versions of the engine ([seven cases](phase-13-approval.md#result-of-the-two-campaigns-2026-12-29)). **To do:** round once, from the score itself, by one explicit and deterministic rule
+  for what is shown (for example a decimal type, with ties away from zero), used wherever a score is shown; with tests for exact ties, for values on both sides of a tie and on every engine in use. It changes a model, so it needs a new campaign.
+- *Done on `phase-13-candidate` (2026-12-30):* the version in `CITATION.cff`, the content digest of the databases' images in the CI and in the campaign, and the [local context](local-sandbox.md) started from the repository.
+- Phase 13: that every file of an image belongs to an artifact of the inventory was checked by a script outside the evaluation. Another content than the one that was checked is refused, by its digest. **To do:** make it a step of the evaluation.
+- Phase 13: `pgbench` is in PostgreSQL's images only because the local context tries a thread with it. **To do:** a smaller program for that, and leave it out.
+- Phase 13: with one thread, DuckDB 2.0.1 waits for ever on a recursive query that reads Parquet in its recursive part, unless `disable_parquet_prefetching` is on. **To do:** report it to its authors with the small case.
+- Phase 13: the CI and the campaign run Python on the runner's system. **To do:** run them in the pipeline's image, so that what is measured and what is evaluated have the same libraries.
+- Phase 13 (2026-12-30): in one run of the CI the HL7 validator could not open its session with the public terminology server, and stopped before it read a message. The server probably did not answer for a moment;
+  the proxy's log was not kept, so the cause is not proved. **To do**, after v3.11.0: a few more tries, with a wait that grows and varies; a failure of the service told apart from a failure of the validation, and still red;
+  the proxy's log kept, without contents (all three **done** on the same day, `scripts/tx_proxy.py` and `fhir/validate.py`); measure how often the service answers and how fast; and see whether answers can be kept, with their version and an end date.
+- Phase 13 (2026-12-30): the engine is built with a series of OpenSSL whose support ended, and what a scanner says about such a series is incomplete: new advisories do not name it. **To do:** build it with a series
+  that is supported, preferably a long-term one; (**done** on the same day for the engine, with 3.5; PyArrow's copy waits for its authors); and let the evaluation ask, of each native library, whether its series is still supported, so that silence does not count as an answer.
+- Phase 13 (2026-12-30): the inventory left out components that lists made from build files do not name, and nothing compared it with the files. **Done:** contract 3.4.0 reads each file again
+  ([ADR 0013](adr/0013-security-contract.md#an-inventory-is-compared-with-the-file)). **To do:** marks for more native libraries, and a way to find the version of a copy that names none.
+- Phase 13 (2026-12-30): dbt-core and Splink carry browser pages with old libraries inside. **Done:** both are built here without them. **To do:** report it to their authors; use dbt's page again in the baseline when it has none of them.
+- Phase 13 (2026-12-30): the script that compares two campaigns asks for the same memory limit in MB, and the protocol for the same share of the machine's memory. **To do:** compare the share, and the limit that results on each machine; ask for equal numbers only where the protocol does.
+- **Candidate v3.11.1, required by the end dates of v3.11.0's reviews:** no library of a series without support. DuckDB's part is done in v3.11.0; a newer PyArrow, or one built here if its authors do not deliver a suitable one; Python and cryptography when their corrections exist.
+  Then a new inventory, the decisions that change, the CI, the campaign that they ask for, and the comparison with v3.11.0. OpenSSL announced corrections for 2027-01-26: a forecast, and no other supplier has given a date. A review that ends before v3.11.1 is ready ends all the same.
 
 ## Status
 

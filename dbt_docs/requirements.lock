@@ -1,0 +1,4 @@
+# Only for `make docs` and `make docs-static`: requirements.lock with only dbt-core changed, for its authors' own file, which has the page.
+# That page has JavaScript libraries compiled into it that no one updates. It is not in the approved baseline, nothing runs it by itself, and what
+# it writes is not distributed (README.md here).
+dbt-core==1.12.5 --hash=sha256:77661a8c9ee1d1ec7a8ed904d15a0937289d12ba6fd2d86d6f36d3eea735ce3d

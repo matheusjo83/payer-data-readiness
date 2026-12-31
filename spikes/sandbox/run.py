@@ -8,6 +8,9 @@ environment and only the paths given here (the system's /usr and Java's configur
 /tmp in memory). A systemd user scope limits CPU, memory and processes; no root is needed. This program
 stops the command if what it writes passes --disk, or if it takes longer than --seconds.
 
+--proxy SOCKET is only for preparing dependencies: the command still has no network, and reaches the
+hosts that allow_proxy.py allows through that socket.
+
 It shares the machine's kernel: it is a barrier for software that is suspect, not for an attacker with
 a kernel exploit. --self-test tries to get through each limit, and must fail to."""
 
@@ -22,6 +25,7 @@ import threading
 import time
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
 UNITS = {"K": 2**10, "M": 2**20, "G": 2**30}
 
 
@@ -57,10 +61,14 @@ def command(args, unit: str) -> list[str]:
         for pair in pairs:
             source, _, target = pair.rpartition(":")
             out += [option, str(Path(source).resolve(strict=True)), target]
+    if args.proxy:
+        out += ["--ro-bind", str(args.proxy.resolve(strict=True)), "/run/proxy.sock",
+                "--ro-bind", str(HERE / "allow_proxy.py"), "/run/allow_proxy.py"]
     for pair in args.env:
         name, _, value = pair.partition("=")
         out += ["--setenv", name, value]
-    return [*out, "--remount-ro", "/", "--chdir", args.chdir, "--", *args.command]
+    inner = ["/usr/bin/python3", "-I", "/run/allow_proxy.py", "inside", "/run/proxy.sock", *args.command] if args.proxy else args.command
+    return [*out, "--remount-ro", "/", "--chdir", args.chdir, "--", *inner]
 
 
 def cgroup(unit: str) -> Path:
@@ -103,7 +111,7 @@ def run(args, **options) -> dict:
             "seconds": round(time.monotonic() - started, 2), "memory_peak_mb": seen["peak"] >> 20,
             "memory_anonymous_peak_mb": seen["anon"] >> 20, "written_mb": used(writable) >> 20,
             "limits": {"cpus": args.cpus, "memory": args.memory, "tasks": args.tasks, "disk_mb": args.disk >> 20, "tmp_mb": args.tmp >> 20,
-                       "seconds": args.seconds}, "network": "none",
+                       "seconds": args.seconds}, "network": "allowed hosts" if args.proxy else "none",
             **({"stdout": out, "stderr": err} if out is not None else {})}
 
 
@@ -136,7 +144,7 @@ def self_test() -> int:
     """Each limit against something that tries to pass it."""
     def attempt(name: str, script: str, **limits) -> dict:
         with tempfile.TemporaryDirectory(dir=Path.home() / ".cache") as out:
-            args = argparse.Namespace(name=f"test-{name}", ro=[], rw=[f"{out}:/out"], env=[], chdir="/out", report=None,
+            args = argparse.Namespace(name=f"test-{name}", ro=[], rw=[f"{out}:/out"], env=[], proxy=None, chdir="/out", report=None,
                                       command=["/usr/bin/python3", "-I", "-c", script],
                                       **{"cpus": 2, "memory": "512M", "tasks": 64, "disk": 64 << 20, "tmp": 32 << 20, "seconds": 30} | limits)
             return run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -169,6 +177,7 @@ def main() -> int:
     ap.add_argument("--ro", action="append", default=[], metavar="SRC:DST")
     ap.add_argument("--rw", action="append", default=[], metavar="SRC:DST")
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
+    ap.add_argument("--proxy", type=Path)
     ap.add_argument("--chdir", default="/tmp")
     ap.add_argument("--cpus", type=int, default=4)
     ap.add_argument("--memory", default="4G")

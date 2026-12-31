@@ -155,7 +155,7 @@ def expected_inventory(con, server):
         select count(*) from (
             select resource_type, id from audit_store.expected group by all having id is null or count(*) <> 1
         )
-    """).fetchone()[0]:
+    """).fetchall()[0][0]:
         raise AuditError("Missing or duplicate identity in the expected publication inventory")
 
 

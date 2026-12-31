@@ -1,11 +1,34 @@
 PY ?= python
+# The images: built if something changed. The CI builds them before, and gives --no-build --pull never.
+COMPOSE_UP ?= --build
+# The gateways read the keys that make fhir-clients writes for this user only.
+export HOST_UID ?= $(shell id -u)
+export HOST_GID ?= $(shell id -g)
+# The terminology server of the validations; n/a checks no codes.
+FHIR_TX ?= https://tx.fhir.org
 # k6 for make fhir-perf (item 9.3), pinned by digest (the 2.4.0 image index).
 K6_IMAGE ?= grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
-.PHONY: ci-test fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs docs-static airflow-up airflow-down all
+.PHONY: wheels wheels-prove local-sandbox local-sandbox-images local-sandbox-test ci-test synthea-isolated fhir-validate-gold reset-test security-contract-test security-contract-mutations sql-lambda-test synthea-timezone-test up down reset seed pbm synthea synthea-if-missing ingest cdc changes slot-check slot-drill cdc-check cdc-reconcile views conformance dbt review coverage fhir-validate fhir-validate-carin fhir-validate-pdex fhir-validate-provider fhir-validate-p2p fhir-validate-prior-auth fhir-validate-all fhir-up fhir-clients fhir-auth-rotate fhir-reset fhir-publish fhir-publish-check fhir-api-check fhir-provider-api-check fhir-security-check fhir-prior-auth-check fhir-failure-check fhir-perf fhir-revocation-bench traceability pa-review dq-snapshot dq-history dq-report dq-report-test dq-check dq-archive-test dq-archive-verify evidence-test evidence-verify change-batch-test fhir-validate-test names-test public-names terminology-equivalence dashboard-up scale scale-api scale-check docs-env docs docs-static airflow-up airflow-down all
+
+wheels:    ## The Python packages this project builds from their authors' source, in data/wheels: checked, or built in a container without network (needs Docker and 10 GB of memory; about 20 minutes the first time, most of them for DuckDB)
+	$(PY) security/rebuilds/rebuild.py ensure
+
+wheels-prove: ## Build each of them twice, in two places, and compare the bytes
+	$(PY) security/rebuilds/rebuild.py prove
+
+local-sandbox-images: ## Build the three images of the local context and compare the content of each with the expected one
+	docker compose -f local_sandbox/compose.yml build
+	$(PY) scripts/image_content.py --check source catalog pipeline
+
+local-sandbox: local-sandbox-images ## Run the whole pipeline in the closed local context, in a new directory OUT (docs/local-sandbox.md; about 5 minutes, x86-64 only)
+	$(PY) local_sandbox/run.py $(or $(OUT),data/local_sandbox)
+
+local-sandbox-test: ## Offline check of the local context: what makes it refuse to start, and what it does in the place of threads
+	$(PY) local_sandbox/test_run.py
 
 up:        ## Build and start the legacy Postgres database (with wal2json for CDC) and the lakehouse catalog (DuckLake)
-	docker compose up -d --build --wait legacy-db lakehouse-catalog
+	docker compose up -d $(COMPOSE_UP) --wait legacy-db lakehouse-catalog
 
 down:      ## Stop containers (including Airflow and the FHIR servers)
 	docker compose --profile airflow --profile api --profile dashboard down
@@ -74,11 +97,11 @@ review:    ## Work the identity review queue as a simulated reviewer (ground tru
 	done; echo "The review queue is not empty after 5 rounds"; exit 1
 
 coverage:  ## Documentation and test coverage of the dbt models (writes dbt/target/coverage.json)
-	cd dbt && dbt docs generate --profiles-dir .
+	cd dbt && $(PY) ../scripts/dbt_catalog.py --profiles-dir .
 	$(PY) scripts/dbt_coverage.py
 
-airflow-up:   ## Build and start Airflow (UI at http://localhost:8080)
-	AIRFLOW_UID=$$(id -u) docker compose --profile airflow up -d --build airflow
+airflow-up: wheels   ## Build and start Airflow (UI at http://localhost:8080)
+	AIRFLOW_UID=$$(id -u) docker compose --profile airflow up -d $(COMPOSE_UP) airflow
 
 airflow-down: ## Stop Airflow (the legacy database keeps running)
 	docker compose --profile airflow stop airflow airflow-db
@@ -87,29 +110,29 @@ fhir-validate: ## Validate a sample of the legacy-derived FHIR resources against
 	$(PY) fhir/validate.py
 
 fhir-validate-carin: ## Validate a sample against the CARIN Blue Button IG 2.1.0 profiles, with references resolved and codes checked by tx.fhir.org (Java)
-	$(PY) fhir/validate.py --ig carin-bb --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig carin-bb --top 60 --tx $(FHIR_TX)
 
 fhir-validate-pdex: ## Validate the prior authorizations (one sample per decision) against the Da Vinci PDex IG 2.1.0, codes checked by tx.fhir.org (Java)
-	$(PY) fhir/validate.py --ig pdex --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig pdex --top 60 --tx $(FHIR_TX)
 
 fhir-validate-provider: ## Validate the Provider Access / Payer-to-Payer data: claims without financial data (CARIN Basis), attribution lists and opt-outs (PDex), codes checked by tx.fhir.org (Java)
-	$(PY) fhir/validate.py --ig provider-access --sample 20 --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig provider-access --sample 20 --top 60 --tx $(FHIR_TX)
 
 fhir-validate-p2p: ## Validate the Payer-to-Payer $$bulk-member-match request and response saved by fhir-provider-api-check (PDex 2.1.0, Java)
-	$(PY) fhir/validate.py --ig payer-to-payer --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig payer-to-payer --top 60 --tx $(FHIR_TX)
 
 fhir-validate-prior-auth: ## Validate the prior authorization exchange saved by fhir-prior-auth-check (Da Vinci CRD, DTR, PAS 2.1.0, Java)
-	$(PY) fhir/validate.py --ig prior-auth --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig prior-auth --top 60 --tx $(FHIR_TX)
 
 fhir-validate-all: ## The five validations above in one HL7 validator run (loading the packages takes most of a run), one summary per mode; after fhir-provider-api-check and fhir-prior-auth-check (Java)
-	$(PY) fhir/validate.py --ig carin-bb pdex provider-access payer-to-payer prior-auth --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig carin-bb pdex provider-access payer-to-payer prior-auth --top 60 --tx $(FHIR_TX)
 
 fhir-validate-gold: ## The three validations of samples of gold (CARIN, PDex, Provider Access) in one HL7 validator run; the messages of the exchanges apart, with fhir-validate-p2p and fhir-validate-prior-auth (Java)
-	$(PY) fhir/validate.py --ig carin-bb pdex provider-access --top 60 --tx https://tx.fhir.org
+	$(PY) fhir/validate.py --ig carin-bb pdex provider-access --top 60 --tx $(FHIR_TX)
 
-fhir-up:   ## Start the HAPI FHIR servers (on PostgreSQL, fhir-db: their data kept across restarts), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
+fhir-up: wheels   ## Start the HAPI FHIR servers (on PostgreSQL, fhir-db: their data kept across restarts), the SMART authorization server (http://localhost:8093) and the gateways: Patient Access at http://localhost:8090/fhir, Provider Access and Payer-to-Payer at http://localhost:8092/fhir
 	mkdir -p data/fhir_auth/endpoints data/fhir_auth/gateway
-	docker compose --profile api up -d --build --force-recreate fhir-server fhir-server-provider fhir-auth fhir-gateway-patient fhir-gateway \
+	docker compose --profile api up -d $(COMPOSE_UP) --force-recreate fhir-server fhir-server-provider fhir-auth fhir-gateway-patient fhir-gateway \
 		fhir-gateway-expiry
 
 fhir-auth-rotate: ## Rotate the authorization server's signing key: a new key signs, the old one stays published for a day, so no token is invalidated (item 10.1)
@@ -144,17 +167,26 @@ security-contract-test: ## Test the security contract offline: schema, policy, a
 	$(PY) security/contract/test_collect.py
 	$(PY) security/contract/test_versions.py
 	$(PY) security/contract/test_verify.py
+	$(PY) security/contract/test_sources.py
 	$(PY) security/contract/test_scan.py
+	$(PY) security/contract/test_observe.py
 
-security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (about a minute)
+security-contract-mutations: ## Plant defects in a copy of the security contract and check that its tests notice each one (4.5 minutes on 20 processors, more on fewer)
 	$(PY) security/contract/mutation_check.py
+
+synthea-isolated: ## The canonical Synthea data, generated in a container without network and checked by digest (JAVA_HOME; needs Docker)
+	bash scripts/generate_synthea_isolated.sh
 
 synthea-timezone-test: ## Offline check that the Synthea script generates in UTC, records it, never replaces existing data and refuses an incomplete run, and of the tools that compare and isolate runs, with a stand-in for the generator (needs Java; no data generated)
 	$(PY) scripts/test_synthea_timezone.py
 	$(PY) scripts/test_compare_synthea.py
 
-ci-test: ## Offline check of the CI workflow: every check runs in some job, what a change may skip, the hand-over between jobs and the one result
+ci-test: ## Offline check of the CI workflow: every check runs in some job, what a change may skip, the hand-over between jobs, the campaign's evidence, the pinned inputs and the one result
 	$(PY) scripts/test_ci_jobs.py
+	$(PY) scripts/test_campaign_gate.py
+	$(PY) scripts/test_ci_supply.py
+	$(PY) scripts/test_tx_proxy.py
+	$(PY) local_sandbox/test_run.py
 
 reset-test: ## Offline check of what make reset deletes and what it keeps, in a temporary project
 	$(PY) scripts/test_reset_data.py
@@ -207,12 +239,21 @@ dq-snapshot: ## Record this run's quality metrics (the reports in data/ and the 
 
 dq-history: ## Collect the quality snapshots (the archive branch, CI runs of main not archived yet, local runs, this run) into the lakehouse and build gold.quality_runs and gold.quality_history; ARCHIVE_ONLY=1 takes the CI runs from the archive alone
 	$(PY) scripts/quality_history.py collect $(if $(ARCHIVE_ONLY),--archive-only)
-	cd dbt && dbt build --profiles-dir . -s quality_runs quality_history assert_quality_history_unique
+	cd dbt && env -u GITHUB_TOKEN dbt build --profiles-dir . -s quality_runs quality_history assert_quality_history_unique
 
-dashboard-up: ## Start the data quality history dashboard at http://localhost:8501 (after dq-history)
-	docker compose --profile dashboard up -d --build --wait quality-dashboard
+dq-fetch: ## Bring from GitHub what dq-history and dq-check read, alone: the token and the network are only here, and no library but Python's own; run those two with QUALITY_GITHUB=fetched (writes data/quality_history/)
+	$(PY) scripts/quality_history.py fetch
 
-dq-check: ## Check the quality snapshot, the history and the dashboard against their sources (writes data/quality_check.json)
+dq-report: ## Write the quality report, the history as one static HTML page without scripts or network (after dq-history; ARCHIVE=dir makes it from a clone of the quality-history branch alone; writes data/quality_report.html)
+	$(PY) scripts/quality_report.py $(if $(ARCHIVE),--archive $(ARCHIVE))
+
+dq-report-test: ## Test the quality report offline: made from snapshots, read back, compared, and each kind of defect noticed
+	$(PY) scripts/test_quality_report.py
+
+dashboard-up: ## Start the optional, experimental dashboard of the same history at http://localhost:8501 (after dq-history)
+	docker compose --profile dashboard up -d $(COMPOSE_UP) --wait quality-dashboard
+
+dq-check: ## Check the quality snapshot, the history, the report and the dashboard against their sources, and the last two with each other (after dq-report and dashboard-up) (writes data/quality_check.json)
 	$(PY) scripts/quality_check.py
 
 dq-archive-test: ## Self-test of the quality history archive (append-only branch, hashes, concurrent writers) on temporary repositories
@@ -243,8 +284,8 @@ evidence-verify: ## Verify the evidence packages under evidence/ (committed), da
 	$(PY) scripts/evidence.py verify $(wildcard data/scale/*/evidence data/evidence/*/ evidence/*/*/)
 
 SCALE ?= 1 10 30
-scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; NAMES=public the public-names scenario of item 8.5; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
-	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED)) $(if $(NAMES),--names $(NAMES))
+scale:     ## Scale benchmark of the data pipeline at SCALE times the base volumes (default 1 10 30; SEED= another dataset, 42 by default, the calibration one; NAMES=public the public-names scenario of item 8.5; ISOLATED=1 every step without network, Docker or credentials, for a CI runner; deletes the legacy database and the lakehouse, after make synthea; writes data/scale/, an evidence package per factor)
+	$(PY) scripts/scale_benchmark.py $(SCALE) $(if $(SEED),--seed $(SEED)) $(if $(NAMES),--names $(NAMES)) $(if $(ISOLATED),--isolated)
 
 scale-api: ## The FHIR APIs at one scale factor (item 9.0, measured only): publish gold to both HAPI servers on STORE=h2 or postgres and measure startup, publish, reads, memory and disk (after scale with that SCALE; writes data/scale/<SCALE>x/api_<STORE>.json)
 	$(PY) scripts/scale_api.py --factor $(SCALE) --store $(STORE)
@@ -252,11 +293,15 @@ scale-api: ## The FHIR APIs at one scale factor (item 9.0, measured only): publi
 scale-check: ## Check the scale benchmark's results, their place in the quality history and the dashboard's Scale tab (after scale, dq-history, dashboard-up; writes data/scale/check.json)
 	$(PY) scripts/scale_check.py
 
-docs:      ## Generate and serve dbt docs (lineage graph)
-	cd dbt && dbt docs generate --profiles-dir . && dbt docs serve --profiles-dir .
+docs-env: wheels   ## The environment of the two targets below, apart from the baseline (dbt_docs/README.md)
+	test -x .venv-docs/bin/dbt || { $(PY) -m venv .venv-docs && .venv-docs/bin/pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock \
+	  && .venv-docs/bin/pip uninstall -y dbt-core && .venv-docs/bin/pip install --no-deps --require-hashes -r dbt_docs/requirements.lock; }
 
-docs-static: ## Write the dbt docs as one static page (dbt/static_index.html), with the local path removed
-	cd dbt && dbt docs generate --static --profiles-dir .
+docs: docs-env     ## Experimental: generate and serve dbt docs (lineage graph) on this machine only; not in the baseline (dbt_docs/README.md)
+	cd dbt && ../.venv-docs/bin/dbt docs generate --profiles-dir . && ../.venv-docs/bin/dbt docs serve --host 127.0.0.1 --profiles-dir .
+
+docs-static: docs-env ## Experimental: write the dbt docs as one static page (dbt/static_index.html), with the local path removed; not to be distributed (dbt_docs/README.md)
+	cd dbt && ../.venv-docs/bin/dbt docs generate --static --profiles-dir .
 	sed 's#$(CURDIR)/dbt#.#g' dbt/target/static_index.html > dbt/static_index.html
 
 all: up seed pbm synthea-if-missing ingest dbt

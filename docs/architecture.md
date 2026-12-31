@@ -144,7 +144,7 @@ All DAGs start paused. Design choices:
 
 - **Airflow only orchestrates.** Tasks call the same scripts and `dbt build` used by `make`,
   through `BashOperator`. The loaders and dbt run in their own virtualenv inside the image, so
-  their dependencies never conflict with Airflow's. Versions are pinned in `requirements.txt`,
+  their dependencies never conflict with Airflow's. Versions are pinned in `requirements.lock`, by digest,
   because the host and the container write the same lakehouse with the same DuckDB (and DuckLake
   extension) version.
 - **dbt builds one at a time.** Until the move to DuckLake, every task that wrote the lakehouse
@@ -270,8 +270,8 @@ exported as a data-absent reason (`unknown`) instead of being left out.
 
 ## The FHIR API
 
-A HAPI FHIR server (`hapiproject/hapi:v8.12.0-2`, service `fhir-server`, profile `api` in
-`docker-compose.yml`) holds the gold resources, served at `http://localhost:8090/fhir` through a
+A HAPI FHIR server (`hapiproject/hapi:v8.12.0-2` with some of its libraries replaced, all by digest: `fhir/hapi/`;
+service `fhir-server`, profile `api` in `docker-compose.yml`) holds the gold resources, served at `http://localhost:8090/fhir` through a
 gateway that checks every caller's SMART access token (see [API security](#api-security-smart-on-fhir));
 the server itself has no port on the host. Since item 11.2 both servers keep their data on
 PostgreSQL 16 (service `fhir-db`, one database per server, volume `fhir_db_data`, port 5435 on the
@@ -948,7 +948,14 @@ accumulated from one run to the next. `scripts/quality_history.py` keeps them.
   the previous run of its series. A series is a source, a branch and a scenario: the CI runs of
   main are one, a pull request's run starts its own, and each scale of the benchmark is
   another.
-- **Dashboard** (`make dashboard-up`, http://localhost:8501). A Streamlit app in its own image
+- **Report** (`make dq-report`, `scripts/quality_report.py`, writes `data/quality_report.html`). One
+  HTML file with the run (commit, rules, digests of the packages and of the data), its metrics, the
+  traceability matrix, and every series and scale benchmark of the history, with the values behind
+  each chart. The charts are SVG written by the standard library: no script, no server, no request,
+  and a policy in the page that forbids them. The same data gives the same bytes. `ARCHIVE=dir` makes
+  it from a clone of the archive branch alone, with dbt's own models of the history. It is how results
+  are shown.
+- **Dashboard**, optional and experimental (`make dashboard-up`, http://localhost:8501). A Streamlit app in its own image
   (`dashboard/`), in the `dashboard` compose profile, which attaches the lakehouse read-only (the
   catalog, and the Parquet files mounted read-only). One series at a time, main's by default: the
   latest run's headline numbers with the change from the run before, then a tab per area, run by
@@ -966,7 +973,9 @@ accumulated from one run to the next. `scripts/quality_history.py` keeps them.
   artifacts downloaded again; before the archive's workflow is on `main` there is no branch to
   check); gold's previous values against the
   two latest runs of main ordered from bronze; and the dashboard, run headless in its container
-  (Streamlit's AppTest), against gold's headline numbers for main's latest run and this run's.
+  (Streamlit's AppTest), against gold's headline numbers for main's latest run and this run's. The
+  report is read back from its file: nothing in it reaches outside, every value of every chart equals
+  gold, and for main's series and this run's each chart has what the dashboard draws.
 
 ## Scale benchmark
 

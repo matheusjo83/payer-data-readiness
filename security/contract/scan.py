@@ -19,12 +19,14 @@ import argparse
 import hashlib
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import collect
 import policy
 
 CANARIES = policy.HERE / "fixtures/canaries.cdx.json"
@@ -68,6 +70,19 @@ def scan(grype: Path, database: Path, sbom: Path) -> tuple[int, bytes, str]:
         if not report.is_file() or not report.stat().st_size:
             raise ScanError(f"{sbom.name}: no report (exit {done.returncode})")
         return done.returncode, report.read_bytes(), policy.format_time(datetime.now(timezone.utc))
+
+
+def known_products(database: Path, sbom: Path) -> list[str]:
+    """Of the products that an SBOM names by CPE, those the database has a record of. For the others a scan finds nothing, whatever they have."""
+    named = {collect.product(c.get("cpe")) for c in json.loads(sbom.read_text()).get("components", [])} - {""}
+    db = sqlite3.connect(f"file:{database}?mode=ro&immutable=1", uri=True)
+    try:
+        return sorted(n for n in named if db.execute("SELECT 1 FROM cpes JOIN affected_cpe_handles a ON a.cpe_id = cpes.id WHERE vendor = ? AND product = ? LIMIT 1",
+                                                     n.split(":", 1)).fetchone())
+    except sqlite3.Error as exc:
+        raise ScanError(f"the database's products were not read ({exc})") from exc
+    finally:
+        db.close()
 
 
 def check_canaries(report: dict) -> int:
@@ -115,9 +130,13 @@ def run(directory: Path, grype: Path, grype_sha256: str, database: Path, databas
         code, data, finished = scan(grype, database, sbom)
         path = f"report-{a['sha256'][:16]}.grype.json"
         (directory / path).write_bytes(data)
+        products = f"products-{a['sha256'][:16]}.json"
+        (directory / products).write_bytes(policy.encode({"database_sha256": declared["database"]["sha256"], "sbom_sha256": a["sbom"]["sha256"],
+                                                          "known": known_products(files[0], sbom)}))
         runs.append({"artifact_sha256": a["sha256"], "architecture": a["architecture"], "format": "grype",
                      "report": {"path": path, "sha256": policy.sha256(data)}, "sbom_sha256": a["sbom"]["sha256"],
-                     "sbom": {"path": sbom.name, "sha256": a["sbom"]["sha256"]}, "exit_code": code, "finished_at": finished,
+                     "sbom": {"path": sbom.name, "sha256": a["sbom"]["sha256"]}, "products": {"path": products, "sha256": file_sha256(directory / products)},
+                     "exit_code": code, "finished_at": finished,
                      **declared})
         print(f"{a['name']} ({a['architecture']}): scanned, exit {code}")
     if kev.resolve() != (directory / "kev-catalog.json").resolve():

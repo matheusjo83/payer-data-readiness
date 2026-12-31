@@ -25,7 +25,7 @@ GENERATED=(
   fhir_publish_check_provider-access_incremental.json fhir_publish_check_provider-access_again.json
   fhir_reference_audit_patient-access.json fhir_reference_audit_provider-access.json
   fhir_reference_integrity_patient-access.json fhir_reference_integrity_provider-access.json
-  fhir_reference_profiles.json fhir_security.json quality_check.json quality_snapshot.json slot_drill.json
+  fhir_reference_profiles.json fhir_security.json quality_check.json quality_report.html quality_snapshot.json slot_drill.json
   sof_conformance.json terminology_equivalence.json traceability.json traceability.md
 )
 

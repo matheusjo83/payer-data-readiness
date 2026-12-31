@@ -21,7 +21,7 @@ from os import cpu_count
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TESTS = {f"{name}.py": f"test_{name}.py" for name in ("policy", "collect", "versions", "verify", "scan")}
+TESTS = {f"{name}.py": f"test_{name}.py" for name in ("policy", "collect", "versions", "sources", "verify", "scan", "observe")}
 
 
 def run(mutation: dict | None, test: str, failfast: bool = True) -> dict:

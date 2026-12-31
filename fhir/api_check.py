@@ -90,20 +90,20 @@ class Checks:
 
 def check_counts(base: str, con, checks: Checks) -> None:
     for rtype, models in GOLD.items():
-        expected = sum(con.execute(f"SELECT count(*) FROM {m}").fetchone()[0] for m in models)
+        expected = sum(con.execute(f"SELECT count(*) FROM {m}").fetchall()[0][0] for m in models)
         checks.add("counts", rtype, expected, total(base, rtype))
     for use in ("claim", "preauthorization"):
-        expected = con.execute(f"SELECT count(*) FROM {ALL_EOB} WHERE resource->>'$.use' = ?", [use]).fetchone()[0]
+        expected = con.execute(f"SELECT count(*) FROM {ALL_EOB} WHERE resource->>'$.use' = ?", [use]).fetchall()[0][0]
         query = f"ExplanationOfBenefit?use={use}"
         checks.add("counts", query, expected, total(base, query))
     type_code = "resource->>'$.type.coding[0].code'"
     for (code,) in con.execute(f"SELECT DISTINCT {type_code} FROM {ALL_EOB} ORDER BY 1").fetchall():
-        expected = con.execute(f"SELECT count(*) FROM {ALL_EOB} WHERE {type_code} = ?", [code]).fetchone()[0]
+        expected = con.execute(f"SELECT count(*) FROM {ALL_EOB} WHERE {type_code} = ?", [code]).fetchall()[0][0]
         query = f"ExplanationOfBenefit?type={code}"
         checks.add("counts", query, expected, total(base, query))
     day = "2026-01-01"
     expected = con.execute(f"SELECT count(*) FROM {ALL_EOB} WHERE resource->>'$.billablePeriod.start' >= ?",
-                           [day]).fetchone()[0]
+                           [day]).fetchall()[0][0]
     checks.add("counts", f"ExplanationOfBenefit?billable-period-start=ge{day}", expected,
                total(base, f"ExplanationOfBenefit?billable-period-start=ge{day}"))
 

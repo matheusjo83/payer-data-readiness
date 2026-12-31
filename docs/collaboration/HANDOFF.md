@@ -2,8 +2,10 @@
 
 ## Current state: Phase 13
 
-- Branch `phase-13`, **local only**, from `659ffa0` (v3.10.0). Use `git log main..phase-13`. Nothing was
-  pushed; the user reviews the texts first, because the repository is public.
+- Branch `phase-13`, from `659ffa0` (v3.10.0), frozen at `0c84db5`: draft pull request 53. Its light CI passed, and
+  `pipeline` is red on purpose. Nothing else goes to it without a new decision.
+- Branch `phase-13-integration`, from `0c84db5`, for the second draft pull request, **into `phase-13`**: E1 to E3, the
+  rebuild of Synthea and the CI that works without network. It replaces an earlier local branch.
 - The [backlog](../backlog.md#phase-13--candidate-v3110-security-baseline) has the scope, the acceptance
   and the state of each item. The [work log](WORK_LOG.md) has what was run and what was not. The contract
   is in [ADR 0013](../adr/0013-security-contract.md), the next runs and the CI in the
@@ -13,26 +15,66 @@
 - Open the pull request as a **draft**: only the offline checks run, and `pipeline` fails on purpose.
   Marking it ready for review runs everything, with the scale benchmark at 1x, 10x and 30x.
 - Tests: `make ci-test reset-test sql-lambda-test synthea-timezone-test security-contract-test` (about 15 s),
-  all offline, and `make security-contract-mutations` (20 to 45 s). All are in the job `offline` of the CI.
-- **The CI workflow was rewritten and has never run on GitHub.** Watch the first run: the hand-over of
-  the lakehouse to `closing` (a dump of the catalog), the validator in three jobs, and the times. The
-  tests cover the structure and the scripts, not GitHub itself.
+  all offline, and `make security-contract-mutations` (4.5 minutes on 20 processors). All are in the job `offline` of the CI.
+- What was compared, how, and what was not: [equivalence matrix](../equivalence.md).
 - Evidence is in the user's local evidence directory, outside the repository.
+
+Local branch `storage-management`, from `c6ae145`: a report of local files, a check of the room and a clean-up by name. It is apart from Phase 13 on
+purpose, and does not block it.
 
 ### Next, each with its own approval
 
-1. Push the branch and open the first pull request: it is the first run of the new CI.
-2. E1, isolated (`spikes/synthea/isolated_run.sh`), compared with `scripts/compare_synthea.py`.
-3. DuckDB 2.0.1 alone, with the files already verified (`spikes/engine/check_engine.py`).
-4. The rebuild of Synthea, then E2.
-5. The engine on the pipeline (E3), only after 3.
-6. The inventory of the whole baseline and the expected identities (`security/contract/trust.json`).
+- **Newest, 2026-12-30, round 24:** `8c081ab` is **not to be released**: a complete look at what each file has inside found old browser libraries with critical findings in dbt-core and Splink. Its evidence stays as it is and does not pass to the new candidate.
+  The new one is on `phase-13-candidate`: dbt-core and Splink are built here without the files for a browser or for Java, the engine has OpenSSL 3.5 LTS, and contract 3.4.0 reads each file by itself instead of trusting the inventory.
+  Run whole in the [local context](../local-sandbox.md) and compared with `8c081ab` on the same inputs ([work log](WORK_LOG.md)). Authorized, once each and in this order: one push to `phase-13-integration`, a complete CI, the control and then the candidate campaign, and a CI that reads their evidence.
+  Nothing is signed. Signatures, approval of the digest, protection of `main`, merges, tag and release are the user's.
+  **Use this system's own Docker engine only.** Docker Desktop takes the socket when it starts, and is reserved for other work: check `docker info` first.
+- **2026-12-30, after the runs of round 20:** `8c081ab` has its complete CI, both scale campaigns ([result](../phase-13-approval.md#result-of-the-two-campaigns-of-the-new-candidate-2026-12-30)) and a complete CI all green that reads their evidence (52756749634).
+  The first complete run stopped in one job, because the public terminology server did not answer, and only the failed jobs were run again. All the runs that were authorized are used. Commits after `8c081ab` are documents only and are not pushed.
+  What is left is the user's: identities, decisions, exceptions, the P3 approval and the digest of the result. They have a date, and the scan and the KEV list have to be of the day.
+  The engine has a series of OpenSSL whose support ended ([backlog](../backlog.md#found-along-the-way)).
+  Round 21 read the findings of PyArrow's OpenSSL one by one, in the file. Next: the user's approval, block by block, and then v3.11.1.
+- **2026-12-30, round 20:** the user chose the new candidate. It is frozen on `phase-13-candidate` and goes to `phase-13-integration` in one push, without force. Authorized, once each and in this order: a complete CI, the control and then the
+  candidate campaign, and a CI that reads their evidence. Both campaigns name the same NDC directory (`ndc_sha256`), and the [rule for the number shown in the review queue](../phase-13-approval.md#tolerances) was written before them.
+  `CITATION.cff` has no release date on purpose: it is optional, and is set when the date is known, which is a change that the CI does not count as light. Signatures, approval of the digest, protection of `main`, merges, tag and release are the user's.
+- **2026-12-30, round 19: branch `phase-13-candidate`,** from the documents of round 18. It was then a *new candidate, not a frozen one*: it changes files that ask for a complete CI and both scale campaigns.
+  The [local context](../local-sandbox.md) starts from the repository (`make local-sandbox`), its Python has nothing of a distribution any more, and contract 3.3.0 reads what ran. The databases have the profile in Compose, and the CI and the campaign compare their images' content.
+  `fc6d630` stays as it is, with its CI and its campaigns, until the user decides.
+- **2026-12-29, round 18, local and not pushed:** contract 3.2.0, which ties each decision to an architecture, a context and, if it rests on one, a condition that is enforced; and [the local context](../local-sandbox.md), defined and run whole.
+  Only light files changed: the frozen SHA and its campaign still count. The program that starts that context, and its profile, are in the private evidence: putting them here asks for a new candidate ([backlog](../backlog.md#found-along-the-way)).
+- **Round 17:** the candidate is `fc6d6302bb73bbcdeaa1c2f5057b9533cb4c9411`, with a complete CI all green (run 52654980286) and both scale campaigns done, with [one accepted deviation](../phase-13-approval.md#result-of-the-two-campaigns-2026-12-29).
+  What is left is for the user: the identities, the decisions, the exceptions, PyArrow at level P3 and the digest of the final result. Later commits here are documents only and are not pushed. The scale evidence on GitHub expires on 2027-03-30.
+- **Newest, 2026-12-29, round 14:** the static report, the scope (FHIR servers and dashboard apart, as experimental) and the comparison of PyArrow ([what and why](../phase-13-plan.md#12-the-report-the-scope-and-pyarrow-2026-12-29)).
+  Nothing that computes changed since `2aa4b2f`. Then the images' Python and the isolation of whatever computes, in the CI and in the scale campaign
+  (rounds 15 and 16). **The user authorized one push, one complete CI, and, if it is green but for the campaign, the control, the candidate and the CI that reads their evidence.**
+  Before that, the authorized push and complete CI were used on `4b1d81e`: the CI stopped at `inputs`, for a step that is corrected here and **not pushed**. Two
+  more commits, also **not pushed**, replace the runner's Python by the images' and take the network from the steps that compute.
+  All of it goes in one push, on one frozen commit.
+- **Round 13:** one local batch of corrections that change the content is done and committed on `phase-13-integration`: images on attested bases, PostgreSQL and twelve
+  packages built from source ([what and why](../phase-13-plan.md#11-the-images-and-packages-of-round-13-2026-12-29), [levels](../provenance-policy-proposal.md#round-13-fewer-that-depend-on-p3-2026-12-29)), contract 3.1.0.
+  That content was frozen at `2aa4b2f`.
+- The first `make wheels` takes about 25 minutes and 10 GB of memory, for DuckDB. After that the files are checked and reused.
+- Before that, the [complete CI on `b049564`](https://github.com/matheusjo83/payer-data-readiness/actions/runs/52468784259) passed every functional job. It is of the earlier content.
 
-Decisions for the user: which proof is enough for binaries that others built (none of the candidates has an
-attestation of its build); the native binary that dbt downloads during installation (keep and register, or pin
-an earlier dbt); whether to protect `main`, which today requires no check.
+Priorities the user set for the next session (2026-12-27), in this order:
 
-What stays as it is until the user decides otherwise: the provenance rule is not relaxed; the equivalence
+1. **Done here, not on GitHub:** the codes are checked by tx.fhir.org through `scripts/tx_proxy.py` ([plan](../phase-13-plan.md#preparation-with-network-work-without-it)).
+2. **Done here:** the correction of the Subscriptions Backport package (`b7e6da0`) ran with the validator.
+3. **Done, but for an earlier content:** the second complete CI ([result](../phase-13-plan.md#the-second-complete-run-2026-12-28)), on `5210050`. The candidate changed in round 10 and needs another one. Only `campaign` and `pipeline` are red, as expected. The [first one](../phase-13-plan.md#3-the-ci) passed every functional
+   check that ran and stopped at one message, for that package.
+4. The longest way of the CI: 23.6 minutes, for a goal of 20.
+5. **Done here:** the FHIR servers with DuckDB 2.0.1, all checks passed ([plan](../phase-13-plan.md#with-the-fhir-servers-and-the-pins-2026-12-28)), and the versions are pinned as
+   a candidate. `spikes/engine/with_servers.sh` needs this system's own Docker engine, and Docker Desktop not started while it runs: Desktop takes the socket.
+6. **Adopted and implemented:** the [provenance policy](../provenance-policy-proposal.md), levels P1 to P4 (contract 3.4.0). No artifact is approved, and `trust.json` is empty.
+7. The scale campaign is [prepared](../phase-13-approval.md#the-control-and-the-candidate): a control with DuckDB 1.5.6 and then the candidate. Neither was started.
+8. **Done here:** fourteen packages are built from source (`make wheels`, [how](../../security/rebuilds/README.md)). `data/wheels` has to exist before the lock is installed or an image is built;
+   `make fhir-up` and the CI do it by themselves. Airflow is outside the baseline (`security/baseline.json`).
+9. Open, for the user: the critical items that are left (four in the FHIR servers' package and the known exploited one, all with evidence bound to the final files); exceptions for the high findings without a corrected version;
+   the identities for `trust.json`; the approval of PyArrow at level P3. They stop the approval, not the push, the CI or the campaign.
+
+Decisions for the user: those of point 9; whether to protect `main`, which today requires no check.
+
+What stays as it is until the user decides otherwise: the policy adopted is applied as written; the equivalence
 with other environments is **NOT SHOWN EQUIVALENT**; the historical data and evidence are not touched; no
 push, pull request, merge or publication; no cloud.
 

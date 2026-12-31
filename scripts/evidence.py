@@ -90,7 +90,7 @@ SCALE_FIELDS = [
 ]
 # Facts added after the first packages: stated by the newer ones, not required of
 # the older (the v3.5.0 historical baseline in evidence/ predates them).
-SCALE_FIELDS_SINCE = ["parameters.change_batch_clock", "parameters.names"]
+SCALE_FIELDS_SINCE = ["parameters.change_batch_clock", "parameters.names", "limits.isolation"]
 # Facts that should be equal across the runs of one stage, for them to compare.
 SAME_IN_STAGE = [
     "dataset.fingerprint", "rules_version", "parameters.factor", "parameters.volumes",

@@ -6,7 +6,6 @@ payer_data_readiness:
       # The lakehouse is a DuckLake catalog in Postgres with Parquet data
       # (ingestion/lakehouse.py); dbt attaches it and builds every model in it.
       path: ":memory:"
-      extensions: [ducklake, postgres]
       attach:
         - path: "ducklake:postgres:{{ env_var('LAKEHOUSE_CATALOG', 'host=localhost port=5434 dbname=lakehouse user=lakehouse password=lakehouse') }}"
           alias: lakehouse

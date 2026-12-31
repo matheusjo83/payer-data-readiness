@@ -1,0 +1,137 @@
+{
+ "about": "The canonical Synthea data: these settings, generated with one thread. The same bytes on every run so far.",
+ "settings": {
+  "version": "v4.0.0",
+  "jar_sha256": "ed43c20ad40ba5c3bc724503a5af032715fe3c491620b766148e7c2361e6ecc1",
+  "population": 500,
+  "seed": 42,
+  "clinician_seed": 42,
+  "reference_date": "20260928",
+  "end_date": "20260928",
+  "state": "Texas",
+  "city": "Austin",
+  "timezone": "UTC"
+ },
+ "files": {
+  "AllergyIntolerance.ndjson": {
+   "lines": 700,
+   "sha256": "21f2d23bc126b877e4eab4032e9a3dc12e8a674e0deb4cfa3b8f6fb994e84933",
+   "sorted_lines_sha256": "4cb60cb1e85b6946099d2346a4eb236f5a1270c60c6b9ac915b1141430a795d1"
+  },
+  "CarePlan.ndjson": {
+   "lines": 1699,
+   "sha256": "76cbc1be4a2265f3d658456c70755a463ad47776224209e6e131352e04ae6f37",
+   "sorted_lines_sha256": "6614e997f94e1556e89bcd3d199849968cbc4eceb30981dbced747a871b13894"
+  },
+  "CareTeam.ndjson": {
+   "lines": 1699,
+   "sha256": "be3d0d651ea738d0a050b3f37a1d802c5f079e0fe2e09eb4024d0b9e08ab45a7",
+   "sorted_lines_sha256": "5f41e1c76ac137353ed6fa7cdeaf89d1ca525d451766c6f9bb2e6d80cf048002"
+  },
+  "Claim.ndjson": {
+   "lines": 53738,
+   "sha256": "f6e563ccddf9b9183034915082cea853fa49803d7ddea1575f74eb6ebfdb0e0c",
+   "sorted_lines_sha256": "cb84f099d3f052b8eaa63e370c673ae22b66a23de8eaeebf7300ca11000dffd7"
+  },
+  "Condition.ndjson": {
+   "lines": 17694,
+   "sha256": "cc2601652b066bf77c24bd183787a4c9d942bf876095f3084f157f096a5ccc5b",
+   "sorted_lines_sha256": "9abe6c5a0b2f02eb3d4546ad2be779e022e059a7281ac003b00d1cad760b8ce0"
+  },
+  "Device.ndjson": {
+   "lines": 685,
+   "sha256": "a49998ea4b360493869b5b10c618e1dd65c757bceba8fc3ba5d2f1bd3a1445ee",
+   "sorted_lines_sha256": "6828df0ce764d677255d249b23e2cf056e638df1880180f78067b45eb5a5c59c"
+  },
+  "DiagnosticReport.ndjson": {
+   "lines": 58018,
+   "sha256": "1e68a20146231b88366886a5c0cd6aa85a6e192cc3f3696d5ffb699626d1137a",
+   "sorted_lines_sha256": "b0ff6dfcdfaa56beac58ffd328a9f71f4749ff168828b3579a464b25b75ec4e6"
+  },
+  "DocumentReference.ndjson": {
+   "lines": 31262,
+   "sha256": "47b07aeaac8ff97bc5dd0b006fce806849d46e7936b045f62351eb8eac409da8",
+   "sorted_lines_sha256": "a67a237e7e19c5cf12790abb9856f8768ab9bb2a53021a4478cb299dada9714b"
+  },
+  "Encounter.ndjson": {
+   "lines": 31262,
+   "sha256": "105661e1e6ad5411053eabe467786c6aa46974ec37b2fb36236ac1a315799997",
+   "sorted_lines_sha256": "f54e4f6c4a03d71c0156fca503b7c2a22803fa9e8a9943961346d909c2a131e9"
+  },
+  "ExplanationOfBenefit.ndjson": {
+   "lines": 53738,
+   "sha256": "225e3f6f2b5b93af6d38f30801a74390781f510be03a65c0313b445bb6ccc65b",
+   "sorted_lines_sha256": "5e37d4b37b36bfc895be73784389f2a10a40bcf8432e864327ad28b35311ec70"
+  },
+  "ImagingStudy.ndjson": {
+   "lines": 455,
+   "sha256": "0abb6c7f145880c7fd1211417e5faecc3fe352741132879615fc4a5202cf466b",
+   "sorted_lines_sha256": "3be1561c19667a03a05b98b1301c089443c2020168695e188792943cb7002818"
+  },
+  "Immunization.ndjson": {
+   "lines": 8559,
+   "sha256": "72329f4264078411103297e4b99541134b8d3dc28fe7c518675aa78cad34201d",
+   "sorted_lines_sha256": "df77ab67c61391807049010c444cfe7ba31350a5602effa70dc32dd24cb76071"
+  },
+  "Location.1790553600000.ndjson": {
+   "lines": 228,
+   "sha256": "6f3505e60357aabb8a366fbefb47acd0ec91d683d19bbaa46ab3ea1f1f325c96",
+   "sorted_lines_sha256": "2f694f93853e91b1bf077da2ecb8b4210711d74035edcf2ec0dd263922b88356"
+  },
+  "Medication.ndjson": {
+   "lines": 6323,
+   "sha256": "7ddfe924cf7ecb2b7fbfea99b294cbf349412d4118f93de34629a41141ce07f7",
+   "sorted_lines_sha256": "a5b6dd7c916e6f93d06856353720c0a40b176cb2faf8c2169f9984d5ff435e1c"
+  },
+  "MedicationAdministration.ndjson": {
+   "lines": 6323,
+   "sha256": "cce0649f90864e6be357aee17cf7f1e13d413d3d012ed6d48c7744ed9a8119c3",
+   "sorted_lines_sha256": "671f53617dec98662684157a8ef23b8cd7e0312eb098c0231d368b6934619026"
+  },
+  "MedicationRequest.ndjson": {
+   "lines": 22476,
+   "sha256": "3af4e3a2874416d47d7ddb05b3e900acbc8e04192dbf5ae7ffa1d2643b7dd23b",
+   "sorted_lines_sha256": "e16aa35424f1c8ddc3fa5482915415ca7ba37905e3e7aa54032214cf09d55285"
+  },
+  "Observation.ndjson": {
+   "lines": 244809,
+   "sha256": "39360fa8b35d801bdeb5e63c32d2827ff9f4db6252f09769d85fa141e47b7efe",
+   "sorted_lines_sha256": "b88124767880edc9974426104c6c657c3f5da694584e97cec45f5b887aeeecdb"
+  },
+  "Organization.1790553600000.ndjson": {
+   "lines": 227,
+   "sha256": "5578e609ab10e0c1638b4b91a8938fb05db12152d9cb099d80d06a00e1972a94",
+   "sorted_lines_sha256": "f46d7bef851669e25f01846d547e116252f2eb6a8be3a4eb6cb97eb139962e0e"
+  },
+  "Patient.ndjson": {
+   "lines": 556,
+   "sha256": "aad45b6ee861a419ca99a66d1762c8d34dac1dc455d79bc77cc439d113ed7180",
+   "sorted_lines_sha256": "c659c13457200fc28f173700f1ed7beace55a05a42318e9c2ab91e942d935563"
+  },
+  "Practitioner.1790553600000.ndjson": {
+   "lines": 227,
+   "sha256": "ca3e5ce60a048152ce8ecff424c339b6846376cc83a53c6fd6bd0be7bf02baf7",
+   "sorted_lines_sha256": "7c74709dea4996bf28e8aa6ec76c3de259e5a36a254408df070b5190884fdfbd"
+  },
+  "PractitionerRole.1790553600000.ndjson": {
+   "lines": 227,
+   "sha256": "df4f8049d2e89cb0a88f670744b40ef605afb823d3c09910eb7bd04a7c442eb7",
+   "sorted_lines_sha256": "b1ad8c926a6112b04ae40c13860677926555ba402075a90912e98ff4bcfd075e"
+  },
+  "Procedure.ndjson": {
+   "lines": 63361,
+   "sha256": "796fec3a6291be5ea4905b61de1dfcbf159ec236ab4c92b9973fc5f0a22c1b0d",
+   "sorted_lines_sha256": "5bbdb168943a6945fc603a660cdb6139eaaa5613b74f1eae1bf00e3a2706eccd"
+  },
+  "Provenance.ndjson": {
+   "lines": 556,
+   "sha256": "212804de943bee4ffb259716cdd38bd3d4fe55795ad9ca05dbb639985cc2e833",
+   "sorted_lines_sha256": "f464b27d51c0890b50824d14ea07d841076db9e266746371ac1672bb2f9d9b2f"
+  },
+  "SupplyDelivery.ndjson": {
+   "lines": 4256,
+   "sha256": "d2bd77d6ea55cda07357109a52d7c7c87bffc5a8d06e2084e2a9ad01cd9d43d2",
+   "sorted_lines_sha256": "8206c0f98fa1f23713362161a11859f3ab9c6a09edf92f3d6509efa379efac65"
+  }
+ }
+}

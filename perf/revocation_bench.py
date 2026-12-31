@@ -78,7 +78,7 @@ def main() -> None:
     con = lakehouse.connect(read_only=True)
     try:
         provider = con.execute("SELECT provider_id FROM gold.fhir_provider_group ORDER BY md5('42:' || provider_id) "
-                               "LIMIT 1").fetchone()[0]
+                               "LIMIT 1").fetchall()[0][0]
     finally:
         con.close()
     client, url = f"provider-{provider}", f"{GATEWAY}/Group/attribution-{provider}"

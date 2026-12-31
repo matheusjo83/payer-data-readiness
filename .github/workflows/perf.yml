@@ -18,7 +18,9 @@ on:
       duration:
         description: How long the scenarios run (under the tokens' 300 seconds)
         default: "3m"
+  # Not in a draft: the job waits until it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - perf/**
       - .github/workflows/perf.yml
@@ -38,29 +40,29 @@ concurrency:
 
 jobs:
   benchmark:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90     # with the packages not in the cache, they are built first
     env:
       GIT_CONFIG_COUNT: "1"
       GIT_CONFIG_KEY_0: init.defaultBranch
       GIT_CONFIG_VALUE_0: main
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-          cache: pip
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/python
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       # Synthea only: CI's key (tools-ci-) holds the HL7 validator too.
       - name: Cache tool jars
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/*.jar
           key: tools-synthea-${{ hashFiles('scripts/generate_synthea.sh') }}
@@ -70,15 +72,17 @@ jobs:
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
       - name: Cache code system releases
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             data/terminology/*.zip
             data/terminology/*.modified
           key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
 
+      - uses: ./.github/actions/wheels
+
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        run: pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock
 
       - name: Runner
         run: |
@@ -104,7 +108,7 @@ jobs:
 
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: perf-evidence
           if-no-files-found: ignore
@@ -112,7 +116,7 @@ jobs:
 
       - name: Upload the revocation measurement
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: revocation-bench
           if-no-files-found: ignore

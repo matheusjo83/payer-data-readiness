@@ -95,6 +95,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -321,10 +322,16 @@ def check_provider_exports(base: str, gold: Gold, checks: Checks, groups: list[s
         resource = gold.resources("gold.fhir_provider_group", "id = ?", [gid])[gid]
         call("PUT", f"{base}/Group/{gid}", resource, client=ADMIN)
 
-    for gid in groups:
+    # Together: they only read, each for a provider and a client of its own, and most of an export is the server's
+    # waiting. What each one brought is compared one at a time, as nothing else runs.
+    def snapshot(gid):
         started = time.time()
         manifest, got, _ = export(base, gid, provider_client(gid), exportType=SNAPSHOT)
-        timings[gid] = round(time.time() - started, 1)
+        return manifest, got, round(time.time() - started, 1)
+
+    with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
+        snapshots = list(pool.map(snapshot, groups))
+    for gid, (manifest, got, timings[gid]) in zip(groups, snapshots):
         day = datetime.fromisoformat(manifest["transactionTime"]).date()
         members = {r.removeprefix("Patient/") for r in group_members(base, gid, provider_client(gid))} \
             - gold.opted_out_on(day)

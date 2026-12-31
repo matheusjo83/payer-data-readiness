@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -41,7 +42,11 @@ class ScanTests(unittest.TestCase):
         self.grype.chmod(0o755)
         self.mode("")
         (self.top / "db/6").mkdir(parents=True)
-        (self.top / "db/6/vulnerability.db").write_text("synthetic")
+        self.database = self.top / "db/6/vulnerability.db"
+        db = sqlite3.connect(self.database)
+        db.executescript("CREATE TABLE cpes (id INTEGER, vendor TEXT, product TEXT); CREATE TABLE affected_cpe_handles (cpe_id INTEGER);"
+                         "INSERT INTO cpes VALUES (1, 'synthetic', 'codec'), (2, 'synthetic', 'unused'); INSERT INTO affected_cpe_handles VALUES (1);")
+        db.close()
         documents, sboms, _, _ = policy.base_case()
         (self.dir / "inventory.json").write_bytes(policy.encode(documents["inventory"]))
         for name, data in sboms.items():
@@ -68,9 +73,17 @@ class ScanTests(unittest.TestCase):
         collection = self.run_scan()
         (self.dir / "collection.json").write_bytes(policy.encode(collection))
         collected = collect.collect(self.dir)
-        self.assertEqual([a["scanned"] for a in collected["coverage"]["artifacts"]], [True, True, False])
+        self.assertEqual([a["scanned"] for a in collected["coverage"]["artifacts"]], [True, True, False, True, True, False])
         self.assertEqual({f["component"] for f in collected["scans"]["scans"][0]["findings"]}, {"engine", "codec"})
-        self.assertEqual(collected["scans"]["scans"][0]["database"]["sha256"], hashlib.sha256(b"synthetic").hexdigest())
+        self.assertEqual(collected["scans"]["scans"][0]["database"]["sha256"], hashlib.sha256(self.database.read_bytes()).hexdigest())
+
+    def test_the_products_that_the_database_knows(self):
+        sbom = self.top / "s.json"
+        sbom.write_text(json.dumps({"components": [{"name": n, "cpe": f"cpe:2.3:a:synthetic:{n}:1:*:*:*:*:*:*:*"} for n in ("codec", "unused", "never")] + [{"name": "x"}]}))
+        self.assertEqual(scan.known_products(self.database, sbom), ["synthetic:codec"], "a name without a record of a vulnerability is not enough")
+        self.database.write_bytes(b"not a database, but long enough to be looked at" * 40)
+        with self.assertRaisesRegex(scan.ScanError, "products were not read"):
+            scan.known_products(self.database, sbom)
 
     def test_a_canary_nobody_finds(self):
         for name in [c["name"] for c in json.loads(scan.CANARIES.read_text())["components"]]:
@@ -81,7 +94,7 @@ class ScanTests(unittest.TestCase):
 
     def test_a_scan_that_fails_is_reported_as_such(self):
         self.mode("fails")
-        self.assertEqual([r["exit_code"] for r in self.run_scan()["runs"]], [1, 1])
+        self.assertEqual([r["exit_code"] for r in self.run_scan()["runs"]], [1, 1, 1, 1])
         self.mode("silent")
         with self.assertRaisesRegex(scan.ScanError, "no report"):
             self.run_scan()

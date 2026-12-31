@@ -1,0 +1,461 @@
+{
+ "about": "Everything the rebuilds use from outside, by digest. The Cargo.lock inside each source in Rust has the digest of each of its libraries.",
+ "image": "python:3.12-trixie@sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31",
+ "files": {
+  "rust": {
+   "url": "https://static.rust-lang.org/dist/rust-1.88.0-x86_64-unknown-linux-gnu.tar.xz",
+   "sha256": "7b5437c1d18a174faae253a18eac22c32288dccfc09ff78d5ee99b7467e21bca",
+   "origin": "Rust's release, 1.88.0; its signature by the key 108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE was verified on 2026-12-28",
+   "file": "rust.tar.xz"
+  },
+  "maturin": {
+   "pypi": "maturin==1.17.3",
+   "file": "maturin-1.17.3-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl",
+   "sha256": "9b00f3605010486727a61e13927c01ea67f2028a1af50c6f72624c4726a4104f"
+  },
+  "setuptools": {
+   "pypi": "setuptools==80.9.0",
+   "file": "setuptools-80.9.0-py3-none-any.whl",
+   "sha256": "062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922"
+  },
+  "wheel": {
+   "pypi": "wheel==0.45.1",
+   "file": "wheel-0.45.1-py3-none-any.whl",
+   "sha256": "708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248"
+  },
+  "cffi": {
+   "pypi": "cffi==2.1.1",
+   "file": "cffi-2.1.1.tar.gz",
+   "sha256": "dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be"
+  },
+  "pyyaml": {
+   "pypi": "pyyaml==6.0.3",
+   "file": "pyyaml-6.0.3.tar.gz",
+   "sha256": "d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f"
+  },
+  "pydantic-core": {
+   "pypi": "pydantic-core==2.46.5",
+   "file": "pydantic_core-2.46.5.tar.gz",
+   "sha256": "10416c15b8839ecc4ef4d0885da76da6fd0f67333a0eb8aff6d93c4b8f2910fc"
+  },
+  "scikit-build-core": {
+   "pypi": "scikit-build-core==1.2.1",
+   "file": "scikit_build_core-1.2.1-py3-none-any.whl",
+   "sha256": "e90df8cb74c7e5a8419f3228bc89001a93ec4d51e7f39c7170f2e28e76e2e998"
+  },
+  "pathspec": {
+   "pypi": "pathspec==1.0.4",
+   "file": "pathspec-1.0.4-py3-none-any.whl",
+   "sha256": "fb6ae2fd4e7c921a165808a552060e722767cfa526f99ca5156ed2ce45a5c723"
+  },
+  "packaging": {
+   "pypi": "packaging==26.3",
+   "file": "packaging-26.3-py3-none-any.whl",
+   "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+  },
+  "pycparser": {
+   "pypi": "pycparser==3.12",
+   "file": "pycparser-3.12-py3-none-any.whl",
+   "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"
+  },
+  "cmake": {
+   "pypi": "cmake==4.5.2",
+   "file": "cmake-4.5.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+   "sha256": "5e0d6b0a0e2a1feef1d9e6d5b902cc50778adffd5f1b0117981a50da08cb01cb"
+  },
+  "ninja": {
+   "pypi": "ninja==1.13.2",
+   "file": "ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+   "sha256": "65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c"
+  },
+  "cryptography": {
+   "pypi": "cryptography==51.0.1",
+   "file": "cryptography-51.0.1.tar.gz",
+   "sha256": "1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483"
+  },
+  "rpds-py": {
+   "pypi": "rpds-py==2026.12.2",
+   "file": "rpds_py-2026.12.2.tar.gz",
+   "sha256": "25ef24f80492d603a231817ccbbb31c89807cc871b4cc092f326eb16d2682f81"
+  },
+  "dbt-extractor": {
+   "pypi": "dbt-extractor==0.6.0",
+   "file": "dbt_extractor-0.6.0.tar.gz",
+   "sha256": "d6cf08ec793b8bc2bd6e260ef818230ae68a4f71436fa489f08d7db1a52e2ffe"
+  },
+  "markupsafe": {
+   "pypi": "markupsafe==3.0.4",
+   "file": "markupsafe-3.0.4.tar.gz",
+   "sha256": "2e9ad7dd851bf45fab9f75cbff4cb493fee9979e8d8c7c9c3ee119022518edd6"
+  },
+  "msgpack": {
+   "pypi": "msgpack==1.2.4",
+   "file": "msgpack-1.2.4.tar.gz",
+   "sha256": "475c44e12f2a5de766a8448783f149c9b33f3f49b88953c6cd739a77d93c732c"
+  },
+  "rapidfuzz": {
+   "pypi": "rapidfuzz==3.14.6",
+   "file": "rapidfuzz-3.14.6.tar.gz",
+   "sha256": "e13a8160d017b499ec7a2fa9d0ce1ae2e7377080815785819f966fb235d4eb60"
+  },
+  "babel": {
+   "url": "https://codeload.github.com/python-babel/babel/tar.gz/refs/tags/v2.18.0",
+   "file": "babel-2.18.0.tar.gz",
+   "sha256": "e3afb21416ea7694744c1a18ad47db64257fb717ebca2d96b920d1ec5767e925",
+   "origin": "The authors' repository at the version's tag: what PyPI has as source already includes generated files"
+  },
+  "pytz": {
+   "url": "https://codeload.github.com/stub42/pytz/tar.gz/1ac6e51578e9ed08303cd13fe0f2652f3d1f1314",
+   "file": "pytz-2026.4.tar.gz",
+   "sha256": "16a7be568517bef756f78bef2a7fba505eacd92c9b3f89ba5f372d668137c1ff",
+   "origin": "The authors' repository at the commit of the version, with IANA's time zones and the program that compiles them"
+  },
+  "cldr": {
+   "url": "https://unicode.org/Public/cldr/47/cldr-common-47.zip",
+   "file": "cldr-common-47.0.zip",
+   "sha256": "d5ee2abac64158c04884a722f8ef4830ea22b6c74aac20185be2838db8eda788",
+   "origin": "Unicode's data on languages, the release that babel's own program names, with the SHA-512 it names"
+  },
+  "tree-sitter-jinja2": {
+   "url": "https://codeload.github.com/dbt-labs/tree-sitter-jinja2/tar.gz/c9b092eff38bd6943254ad0373006d83c100a8c0",
+   "file": "tree-sitter-jinja2.tar.gz",
+   "sha256": "5717bb253906b7a080a10e8a044d78e9f3415f0b71cf229f78a34e84bd4ce157",
+   "origin": "The commit that dbt-extractor's Cargo.lock names"
+  },
+  "postgresql": {
+   "url": "https://ftp.postgresql.org/pub/source/v18.7/postgresql-18.7.tar.bz2",
+   "file": "postgresql-18.7.tar.bz2",
+   "sha256": "441dfae4280cae3e0425e5f876f80559fb0731c140f1aae22b3e5a54d0411bfd",
+   "origin": "For the client library in postgres_scanner: the last corrections of the series that its authors' build names"
+  },
+  "database-connector": {
+   "url": "https://codeload.github.com/duckdb/database-connector/tar.gz/c305670b5729cc6dbda8d395eeb63b4d1487c064",
+   "file": "database-connector.tar.gz",
+   "sha256": "34ec9b87023960e9286ce23351c926a21efff44ae137e5a1409ad2b3c6e365cf",
+   "origin": "The commit that the extension's repository names"
+  },
+  "bison": {
+   "url": "https://snapshot.debian.org/archive/debian/20261215T000000Z/pool/main/b/bison/bison_3.8.2+dfsg-1+b2_amd64.deb",
+   "file": "bison.deb",
+   "sha256": "ce6eb1f7aad18850e32d223a68f54bcbe756d74f138c8ec5460ad9d220f4d335",
+   "origin": "Debian 13's package, to build PostgreSQL's client library"
+  },
+  "flex": {
+   "url": "https://snapshot.debian.org/archive/debian/20261215T000000Z/pool/main/f/flex/flex_2.6.4-8.2+b4_amd64.deb",
+   "file": "flex.deb",
+   "sha256": "75f963765232c356d0a2fb70e780dfa9de2425aca036ec60eefb7fc98a2c905b",
+   "origin": "Debian 13's package, to build PostgreSQL's client library"
+  },
+  "m4": {
+   "url": "https://snapshot.debian.org/archive/debian/20261215T000000Z/pool/main/m/m4/m4_1.4.19-8_amd64.deb",
+   "file": "m4.deb",
+   "sha256": "221b3e224708c1da2a1a88b6824380593579b2254ae7d914afa14cbd5d343334",
+   "origin": "Debian 13's package, to build PostgreSQL's client library"
+  },
+  "openssl-3": {
+   "url": "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-3.5.10",
+   "file": "openssl-3.5.10.tar.gz",
+   "sha256": "e828336126e9435ae3a2e066efc0b1c9126a3bfe253454d34d2571d998cac8c1",
+   "origin": "OpenSSL's repository at the version's tag, for DuckDB's PostgreSQL extension: the long-term series, supported until 2030-04-08"
+  },
+  "openssl-4": {
+   "url": "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-4.1.1",
+   "file": "openssl-4.1.1.tar.gz",
+   "sha256": "70c2ff20924032ca78f1fb312dcc80f85e7c20c9c8f034a1b1be1a0fa65fb723",
+   "origin": "OpenSSL's repository at the version's tag, for cryptography: the version in its authors' own wheel"
+  },
+  "duckdb": {
+   "pypi": "duckdb==2.0.1",
+   "file": "duckdb-2.0.1.tar.gz",
+   "sha256": "5b3f493140e35b75298ee0fc606d98e3065e8601e64fe81b09326de7a6fd68e0"
+  },
+  "nanobind": {
+   "pypi": "nanobind==3.1.0",
+   "file": "nanobind-3.1.0-py3-none-any.whl",
+   "sha256": "96984dbe8154ffb86e653b1b60aaeed6985c710c5e75ad0279eb87943c66292d"
+  },
+  "numpy": {
+   "pypi": "numpy==2.5.5",
+   "file": "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+   "sha256": "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507"
+  },
+  "duckdb-engine": {
+   "url": "https://codeload.github.com/duckdb/duckdb/tar.gz/refs/tags/v2.0.1",
+   "file": "duckdb-engine-2.0.1.tar.gz",
+   "sha256": "1deae9d4917bd069c46c25c6ddbe51a2ef06cc7c12e6a10132af4fa0fb834a14",
+   "origin": "DuckDB's repository at the version's tag, commit 8d78114e90a53823803660bf821f6073ac87da8c"
+  },
+  "ducklake": {
+   "url": "https://codeload.github.com/duckdb/ducklake/tar.gz/08089b16dc8a18ce04abb6efd87e25cb4d64803a",
+   "file": "ducklake.tar.gz",
+   "sha256": "60e9de47996be6464c883165da3e62cd10eb6dbefdf1dac1bdeb70210f4e9244",
+   "origin": "The commit that DuckDB 2.0.1 names for this extension; its patches are in DuckDB's repository"
+  },
+  "duckdb-postgres": {
+   "url": "https://codeload.github.com/duckdb/duckdb-postgres/tar.gz/8b9d0bbe8de4c57fb90d9e2530f9ce39f8c4baf3",
+   "file": "duckdb-postgres.tar.gz",
+   "sha256": "c82c751bfbdc60f89f63c5bb69f89be4ed4d755270895c97f2775c67fcc683a4",
+   "origin": "The commit that DuckDB 2.0.1 names for this extension"
+  },
+  "croaring": {
+   "url": "https://codeload.github.com/RoaringBitmap/CRoaring/tar.gz/refs/tags/v4.7.1",
+   "file": "croaring-4.7.1.tar.gz",
+   "sha256": "56657dab885c3dd1d3ff3b4a795a5ae05cb0a70c0f53d0093b0c281af30aa8ac",
+   "origin": "For DuckLake: the version in the collection of libraries that its authors build with"
+  },
+  "libffi": {
+   "url": "https://codeload.github.com/libffi/libffi/tar.gz/refs/tags/v3.8.3",
+   "file": "libffi-3.8.3.tar.gz",
+   "sha256": "06eacd3a1ff757683b29985b2515e313a6aff09946f8ed56e07da77a2153943f",
+   "origin": "libffi's repository at the version's tag, for cffi"
+  },
+  "tomcat": {
+   "url": "https://archive.apache.org/dist/tomcat/tomcat-10/v10.1.63/src/apache-tomcat-10.1.63-src.tar.gz",
+   "file": "apache-tomcat-10.1.63-src.tar.gz",
+   "sha256": "8702e531503ab5bdce3cb156ccf4fee5768972d5c4961ab3172d9f33668b4373",
+   "origin": "The release's source, signed by its release manager"
+  },
+  "ant": {
+   "url": "https://archive.apache.org/dist/ant/binaries/apache-ant-1.10.18-bin.tar.gz",
+   "file": "apache-ant-1.10.18-bin.tar.gz",
+   "sha256": "b45db2fdd76d639301550930d33dd7bc672c9d4fdea0fe8cfd2e6a3518388d59",
+   "origin": "Tomcat's build tool"
+  },
+  "commons-daemon": {
+   "url": "https://archive.apache.org/dist/commons/daemon/binaries/commons-daemon-1.6.1-bin.tar.gz",
+   "file": "commons-daemon-1.6.1-bin.tar.gz",
+   "sha256": "09d0828005e5d5a00c0eac38465ff306196bf6638948198301454ad94ac7d5d5",
+   "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "bnd": {
+   "url": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.bnd/7.5.0/biz.aQute.bnd-7.5.0.jar",
+   "file": "biz.aQute.bnd-7.5.0.jar",
+   "sha256": "1e2c22d8e031b9f304e2fad91caebe92784caaf51c05143120cc07ac444c7f59",
+   "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "ecj": {
+   "url": "https://archive.eclipse.org/eclipse/downloads/drops4/R-4.27-202303020300/ecj-4.27.jar",
+   "file": "ecj-4.27.jar",
+   "sha256": "f7686c4960cf70c2ebc5c500a73a8cfc04541b730c18f1c5c21329889b137f45",
+   "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "jaxrpc": {
+   "url": "https://repo1.maven.org/maven2/geronimo-spec/geronimo-spec-jaxrpc/1.1-rc4/geronimo-spec-jaxrpc-1.1-rc4.jar",
+   "file": "geronimo-spec-jaxrpc-1.1-rc4.jar",
+   "sha256": "288aa3ad7010a27b64e60cb3264d04dbbd4d73561cbb2d9e929c87ffa21220cd",
+   "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "wsdl4j": {
+   "url": "https://repo1.maven.org/maven2/wsdl4j/wsdl4j/1.6.3/wsdl4j-1.6.3.jar",
+   "file": "wsdl4j-1.6.3.jar",
+   "sha256": "740f448e6b3bc110e02f4a1e56fb57672e732d2ecaf29ae15835051ae8af4725",
+   "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "jakartaee-migration": {
+   "url": "https://repo1.maven.org/maven2/org/apache/tomcat/jakartaee-migration/1.0.13/jakartaee-migration-1.0.13-shaded.jar",
+   "file": "jakartaee-migration-1.0.13-shaded.jar",
+   "sha256": "9bab60b247930663924d3abb8332922229da766d60cfd6b8d251a4668771e708",
+   "origin": "Asked for by Tomcat's build, which names the same file by its digest"
+  },
+  "hatchling": {
+   "pypi": "hatchling==1.33.0",
+   "file": "hatchling-1.33.0-py3-none-any.whl",
+   "sha256": "415290b84f464d2884303fca8974d38e7b85579069fab02a15db0828fbb1446d"
+  },
+  "pluggy": {
+   "pypi": "pluggy==1.7.0",
+   "file": "pluggy-1.7.0-py3-none-any.whl",
+   "sha256": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec"
+  },
+  "trove-classifiers": {
+   "pypi": "trove-classifiers==2026.9.21.13",
+   "file": "trove_classifiers-2026.9.21.13-py3-none-any.whl",
+   "sha256": "8b1ff4f9c191b1040b71c37f1e445ab99732911e3cd91de52838453a854d7a17"
+  },
+  "tomlkit": {
+   "pypi": "tomlkit==0.15.3",
+   "file": "tomlkit-0.15.3-py3-none-any.whl",
+   "sha256": "a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1"
+  },
+  "dbt-core": {
+   "pypi": "dbt-core==1.12.5",
+   "file": "dbt_core-1.12.5.tar.gz",
+   "sha256": "f17f662aed7b6a8b0d267ecf07448ad1ec03edf147a52abbdf5ee48d25999bb6",
+   "origin": "The authors' source on PyPI. All its files but PKG-INFO are in their repository at the tag v1.12.5, commit 7f78d7b6aa3a88e5efa6dd92753e4983d92aeba4"
+  },
+  "splink": {
+   "pypi": "splink==5.0.0",
+   "file": "splink-5.0.0.tar.gz",
+   "sha256": "389dfc2669b08889324571d5ef19a068bc8901e3a6ea1cc5c23af95fbe021177",
+   "origin": "The authors' source on PyPI. All its files but PKG-INFO are in their repository at the tag v5.0.0, commit d07960fe9a7e94f08ddb5cdb389ad210de9307ed"
+  }
+ },
+ "packages": {
+  "cffi": [
+   "cffi",
+   "setuptools",
+   "wheel",
+   "libffi"
+  ],
+  "pyyaml": [
+   "pyyaml",
+   "setuptools",
+   "wheel"
+  ],
+  "pydantic-core": [
+   "pydantic-core",
+   "maturin",
+   "rust"
+  ],
+  "markupsafe": [
+   "markupsafe",
+   "setuptools",
+   "wheel"
+  ],
+  "msgpack": [
+   "msgpack",
+   "setuptools",
+   "wheel"
+  ],
+  "babel": [
+   "babel",
+   "cldr",
+   "setuptools",
+   "wheel"
+  ],
+  "pytz": [
+   "pytz",
+   "setuptools",
+   "wheel"
+  ],
+  "rapidfuzz": [
+   "rapidfuzz",
+   "scikit-build-core",
+   "pathspec",
+   "packaging",
+   "cmake",
+   "ninja"
+  ],
+  "rpds-py": [
+   "rpds-py",
+   "maturin",
+   "rust"
+  ],
+  "dbt-extractor": [
+   "dbt-extractor",
+   "tree-sitter-jinja2",
+   "maturin",
+   "rust"
+  ],
+  "cryptography": [
+   "cryptography",
+   "openssl-4",
+   "cffi",
+   "pycparser",
+   "setuptools",
+   "wheel",
+   "maturin",
+   "rust",
+   "libffi"
+  ],
+  "dbt-core": [
+   "dbt-core",
+   "hatchling",
+   "pluggy",
+   "tomlkit",
+   "trove-classifiers",
+   "pathspec",
+   "packaging",
+   "wheel"
+  ],
+  "splink": [
+   "splink",
+   "hatchling",
+   "pluggy",
+   "tomlkit",
+   "trove-classifiers",
+   "pathspec",
+   "packaging",
+   "wheel"
+  ],
+  "duckdb": [
+   "duckdb",
+   "duckdb-engine",
+   "ducklake",
+   "duckdb-postgres",
+   "database-connector",
+   "croaring",
+   "openssl-3",
+   "postgresql",
+   "bison",
+   "flex",
+   "m4",
+   "scikit-build-core",
+   "pathspec",
+   "packaging",
+   "cmake",
+   "ninja",
+   "nanobind",
+   "numpy"
+  ]
+ },
+ "proofs": {
+  "tomcat": {
+   "image": "eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677",
+   "needs": [
+    "tomcat",
+    "ant",
+    "commons-daemon",
+    "bnd",
+    "ecj",
+    "jaxrpc",
+    "wsdl4j",
+    "jakartaee-migration"
+   ]
+  }
+ },
+ "left_out": {
+  "dbt-core": [
+   {
+    "why": "The page that `dbt docs` writes: one HTML file with the JavaScript libraries it needs compiled into it. It is for a browser, and no step of the pipeline writes or opens it.",
+    "paths": [
+     "dbt/task/docs/index.html"
+    ]
+   }
+  ],
+  "splink": [
+   {
+    "why": "JavaScript libraries that Splink writes into its interactive pages. They are for a browser, and no step of the pipeline makes such a page.",
+    "paths": [
+     "splink/internals/files/external_js/d3@7.8.5",
+     "splink/internals/files/external_js/stdlib.js@5.8.3",
+     "splink/internals/files/external_js/vega-embed@6.20.2",
+     "splink/internals/files/external_js/vega-lite@5.2.0",
+     "splink/internals/files/external_js/vega@5.31.0",
+     "splink/internals/files/labelling_tool/slt.js",
+     "splink/internals/files/splink_vis_utils/splink_vis_utils.js"
+    ]
+   },
+   {
+    "why": "The templates and styles of the same pages: without the libraries they show nothing.",
+    "paths": [
+     "splink/internals/files/labelling_tool/template.html",
+     "splink/internals/files/splink_cluster_studio/cluster_template.html",
+     "splink/internals/files/splink_cluster_studio/custom.css",
+     "splink/internals/files/splink_comparison_viewer/custom.css",
+     "splink/internals/files/splink_comparison_viewer/template.html",
+     "splink/internals/files/templates/chart_fragment.html",
+     "splink/internals/files/templates/single_chart_template.html"
+    ]
+   },
+   {
+    "why": "Functions in Java for Apache Spark, which is neither used nor installed.",
+    "paths": [
+     "splink/internals/files/spark_jars/scala-udf-similarity-0.1.2_spark3.x.jar",
+     "splink/internals/files/spark_jars/scala-udf-similarity-0.2.0_spark4.x.jar",
+     "splink/internals/files/spark_jars/scala-udf-similarity-0.2.1_spark4.x.jar"
+    ]
+   }
+  ]
+ }
+}

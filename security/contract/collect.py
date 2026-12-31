@@ -15,7 +15,9 @@ different things, each reported apart:
   identified   the scanner's list has this very component (see `Package`); of two copies of a library,
                each needs an entry of its own
   queried      and the scanner has vulnerability data for that kind of package, or a source of
-               advisories was asked about the library, and gave all it has
+               advisories was asked about the library, and gave all it has. By CPE,
+               only if the database has records of that very product (`products`, which scan.py reads from
+               it): by a name that nobody uses there nothing is found
   evaluated    and the answer can be used: the scan did not fail, every version could be compared
   complete     of an artifact: its inventory is complete, and every component in it was evaluated
 
@@ -24,6 +26,9 @@ packages it compared with its data, only of the matches and, at most, of what it
 component without findings the evaluation is `inferred` from the scanner's capacity, the entry and the
 end of the run. It is `shown` by a finding of its own, or by a complete answer about the library from a
 source of advisories. `limitations` says what the report leaves open.
+
+Each line also says it in two words. `identity`: component-and-version, copy-without-version, component-only or not-confident.
+`answer`: findings, no-known-findings, inconclusive or no-coverage. No findings is an answer only where there was one to give.
 
 None of them is an approval. Any doubt stops the collection (CollectError) or stays in the result as
 unknown or not covered."""
@@ -64,6 +69,7 @@ GRYPE_DISTRIBUTIONS = {"debian": "debian", "ubuntu": "ubuntu", "alpine": "alpine
 LIMITATIONS = {"no-list-of-comparisons": "the report does not say which packages were compared with the data",
                "list-is-the-input": "the packages are those of the SBOM the scanner was given, not what it says it read",
                "sources-not-listed": "the report does not say which sources of vulnerability data the database has",
+               "product-not-known": "the database has no record of a product with this name, or nobody looked: finding nothing says nothing",
                "source-missing": "the database has no source for this kind of package, or not a known one",
                "copies-not-told-apart": "fewer entries than copies of the library, or none that says which copy it is"}
 # What a component without a package URL is, when its type leaves no doubt.
@@ -87,9 +93,12 @@ COLLECTION = closed(
         artifact_sha256=SHA256, architecture={"enum": ["amd64", "arm64", "any"]}, format={"enum": ["grype", "trivy"]},
         report=FILE, sbom_sha256=SHA256,
         # The SBOM the scanner read. Needed when the report does not list the packages it looked at.
-        sbom={"anyOf": [FILE, {"type": "null"}]}, exit_code={"type": "integer"}, finished_at=TIME,
+        sbom={"anyOf": [FILE, {"type": "null"}]},
+        # The products of that SBOM that the database has records of (scan.py). Needed for what is compared by CPE.
+        products={"anyOf": [FILE, {"type": "null"}]}, exit_code={"type": "integer"}, finished_at=TIME,
         scanner=closed(name=TEXT, version=TEXT, configuration_sha256=SHA256),
         database=closed(version=TEXT, built_at=TIME, source=TEXT, sha256=SHA256, update_evidence=IDS))})
+PRODUCTS = closed(database_sha256=SHA256, sbom_sha256=SHA256, known={"type": "array", "items": TEXT})
 ADVISORIES = closed(
     source=TEXT, version=TEXT, retrieved_at=TIME,
     # Every library that was looked up. One without advisories is listed too: that is what tells
@@ -151,7 +160,7 @@ class Package:
     version: str | None
     location: str | None = None
     distribution: str = ""      # its Linux distribution (rhel-9), if it says that and its source package
-    cpe: bool = False
+    cpe: str = ""               # vendor:product
     ref: str | None = None      # the entry of the SBOM it was read from, if the report repeats it
 
     def same(self, other: "Package") -> bool:
@@ -165,7 +174,7 @@ class Package:
 
 
 def package(name: str, version: str | None, purl: str | None = None, location: str | None = None,
-            cpe: bool = False, ecosystem: str | None = None, source: str | None = None, ref: str | None = None) -> Package:
+            cpe: str = "", ecosystem: str | None = None, source: str | None = None, ref: str | None = None) -> Package:
     """From a package URL if there is one, otherwise from the name and the version. The URL's version
     wins: reports write that of a distribution's package in parts, or with its epoch."""
     location = location.lstrip("/") if location else None
@@ -180,6 +189,12 @@ def package(name: str, version: str | None, purl: str | None = None, location: s
     stated_in = {key: unquote(value) for key, _, value in (q.partition("=") for q in qualifiers.split("&")) if value}
     return Package(kind.lower(), "/".join(namespace), last, unquote(stated) if stated else version, location,
                    stated_in.get("distro", "") if source or "upstream" in stated_in else "", cpe, ref)
+
+
+def product(cpe: str | None) -> str:
+    """vendor:product of a CPE 2.3 name."""
+    parts = re.split(r"(?<!\\):", cpe or "")
+    return re.sub(r"\\(.)", r"\1", ":".join(parts[3:5])) if len(parts) > 4 else ""
 
 
 def component_package(c: dict) -> Package:
@@ -197,6 +212,15 @@ def candidates(wanted: Package, components: list[tuple[str, Package]]) -> list[s
     exact = [(i, p) for i, p in same if i == wanted.ref] or \
         [(i, p) for i, p in same if wanted.location and p.location == wanted.location]
     return [i for i, _ in exact or same]
+
+
+def worst(match: dict) -> str | None:
+    """The worse of the scanner's own word and those of the records it relates to it: a distribution may give its packages a lower
+    severity than the public database gives the vulnerability, and the same code must not be Critical in one place and Low in another.
+    A related record that says nothing does not change it; that of the scanner itself, if it says nothing, stays unknown."""
+    own = match["vulnerability"].get("severity")
+    related = [r.get("severity") for r in match.get("relatedVulnerabilities") or []]
+    return max([own, *(r for r in related if severity(r) != "unknown")], key=lambda word: policy.WORSE.index(severity(word)))
 
 
 def severity(value) -> str:
@@ -218,7 +242,7 @@ def read_grype(report: dict) -> dict:
             "findings": [{"package": package(m["artifact"]["name"], m["artifact"]["version"], m["artifact"].get("purl"),
                                              next((p["path"] for p in m["artifact"].get("locations") or []), None),
                                              ref=m["artifact"].get("id")),
-                          "vulnerability": m["vulnerability"]["id"], "severity": m["vulnerability"].get("severity"),
+                          "vulnerability": m["vulnerability"]["id"], "severity": worst(m),
                           "aliases": [r["id"] for r in m.get("relatedVulnerabilities") or []]}
                          for m in report["matches"]]}
 
@@ -247,14 +271,14 @@ def read_sbom(path: str, document: dict) -> list[Package]:
     try:
         if document["bomFormat"] != "CycloneDX":
             raise ValueError("bomFormat")
-        return [package(c["name"], c.get("version"), c.get("purl"), cpe=bool(c.get("cpe")), ref=c.get("bom-ref"),
+        return [package(c["name"], c.get("version"), c.get("purl"), cpe=product(c.get("cpe")), ref=c.get("bom-ref"),
                         location=next((p["value"] for p in c.get("properties") or [] if p["name"] == "syft:location:0:path"), None))
                 for c in document["components"] if c.get("type") != "file"]
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise CollectError(f"{path}: not a CycloneDX SBOM ({type(exc).__name__})") from exc
 
 
-def read_report(run: dict, report: dict, sbom: dict | None = None) -> dict:
+def read_report(run: dict, report: dict, sbom: dict | None = None, products: dict | None = None) -> dict:
     try:
         read = READERS[run["format"]](report)
     except (KeyError, TypeError, AttributeError) as exc:
@@ -270,6 +294,11 @@ def read_report(run: dict, report: dict, sbom: dict | None = None) -> dict:
         raise CollectError(f"{run['report']['path']}: {read['suppressed']} findings suppressed by the scanner's settings")
     if read["identified"] is None and sbom is not None:
         read["identified"] = read_sbom(run["sbom"]["path"], sbom)
+    if products is not None:
+        check(PRODUCTS, products, run["products"]["path"])
+        if (products["database_sha256"], products["sbom_sha256"]) != (run["database"]["sha256"], run["sbom_sha256"]):
+            raise CollectError(f"{run['products']['path']}: read from another database, or for another SBOM")
+    read["products"] = set(products["known"]) if products else set()
     return read
 
 
@@ -356,6 +385,8 @@ def scanner_coverage(wanted: str, packages: dict[str, Package], run: dict | None
         open_.add("sources-not-listed")
     if False in known:
         return steps | {"identified": True}, "inconclusive", open_ | {"source-missing"}
+    if by_cpe and not any(p.cpe in report["products"] for p in by_cpe):
+        return steps | {"identified": True}, "not-covered", open_ | {"product-not-known"}
     queried = bool(known)
     evaluated = queried and run["exit_code"] == 0
     coverage = "inconclusive" if queried and not evaluated else \
@@ -387,6 +418,7 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
             add(f["vulnerability"], f["aliases"], owner, f["severity"], "scanner")
 
     components = []
+    asked, answers = {e: [] for e, _ in advisories}, {e: [] for e, _ in advisories}
     for c in artifact["components"]:
         c = {k: v for k, v in c.items() if k != "other_check"}
         if c["presence"] == "absent":
@@ -409,10 +441,15 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
                         undecided.append(a["id"])
                     if affected is not False:       # not decided counts as affected
                         add(a["id"], a["aliases"], c["id"], a["severity"], "other-check")
+                        answers[evidence].append({"component": c["id"], "vulnerability": a["id"]})
         steps, coverage, limits = scanner_coverage(c["id"], packages, run, report)
         # Advisories decide where the scanner did not evaluate the component, never against it. They
         # count only if all of them could be compared: a doubt is a finding, and not coverage too.
-        looked_up = bool(checked) and not partial and not undecided and c["version"] is not None
+        # Of a copy that names no version everything the source has is a finding, so nothing is left undecided.
+        copied = "copy" in c and c["version"] is None
+        looked_up = bool(checked) and not partial and (copied or not undecided and c["version"] is not None)
+        for evidence in checked if looked_up else ():
+            asked[evidence].append(c["id"])
         if not steps["evaluated"] and (checked or partial):
             coverage = "not-covered" if looked_up else "inconclusive"
         other = {"other_check": sorted(set(checked))} if looked_up else {}
@@ -424,6 +461,8 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
                       "coverage": coverage, "advisories": sorted(set(checked)),
                       "advisories_incomplete": sorted(set(partial)), "versions_not_ordered": sorted(set(undecided)),
                       "evaluated": steps["evaluated"] or looked_up, "evidence": evidence,
+                      "identity": ("not-confident" if c["presence"] != "present" or c["confidence"] == "low" else "copy-without-version" if copied else
+                                   "component-and-version" if policy.known_version(c["version"]) else "component-only"),
                       "limitations": [] if shown else sorted(limits)})
 
     merged = {}
@@ -441,7 +480,11 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
         "outcome": "completed" if run["exit_code"] == 0 else "failed",
         # null: neither the report nor an SBOM says what the scanner looked at.
         "components_identified": None if identified is None else len(identified),
+        "components_with_data": sorted(line["component"] for line in lines if line["scanner"]["queried"]),
         "findings": [merged[k] for k in sorted(merged)]}
+    for line in lines:
+        line["answer"] = ("inconclusive" if line["coverage"] == "inconclusive" else "no-coverage" if not line["evaluated"] else
+                          "findings" if any(component == line["component"] for component, _ in merged) else "no-known-findings")
     # Reasons rather than one word: all() of nothing is true, and an empty list is not a full inventory.
     missing = [text for text, wrong in (
         ("no scan", run is None), ("the scan failed", run is not None and run["exit_code"] != 0),
@@ -457,7 +500,7 @@ def collect_artifact(artifact: dict, run: dict | None, report: dict | None, advi
                 "evaluated": sum(line["evaluated"] for line in lines), "total": len(lines),
                 "evidence": {how: sum(line["evidence"] == how for line in lines) for how in ("shown", "inferred", "none")},
                 "complete": not missing, "missing": missing}
-    return artifact | {"components": components}, scan, coverage
+    return artifact | {"components": components}, scan, coverage, asked, answers
 
 
 def private(node, path="") -> str | None:
@@ -495,19 +538,22 @@ def collect(directory: Path) -> dict[str, dict]:
         if run["sbom"] and run["sbom"]["sha256"] != run["sbom_sha256"]:
             raise CollectError(f"{artifact['name']}: the file given is not the SBOM the scanner read")
         runs[run["artifact_sha256"]] = run, read_report(run, load(directory, run["report"]),
-                                                        run["sbom"] and load(directory, run["sbom"]))
+                                                        run["sbom"] and load(directory, run["sbom"]),
+                                                        run["products"] and load(directory, run["products"]))
     collected = [collect_artifact(a, *runs.get(digest, (None, None)), advisories) for digest, a in artifacts.items()]
     kev = read_kev(collection["kev"], load(directory, collection["kev"]["file"]))
     documents = {
-        "inventory": inventory | {"artifacts": [a for a, _, _ in collected]},
-        "scans": {"contract_version": policy.VERSION, "scans": [s for _, s, _ in collected if s],
+        "inventory": inventory | {"artifacts": [c[0] for c in collected]},
+        "scans": {"contract_version": policy.VERSION, "scans": [c[1] for c in collected if c[1]],
                   "advisory_sources": [{"evidence": a["evidence"], "source": d["source"], "sha256": a["file"]["sha256"],
-                                        "retrieved_at": d["retrieved_at"]}
+                                        "retrieved_at": d["retrieved_at"], "set_aside": [],
+                                        "components": sorted(i for c in collected for i in c[3][a["evidence"]]),
+                                        "answers": [x for c in collected for x in c[4][a["evidence"]]]}
                                        for a, (_, d) in zip(collection["advisories"], advisories)]},
         "kev": kev,
         "coverage": {
-            "contract_version": policy.VERSION, "artifacts": [c for _, _, c in collected], "limitations": LIMITATIONS,
-            "complete": bool(collected) and all(c["complete"] for _, _, c in collected),
+            "contract_version": policy.VERSION, "artifacts": [c[2] for c in collected], "limitations": LIMITATIONS,
+            "complete": bool(collected) and all(c[2]["complete"] for c in collected),
             "kev": {"catalog_version": kev["catalog_version"], "sha256": kev["sha256"], "entries": len(kev["vulnerabilities"]),
                     "compared_by": "identifier and aliases of the findings; says nothing about components not covered"},
             "advisories": [{"evidence": a["evidence"], "sha256": a["file"]["sha256"], "source": d["source"],

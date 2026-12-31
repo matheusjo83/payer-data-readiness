@@ -4,6 +4,7 @@ tools/*.jar
 
 # Python
 .venv/
+.venv-docs/
 __pycache__/
 *.pyc
 
@@ -18,3 +19,5 @@ claude.md
 
 # dbt writes its log here when run from the repository root
 /logs/
+# dbt's page (make docs-static): it has libraries of others inside, and dbt does not deliver their notices
+dbt/static_index.html

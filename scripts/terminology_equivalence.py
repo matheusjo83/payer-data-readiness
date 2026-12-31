@@ -80,14 +80,14 @@ def apply_profile_settings(con, profiles_dir: Path) -> None:
 
 
 def except_all(con, left: str, right: str) -> tuple[int, int]:
-    one = con.execute(f"SELECT count(*) FROM (SELECT * FROM {left} EXCEPT ALL SELECT * FROM {right})").fetchone()[0]
-    two = con.execute(f"SELECT count(*) FROM (SELECT * FROM {right} EXCEPT ALL SELECT * FROM {left})").fetchone()[0]
+    one = con.execute(f"SELECT count(*) FROM (SELECT * FROM {left} EXCEPT ALL SELECT * FROM {right})").fetchall()[0][0]
+    two = con.execute(f"SELECT count(*) FROM (SELECT * FROM {right} EXCEPT ALL SELECT * FROM {left})").fetchall()[0][0]
     return one, two
 
 
 def nulls(con, table: str) -> dict:
     r = con.execute(f"SELECT count(*) FILTER (code IS NULL), count(*) FILTER (code_system IS NULL), "
-                    f"count(*) FILTER (service_date IS NULL) FROM {table}").fetchone()
+                    f"count(*) FILTER (service_date IS NULL) FROM {table}").fetchall()[0]
     return {"code": r[0], "code_system": r[1], "service_date": r[2]}
 
 
@@ -117,7 +117,7 @@ def main() -> int:
 
     row_diff = except_all(con, "base_rows", "head_rows")
     agg_diff = except_all(con, "base_aggregate", "built")
-    count = lambda t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]  # noqa: E731
+    count = lambda t: con.execute(f"SELECT count(*) FROM {t}").fetchall()[0][0]  # noqa: E731
     report = {
         "base": {"ref": args.base, "commit": git("rev-parse", f"{args.base}^{{commit}}")},
         "head": {"commit": git("rev-parse", "HEAD"), "model_changed_in_worktree": bool(git("status", "--porcelain", MODEL))},

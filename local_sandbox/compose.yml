@@ -1,0 +1,15 @@
+# Only to build the three images of the local context. run.py starts them, and not Compose.
+name: payer-local-sandbox
+services:
+  source:
+    build: {context: ../legacy_db, target: legacy}
+    image: payer-legacy-db:16-wal2json
+  catalog:
+    build: {context: ../legacy_db, target: server}
+    image: payer-postgres:16
+  pipeline:
+    build:
+      context: ..
+      dockerfile: local_sandbox/Dockerfile
+      additional_contexts: {wheels: ../data/wheels, postgres: "service:catalog"}
+    image: payer-local-pipeline:1

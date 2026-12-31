@@ -47,7 +47,7 @@ def runner() -> dict:
 def volume() -> dict:
     con = lakehouse.connect(read_only=True)
     try:
-        q = lambda sql: con.execute(sql).fetchone()[0]  # noqa: E731
+        q = lambda sql: con.execute(sql).fetchall()[0][0]  # noqa: E731
         return {"patients": q("SELECT count(*) FROM gold.fhir_patient"),
                 "claims": q("SELECT count(*) FROM gold.fhir_explanation_of_benefit"),
                 "prior_authorizations": q("SELECT count(*) FROM gold.fhir_prior_authorization"),

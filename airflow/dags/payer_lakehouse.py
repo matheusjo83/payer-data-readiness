@@ -72,7 +72,7 @@ with DAG(
     views_check = BashOperator(task_id="views_check", bash_command=f"{PY} fhir/build_views.py --check", cwd=PROJECT)
     coverage = BashOperator(
         task_id="dbt_coverage",
-        bash_command=f"cd dbt && {DBT} docs generate --profiles-dir . && cd .. && {PY} scripts/dbt_coverage.py",
+        bash_command=f"cd dbt && {PY} ../scripts/dbt_catalog.py --profiles-dir . && cd .. && {PY} scripts/dbt_coverage.py",
         cwd=PROJECT,
     )
     cdc_sync() >> load_fhir >> load_pbm >> load_terminology >> views_check >> dbt_build() >> coverage
