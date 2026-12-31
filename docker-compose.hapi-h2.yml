@@ -5,6 +5,9 @@
 # fhir-db still starts (the servers depend on it) but is not used.
 services:
   fhir-server:
+    # H2 keeps the data in the heap.
+    mem_limit: 8g
+    memswap_limit: 8g
     environment:
       spring.datasource.url: jdbc:h2:mem:test_mem
       spring.datasource.username: sa
@@ -13,6 +16,9 @@ services:
       spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirH2Dialect
 
   fhir-server-provider:
+    # H2 keeps the data in the heap.
+    mem_limit: 8g
+    memswap_limit: 8g
     environment:
       spring.datasource.url: jdbc:h2:mem:test_mem
       spring.datasource.username: sa

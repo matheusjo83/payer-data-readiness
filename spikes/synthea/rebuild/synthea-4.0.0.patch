@@ -1,0 +1,415 @@
+diff --git a/build.gradle b/build.gradle
+index 73c0e0ffa..f5e19056b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -12,21 +12,6 @@ buildscript {
+   }
+ }
+ 
+-buildscript {
+-  repositories {
+-    mavenCentral()
+-    maven {
+-      url = "https://oss.sonatype.org/content/repositories/snapshots"
+-    }
+-  }
+-  dependencies {
+-    // commons-io used in getting the version id below
+-    classpath 'commons-io:commons-io:2.5'
+-    // note that commons-io is already a dependency
+-    // of commons-csv in the primary dependencies above
+-  }
+-}
+-
+ plugins {
+   id 'java'
+   id 'com.gradleup.shadow' version '8.3.9'
+@@ -47,11 +32,27 @@ java {
+ // In this section you declare where to find the dependencies of your project
+ repositories {
+   mavenCentral()
+-  maven {
+-    url = "https://oss.sonatype.org/content/repositories/snapshots"
++}
++
++// Payer Data Readiness rebuild: every version is locked (gradle.lockfile) and every file has
++// its digest (gradle/verification-metadata.xml).
++dependencyLocking {
++  lockAllConfigurations()
++}
++
++// Gets every file while there is a network; the build has none.
++tasks.register('resolveAll') {
++  doLast {
++    configurations.findAll { it.canBeResolved }.each { it.files }
+   }
+ }
+ 
++// The same inputs give the same bytes.
++tasks.withType(AbstractArchiveTask).configureEach {
++  preserveFileTimestamps = false
++  reproducibleFileOrder = true
++}
++
+ // Uncomment to see deprecation warnings
+ // tasks.withType(JavaCompile) {
+ //   options.compilerArgs << "-Xlint:deprecation"
+@@ -67,21 +68,35 @@ jacoco {
+ }
+ 
+ dependencies {
++  constraints {
++    implementation 'com.thoughtworks.xstream:xstream:1.4.21'
++    implementation 'commons-beanutils:commons-beanutils:1.11.0'
++    implementation 'net.minidev:json-smart:2.5.2'
++    // Not in upstream's proposal: what a scan of its result still found.
++    implementation 'com.google.guava:guava:33.7.2-jre'
++    implementation 'org.apache.logging.log4j:log4j-api:2.25.6'
++    implementation 'org.apache.logging.log4j:log4j-1.2-api:2.25.6'
++    implementation 'ognl:ognl:3.4.13'
++    implementation 'io.opentelemetry:opentelemetry-api:1.67.0'
++  }
++  implementation platform('com.fasterxml.jackson:jackson-bom:2.22.4')
++
+   // This dependency is found on compile classpath of this component and consumers.
+   implementation 'com.google.code.gson:gson:2.9.0'
+-  implementation 'com.jayway.jsonpath:json-path:2.7.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-base:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-dstu3:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-dstu2:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-r4:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-client:6.1.0'
+-
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation-resources-r4:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation-resources-dstu3:6.1.0'
+-  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation-resources-dstu2:6.1.0'
++  implementation 'com.jayway.jsonpath:json-path:2.9.0'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-base:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-caching-caffeine:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-dstu3:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-dstu2:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-r4:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-client:8.12.1'
++
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation-resources-r4:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation-resources-dstu3:8.12.1'
++  implementation 'ca.uhn.hapi.fhir:hapi-fhir-validation-resources-dstu2:8.12.1'
+   // C-CDA export uses Apache FreeMarker templates
+-  implementation 'org.freemarker:freemarker:2.3.31'
++  implementation 'org.freemarker:freemarker:2.3.35'
+ 
+   // google guava for some data structures
+   implementation 'com.google.guava:guava:31.1-jre'
+@@ -95,9 +110,9 @@ dependencies {
+   // CSV Stuff
+   implementation 'org.apache.commons:commons-csv:1.9.0'
+   implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-csv:2.13.4'
+-  implementation 'org.yaml:snakeyaml:1.33'
++  implementation 'org.yaml:snakeyaml:2.7'
+   implementation 'org.apache.commons:commons-math3:3.6.1'
+-  implementation 'org.apache.commons:commons-text:1.9'
++  implementation 'org.apache.commons:commons-text:1.10.0'
+   implementation 'commons-validator:commons-validator:1.7'
+ 
+   implementation 'org.opencds.cqf.cql:engine.jackson:2.0.0'
+@@ -108,7 +123,8 @@ dependencies {
+   implementation 'info.cqframework:model-jackson:2.1.0'
+   implementation 'info.cqframework:elm-jackson:2.1.0'
+ 
+-  implementation 'com.squareup.okhttp3:okhttp:4.10.0'
++  // One version: HAPI brings 5.x, and both in one JAR would leave to chance which one runs.
++  implementation 'com.squareup.okhttp3:okhttp:5.3.2'
+   implementation 'org.reflections:reflections:0.10.2'
+   implementation 'net.lingala.zip4j:zip4j:2.11.5'
+ 
+@@ -125,7 +141,7 @@ dependencies {
+   // ensure transitive dependencies do not use vulnerable log4j
+   implementation "org.apache.logging.log4j:log4j-core", {
+         version {
+-            strictly '2.17.0'
++            strictly '2.25.6'
+         }
+     }
+ 
+@@ -152,9 +168,8 @@ dependencies {
+   testImplementation 'org.powermock:powermock-module-junit4:2.0.9'
+   testImplementation 'org.powermock:powermock-api-mockito2:2.0.9'
+   testImplementation 'com.github.tomakehurst:wiremock-jre8:2.33.2'
+-  testImplementation 'com.helger:ph-schematron:5.6.5'
+-  testImplementation 'com.helger:ph-commons:9.5.5'
+-  testImplementation 'com.squareup.okhttp3:mockwebserver:4.10.0'
++  testImplementation 'com.helger.schematron:ph-schematron-xslt:7.1.2'
++  testImplementation 'com.squareup.okhttp3:mockwebserver:5.3.2'
+ }
+ 
+ // Provide more descriptive test failure output
+@@ -230,22 +245,17 @@ task rifBeneSplit(type: JavaExec) {
+ 
+ shadowJar {
+   zip64 = true
+-  def versionFile = new File("$projectDir/src/main/resources/version.txt")
+-  def versionText = "N/A"
+-  if (versionFile.exists()) {
+-    versionText = versionFile.text.trim()
+-  }
+   transform(com.github.jengelman.gradle.plugins.shadow.transformers.Log4j2PluginsCacheFileTransformer)
+   archiveClassifier.set('with-dependencies')
+   archiveVersion.set('')
+   manifest {
+     attributes(
+       'Main-Class'     : 'App',
+-      'Build-Timestamp': new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ").format(new Date()),
+-      'Build-Version'  : versionText,
++      'Build-Version'  : 'v4.0.0-pdr-rebuild.1',
+       'Created-By'     : "Gradle ${gradle.gradleVersion}",
+       'Build-Jdk'      : "${System.properties['java.version']} (${System.properties['java.vendor']} ${System.properties['java.vm.version']})",
+-      'Build-OS'       : "${System.properties['os.name']} ${System.properties['os.arch']} ${System.properties['os.version']}"
++      'Unofficial-Build': 'Payer Data Readiness rebuild 1 of Synthea v4.0.0 with updated libraries. Not a release of the Synthea project.',
++      'Source-Commit'  : '0185c09ea9d10a822c6f5f3ef9bdcbcbe960c813'
+     )
+   }
+ }
+@@ -316,22 +326,8 @@ task versionTxt() {
+   group = 'Build'
+   description = 'Generates a version file.'
+   doLast {
+-    try {
+-      // the ruby version uses `git rev-parse HEAD` which just produces the long commit hash.
+-      // "git describe" can use tags or fallback to the commit hash if necessary.
+-      // this assumes (as does the ruby version) that git will always be present when building
+-      String[] cmd = ["git", "describe", "--tags", "--always"]
+-      Process p = Runtime.getRuntime().exec(cmd)
+-      p.waitFor()
+-      def version = org.apache.commons.io.IOUtils.toString(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8)
+-      def file = new File("$projectDir/src/main/resources/version.txt")
+-      file.createNewFile()
+-      file.text = version
+-    } catch (e) {
+-      // ex. if git is not installed, or if we can't write the file for some reason. it's not critical to the execution so don't crash
+-      logger.warn("Warning: unable to create version.txt. Generated records will not indicate which version of Synthea was used to create them.")
+-      logger.warn(e.getMessage())
+-    }
++    // Fixed: `git describe` depends on the clone. It reaches the generated records, so it says what this is.
++    file("src/main/resources/version.txt").text = "v4.0.0-pdr-rebuild.1\n"
+   }
+ }
+ 
+diff --git a/src/main/java/org/mitre/synthea/engine/PhysiologySimulator.java b/src/main/java/org/mitre/synthea/engine/PhysiologySimulator.java
+index ea05bddb6..21ae70cc5 100755
+--- a/src/main/java/org/mitre/synthea/engine/PhysiologySimulator.java
++++ b/src/main/java/org/mitre/synthea/engine/PhysiologySimulator.java
+@@ -41,6 +41,7 @@ import org.simulator.math.odes.MultiTable;
+ import org.simulator.math.odes.RosenbrockSolver;
+ import org.simulator.math.odes.RungeKutta_EventSolver;
+ import org.simulator.sbml.SBMLinterpreter;
++import org.yaml.snakeyaml.LoaderOptions;
+ import org.yaml.snakeyaml.TypeDescription;
+ import org.yaml.snakeyaml.Yaml;
+ import org.yaml.snakeyaml.constructor.Constructor;
+@@ -435,7 +436,7 @@ public class PhysiologySimulator {
+     }
+ 
+     // Add type descriptions so Yaml knows how to instantiate our Lists
+-    Constructor constructor = new Constructor(SimConfig.class);
++    Constructor constructor = new Constructor(SimConfig.class, new LoaderOptions());
+     TypeDescription simConfigDescription = new TypeDescription(SimConfig.class);
+     simConfigDescription.addPropertyParameters("charts", MultiTableChartConfig.class);
+     constructor.addTypeDescription(simConfigDescription);
+diff --git a/src/main/java/org/mitre/synthea/export/flexporter/CustomFHIRPathResourceGeneratorR4.java b/src/main/java/org/mitre/synthea/export/flexporter/CustomFHIRPathResourceGeneratorR4.java
+index 05f62aa2e..538a0b2f6 100644
+--- a/src/main/java/org/mitre/synthea/export/flexporter/CustomFHIRPathResourceGeneratorR4.java
++++ b/src/main/java/org/mitre/synthea/export/flexporter/CustomFHIRPathResourceGeneratorR4.java
+@@ -17,12 +17,12 @@ import java.util.Stack;
+ import org.hl7.fhir.instance.model.api.IBase;
+ import org.hl7.fhir.instance.model.api.ICompositeType;
+ import org.hl7.fhir.instance.model.api.IPrimitiveType;
++import org.hl7.fhir.r4.fhirpath.ExpressionNode;
++import org.hl7.fhir.r4.fhirpath.ExpressionNode.Kind;
++import org.hl7.fhir.r4.fhirpath.FHIRPathEngine;
+ import org.hl7.fhir.r4.hapi.ctx.HapiWorkerContext;
+-import org.hl7.fhir.r4.model.ExpressionNode;
+-import org.hl7.fhir.r4.model.ExpressionNode.Kind;
+ import org.hl7.fhir.r4.model.IntegerType;
+ import org.hl7.fhir.r4.model.Resource;
+-import org.hl7.fhir.r4.utils.FHIRPathEngine;
+ import org.mitre.synthea.export.FhirR4;
+ 
+ 
+diff --git a/src/main/java/org/mitre/synthea/export/flexporter/Mapping.java b/src/main/java/org/mitre/synthea/export/flexporter/Mapping.java
+index dc5bdeeb6..7c5619e40 100644
+--- a/src/main/java/org/mitre/synthea/export/flexporter/Mapping.java
++++ b/src/main/java/org/mitre/synthea/export/flexporter/Mapping.java
+@@ -12,6 +12,7 @@ import java.util.Map;
+ import org.hl7.fhir.r4.model.ValueSet;
+ import org.mitre.synthea.helpers.RandomCodeGenerator;
+ import org.mitre.synthea.helpers.Utilities;
++import org.yaml.snakeyaml.LoaderOptions;
+ import org.yaml.snakeyaml.Yaml;
+ import org.yaml.snakeyaml.constructor.Constructor;
+ 
+@@ -36,7 +37,7 @@ public class Mapping {
+    */
+   public static Mapping parseMapping(File mappingFile) throws FileNotFoundException {
+     InputStream selectorInputSteam = new FileInputStream(mappingFile);
+-    Yaml yaml = new Yaml(new Constructor(Mapping.class));
++    Yaml yaml = new Yaml(new Constructor(Mapping.class, new LoaderOptions()));
+ 
+     return yaml.loadAs(selectorInputSteam, Mapping.class);
+   }
+diff --git a/src/main/java/org/mitre/synthea/helpers/PhysiologyValueGenerator.java b/src/main/java/org/mitre/synthea/helpers/PhysiologyValueGenerator.java
+index 2c67b485c..18c4ea5c7 100755
+--- a/src/main/java/org/mitre/synthea/helpers/PhysiologyValueGenerator.java
++++ b/src/main/java/org/mitre/synthea/helpers/PhysiologyValueGenerator.java
+@@ -21,6 +21,7 @@ import org.mitre.synthea.helpers.physiology.PreGenerator.PreGeneratorArg;
+ import org.mitre.synthea.helpers.physiology.SimRunner;
+ import org.mitre.synthea.world.agents.Person;
+ import org.mitre.synthea.world.concepts.VitalSign;
++import org.yaml.snakeyaml.LoaderOptions;
+ import org.yaml.snakeyaml.TypeDescription;
+ import org.yaml.snakeyaml.Yaml;
+ import org.yaml.snakeyaml.constructor.Constructor;
+@@ -233,7 +234,7 @@ public class PhysiologyValueGenerator extends ValueGenerator {
+     }
+ 
+     // Add type descriptions so Yaml knows how to instantiate our Lists
+-    Constructor constructor = new Constructor(PhysiologyGeneratorConfig.class);
++    Constructor constructor = new Constructor(PhysiologyGeneratorConfig.class, new LoaderOptions());
+     TypeDescription configDescription = new TypeDescription(PhysiologyGeneratorConfig.class);
+     configDescription.addPropertyParameters("inputs", IoMapper.class);
+     configDescription.addPropertyParameters("outputs", IoMapper.class);
+diff --git a/src/test/java/org/mitre/synthea/export/FHIRSTU3ExporterTest.java b/src/test/java/org/mitre/synthea/export/FHIRSTU3ExporterTest.java
+index 9674c679d..4c81a54bf 100644
+--- a/src/test/java/org/mitre/synthea/export/FHIRSTU3ExporterTest.java
++++ b/src/test/java/org/mitre/synthea/export/FHIRSTU3ExporterTest.java
+@@ -180,7 +180,9 @@ public class FHIRSTU3ExporterTest {
+           ValidationResult bbResult = validationResources.validateSTU3(entry.getResource());
+ 
+           for (SingleValidationMessage message : bbResult.getMessages()) {
+-            if (message.getMessage().contains("extension https://bluebutton.cms.gov/assets")) {
++            if (message.getMessage().contains("extension https://bluebutton.cms.gov/assets")
++                || (message.getMessage().startsWith("Extension.")
++                    && message.getMessage().contains("(from https://bluebutton.cms.gov/assets"))) {
+               /*
+                * The instance validator complains about the BlueButton extensions, ignore
+                */
+diff --git a/src/test/java/org/mitre/synthea/export/ValidationResources.java b/src/test/java/org/mitre/synthea/export/ValidationResources.java
+index 9705162ce..cfb737dc8 100644
+--- a/src/test/java/org/mitre/synthea/export/ValidationResources.java
++++ b/src/test/java/org/mitre/synthea/export/ValidationResources.java
+@@ -58,6 +58,8 @@ public class ValidationResources {
+             new InMemoryTerminologyServerValidationSupport(ctx),
+             new CommonCodeSystemsTerminologyService(ctx)
+     );
++    // A CodeableConcept binding requires at least one matching coding.
++    chain.setCodeableConceptValidationSuccessfulIfNotAllCodingsAreValid(true);
+     instanceValidator.setValidationSupport(chain);
+     instanceValidator.setAnyExtensionsAllowed(true);
+     instanceValidator.setErrorForUnknownProfiles(false);
+@@ -71,8 +73,8 @@ public class ValidationResources {
+     ValidationSupportChain chain = new ValidationSupportChain(
+             new ValidationSupportR4(ctx, usCoreVersion),
+             new DefaultProfileValidationSupport(ctx),
+-            new CommonCodeSystemsTerminologyService(ctx),
+-            new InMemoryTerminologyServerValidationSupport(ctx)
++            new InMemoryTerminologyServerValidationSupport(ctx),
++            new CommonCodeSystemsTerminologyService(ctx)
+     );
+     instanceValidator.setValidationSupport(chain);
+     instanceValidator.setAnyExtensionsAllowed(true);
+diff --git a/src/test/java/org/mitre/synthea/export/ValidationSupportR4.java b/src/test/java/org/mitre/synthea/export/ValidationSupportR4.java
+index 15cb972cc..2596ff6b7 100644
+--- a/src/test/java/org/mitre/synthea/export/ValidationSupportR4.java
++++ b/src/test/java/org/mitre/synthea/export/ValidationSupportR4.java
+@@ -171,6 +171,26 @@ public class ValidationSupportR4 extends PrePopulatedValidationSupport {
+           for (ConceptSetComponent csc : vscc.getInclude()) {
+             if ((theCodeSystem == null
+                 || (theCodeSystem != null && theCodeSystem.equals(csc.getSystem()))))  {
++              // The local terminology service cannot evaluate custom concept properties.
++              // Resolve equality filters only when the bundled CodeSystem supplies the property.
++              CodeSystem cs = (CodeSystem) this.fetchCodeSystem(csc.getSystem());
++              if (cs != null && csc.hasFilter() && !vscc.hasExclude()) {
++                for (ConceptDefinitionComponent concept : cs.getConcept()) {
++                  if (concept.hasCode() && concept.getCode().equals(theCode)
++                      && csc.getFilter().stream().allMatch(
++                          filter -> filter.getOp() == ValueSet.FilterOperator.EQUAL
++                              && concept.getProperty().stream().anyMatch(property ->
++                                  filter.getProperty().equals(property.getCode())
++                                      && property.hasValue() && filter.getValue().equals(
++                                          property.getValue().primitiveValue())))) {
++                    result = new CodeValidationResult();
++                    result.setCode(theCode);
++                    result.setDisplay(concept.getDisplay());
++                    result.setMessage("Included");
++                    result.setSeverity(IssueSeverity.INFORMATION);
++                  }
++                }
++              }
+               for (ConceptReferenceComponent crc : csc.getConcept())  {
+                 if (crc.hasCode() && crc.getCode().equals(theCode)) {
+                   result = new CodeValidationResult();
+diff --git a/src/test/resources/structureDefinitions/r4/CodeSystem-loinc-document-types.json b/src/test/resources/structureDefinitions/r4/CodeSystem-loinc-document-types.json
+new file mode 100644
+index 000000000..04d9ec5ce
+--- /dev/null
++++ b/src/test/resources/structureDefinitions/r4/CodeSystem-loinc-document-types.json
+@@ -0,0 +1,39 @@
++{
++  "resourceType": "CodeSystem",
++  "id": "loinc-document-types",
++  "url": "http://loinc.org",
++  "name": "LoincDocumentTypesTestFragment",
++  "status": "active",
++  "description": "Test fragment containing the LOINC document type codes emitted by the R4 exporter. Codes are taken from the bundled US Core document reference type ValueSet.",
++  "copyright": "This material contains content from [LOINC](http://loinc.org). LOINC is copyright © 1995-2020, Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc",
++  "content": "fragment",
++  "concept": [
++    {
++      "code": "34117-2",
++      "display": "History and physical note",
++      "property": [
++        {
++          "code": "CLASSTYPE",
++          "valueString": "2"
++        }
++      ]
++    },
++    {
++      "code": "51847-2",
++      "display": "Evaluation+Plan note",
++      "property": [
++        {
++          "code": "CLASSTYPE",
++          "valueString": "2"
++        }
++      ]
++    }
++  ],
++  "property": [
++    {
++      "code": "CLASSTYPE",
++      "description": "LOINC class type: 2 = Clinical",
++      "type": "string"
++    }
++  ]
++}
+diff --git a/src/test/resources/structureDefinitions/r4/README.md b/src/test/resources/structureDefinitions/r4/README.md
+new file mode 100644
+index 000000000..152b926a3
+--- /dev/null
++++ b/src/test/resources/structureDefinitions/r4/README.md
+@@ -0,0 +1,13 @@
++# R4 validation resources
++
++The `CodeSystem-cdcrec.json` files in `uscore5`, `uscore6`, and `uscore7` are
++unchanged copies of the existing `uscore4` test resource, published in
++[US Core 4.0.0](https://hl7.org/fhir/us/core/STU4/CodeSystem-cdcrec.json).
++They retain the source metadata and are not separate US Core 5, 6, or 7 releases
++of the code system.
++
++The US Core 5.0.1, 6.1.0, and 7.0.0 packages reference external race and ethnicity
++terminology rather than bundling this code system. Synthea's test loader reads
++local JSON files without resolving package dependencies. The HAPI FHIR 8.12.1
++update requires this code system locally for the existing race and ethnicity
++validation tests.

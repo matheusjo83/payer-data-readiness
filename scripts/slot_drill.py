@@ -107,7 +107,7 @@ def main() -> None:
         losses = con.execute(
             "SELECT count(*) FROM bronze._cdc_slot_status "
             "WHERE action = 'resnapshot' AND wal_status = 'lost'"
-        ).fetchone()[0]
+        ).fetchall()[0][0]
     expect(losses >= 1, "the loss is recorded in bronze._cdc_slot_status")
 
     expect(run("slot-status").returncode == 0, "slot-status passes again after the new snapshot")

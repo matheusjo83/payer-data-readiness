@@ -1,6 +1,36 @@
+# What every service has: no capabilities, no new privileges, and limits of memory, processes and processors.
+# Published ports are only on this machine's loopback address. No service mounts Docker's socket. The CI checks
+# this before it starts them (scripts/ci_isolation.py).
+x-limited: &limited
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 2g
+  memswap_limit: 2g
+  pids_limit: 512
+  cpus: 4
+x-database: &database
+  <<: *limited
+  # No second thread in a database's container (docs/local-sandbox.md). x86-64 only, as the images.
+  security_opt: ["no-new-privileges:true", "seccomp:./local_sandbox/seccomp.json"]
+  mem_limit: 3g
+  memswap_limit: 3g
+x-hapi: &hapi
+  <<: *limited
+  mem_limit: 4g
+  memswap_limit: 4g
+x-gateway: &gateway
+  <<: *limited
+  # The user who writes data/fhir_auth: its keys are only for their owner, and without capabilities root is no exception.
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+  read_only: true
+  tmpfs: ["/tmp:size=64m"]
+  mem_limit: 1g
+  memswap_limit: 1g
+
 services:
   legacy-db:
-    build: ./legacy_db
+    <<: *database
+    build: {context: ./legacy_db, target: legacy}
     image: payer-legacy-db:16-wal2json
     container_name: payer-legacy-db
     # Logical decoding is required for log-based change data capture;
@@ -23,12 +53,12 @@ services:
       POSTGRES_USER: legacy
       POSTGRES_PASSWORD: legacy
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - ./legacy_db/init:/docker-entrypoint-initdb.d:ro
       - legacy_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U legacy -d payer_legacy"]
+      test: ["CMD", "pg_isready", "-U", "legacy", "-d", "payer_legacy"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -37,18 +67,20 @@ services:
   # the list of Parquet files) in this Postgres database; the data itself is
   # Parquet under data/lakehouse/. Separate from the legacy source on purpose.
   lakehouse-catalog:
-    image: postgres:16
+    <<: *database
+    build: {context: ./legacy_db, target: server}
+    image: payer-postgres:16
     container_name: payer-lakehouse-catalog
     environment:
       POSTGRES_DB: lakehouse
       POSTGRES_USER: lakehouse
       POSTGRES_PASSWORD: lakehouse
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - lakehouse_catalog:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lakehouse -d lakehouse"]
+      test: ["CMD", "pg_isready", "-U", "lakehouse", "-d", "lakehouse"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -59,20 +91,24 @@ services:
   # publish's state (fhir/publish.py), so it sends only what changed. Item 9.0 found
   # HAPI's default in-memory H2 runs out of memory at 10x. make fhir-reset empties it.
   fhir-db:
+    <<: *database
     profiles: [api]
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    # Also on the default network: the publication keeps its state here, through the port on the host.
+    networks: [default, fhir-internal]
+    build: {context: ./legacy_db, target: server}
+    image: payer-postgres:16
     container_name: payer-fhir-db
     environment:
       POSTGRES_USER: hapi
       POSTGRES_PASSWORD: hapi
       POSTGRES_DB: hapi_patient
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - fhir_db_data:/var/lib/postgresql/data
       - ./fhir/server/postgres-init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hapi -d hapi_patient"]
+      test: ["CMD", "pg_isready", "-U", "hapi", "-d", "hapi_patient"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -83,8 +119,11 @@ services:
   # clients reach it through fhir-gateway-patient, which checks their SMART access
   # tokens.
   fhir-server:
+    <<: *hapi
     profiles: [api]
-    image: hapiproject/hapi:v8.12.0-2
+    networks: [fhir-internal]
+    build: ./fhir/hapi
+    image: payer-fhir-server:local
     container_name: payer-fhir-server
     depends_on:
       fhir-db:
@@ -92,6 +131,7 @@ services:
     environment:
       hapi.fhir.fhir_version: R4
       hapi.fhir.bulk_export_enabled: "true"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60"
       spring.datasource.url: jdbc:postgresql://fhir-db:5432/hapi_patient
       spring.datasource.username: hapi
       spring.datasource.password: hapi
@@ -103,8 +143,11 @@ services:
   # under the same IDs as the full ones on fhir-server), the attribution lists
   # and the opt-outs. No port on the host: clients reach it through fhir-gateway.
   fhir-server-provider:
+    <<: *hapi
     profiles: [api]
-    image: hapiproject/hapi:v8.12.0-2
+    networks: [fhir-internal]
+    build: ./fhir/hapi
+    image: payer-fhir-server:local
     container_name: payer-fhir-server-provider
     depends_on:
       fhir-db:
@@ -112,6 +155,7 @@ services:
     environment:
       hapi.fhir.fhir_version: R4
       hapi.fhir.bulk_export_enabled: "true"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60"
       spring.datasource.url: jdbc:postgresql://fhir-db:5432/hapi_provider
       spring.datasource.username: hapi
       spring.datasource.password: hapi
@@ -123,8 +167,13 @@ services:
   # credentials with signed JWTs (Backend Services) of the Provider Access and
   # Payer-to-Payer APIs. Clients registered by make fhir-clients.
   fhir-auth:
+    <<: *gateway
     profiles: [api]
-    build: ./fhir/gateway
+    networks: [default, fhir-internal]
+    build: &gateway-build
+      context: .
+      dockerfile: fhir/gateway/Dockerfile
+      additional_contexts: {wheels: ./data/wheels, postgres: "service:lakehouse-catalog"}
     image: payer-fhir-python:local
     container_name: payer-fhir-auth
     # Its keys, clients and grants are kept in the payer's database (schema smart_auth, item 10.1).
@@ -142,14 +191,16 @@ services:
       - ./data/fhir_auth:/opt/auth-data:ro
     command: ["python", "-I", "/opt/auth/server.py", "--port", "8080"]
     ports:
-      - "8093:8080"
+      - "127.0.0.1:8093:8080"
 
   # The Patient Access API: SMART App Launch, each app limited to the member who
   # authorized it (fhir/gateway/gateway.py --api patient-access), in front of
   # fhir-server.
   fhir-gateway-patient:
+    <<: *gateway
     profiles: [api]
-    build: ./fhir/gateway
+    networks: [default, fhir-internal]
+    build: *gateway-build
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway-patient
     depends_on: [fhir-server, fhir-auth, legacy-db]
@@ -169,14 +220,16 @@ services:
       - ./data/fhir_auth/gateway:/opt/gateway-keys:ro
     command: ["python", "-I", "/opt/gateway/gateway.py", "--port", "8080"]
     ports:
-      - "8090:8080"
+      - "127.0.0.1:8090:8080"
 
   # The Provider Access and Payer-to-Payer APIs: SMART Backend Services and the
   # Da Vinci PDex operations HAPI does not implement ($davinci-data-export,
   # $bulk-member-match, $member-match), in front of fhir-server-provider.
   fhir-gateway:
+    <<: *gateway
     profiles: [api]
-    build: ./fhir/gateway
+    networks: [default, fhir-internal]
+    build: *gateway-build
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway
     depends_on: [fhir-server-provider, fhir-auth, legacy-db]
@@ -204,15 +257,17 @@ services:
       - ./data/fhir_auth/endpoints:/opt/auth-endpoints:ro
     command: ["python", "-I", "/opt/gateway/gateway.py", "--port", "8080"]
     ports:
-      - "8092:8080"
+      - "127.0.0.1:8092:8080"
 
   # A second instance of the Provider Access gateway, in front of the same server,
   # that keeps a finished export 20 seconds instead of an hour and lets a client run
   # one at a time: make fhir-provider-api-check sees exports expire through it. It
   # accepts the Provider Access tokens, and runs no prior authorization service.
   fhir-gateway-expiry:
+    <<: *gateway
     profiles: [api]
-    build: ./fhir/gateway
+    networks: [default, fhir-internal]
+    build: *gateway-build
     image: payer-fhir-python:local
     container_name: payer-fhir-gateway-expiry
     depends_on: [fhir-server-provider, fhir-auth, legacy-db]
@@ -235,12 +290,12 @@ services:
       - ./data/fhir_auth/gateway:/opt/gateway-keys:ro
     command: ["python", "-I", "/opt/gateway/gateway.py", "--port", "8080"]
     ports:
-      - "8095:8080"
+      - "127.0.0.1:8095:8080"
 
   # Orchestration (optional): docker compose --profile airflow up -d
   airflow-db:
     profiles: [airflow]
-    image: postgres:16
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     container_name: payer-airflow-db
     environment:
       POSTGRES_DB: airflow
@@ -254,11 +309,14 @@ services:
       timeout: 5s
       retries: 10
 
+  # Not part of the baseline (security/baseline.json): local use only, started by its own profile and nothing else.
   airflow:
+    networks: {default: {}, outside: {gw_priority: 1}}
     profiles: [airflow]
     build:
       context: .
       dockerfile: airflow/Dockerfile
+      additional_contexts: {wheels: ./data/wheels}
     image: payer-airflow:3.3.2
     container_name: payer-airflow
     # Run as the host user so files written to ./data and ./dbt keep their owner.
@@ -279,7 +337,7 @@ services:
     volumes:
       - .:/opt/project
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     command:
       - bash
       - -c
@@ -291,10 +349,12 @@ services:
   # The data quality history (gold.quality_runs, gold.quality_history), at
   # http://localhost:8501. Reads the lakehouse catalog and Parquet files read-only.
   quality-dashboard:
+    <<: *limited
     profiles: [dashboard]
     build:
       context: .
       dockerfile: dashboard/Dockerfile
+      additional_contexts: {wheels: ./data/wheels}
     image: payer-quality-dashboard
     container_name: payer-quality-dashboard
     depends_on:
@@ -305,7 +365,19 @@ services:
     volumes:
       - ./data/lakehouse:/opt/lakehouse:ro
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
+
+networks:
+  # Not translated to an address outside, which on many machines leaves no way out to the Internet, but not on
+  # all: a virtual machine's own network may still do it. The CI adds a firewall, and tries both.
+  default:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+  # The HAPI servers: only the gateways and their database. No way out, and no port on the host.
+  fhir-internal:
+    internal: true
+  # Airflow only: its pipeline downloads the code system releases and DuckDB's extensions.
+  outside:
 
 volumes:
   legacy_data:

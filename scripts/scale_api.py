@@ -191,7 +191,7 @@ def main() -> None:
                 con = connections[name]
                 publish.put_all(base, params, BATCH, client)
                 for label, model in models:
-                    total = con.execute(f"SELECT count(*) FROM {model}").fetchone()[0]
+                    total = con.execute(f"SELECT count(*) FROM {model}").fetchall()[0][0]
                     load = {"server": name, "resources": label, "model": model, "total": total, "loaded": 0}
                     report["loads"].append(load)
                     t0, cursor = time.time(), con.execute(f"SELECT resource FROM {model} ORDER BY id")

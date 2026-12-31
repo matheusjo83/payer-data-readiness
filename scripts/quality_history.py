@@ -48,6 +48,13 @@ by default: the generators' default volumes; the scale benchmark's are 1x, 10x,
     scale         the scale benchmark: time, memory and disk per step, Splink
                   candidate pairs per blocking rule (scripts/scale_benchmark.py)
 
+    fetch      The network's part of `collect` and of scripts/quality_check.py, alone:
+               it has the token, and loads no library but Python's own. What GitHub
+               answers for the check, listed and downloaded a second time, is kept
+               in data/quality_history/github/. With QUALITY_GITHUB=fetched, those
+               two then read these files and need neither network nor token: what
+               was not brought is an error, not a missing run (make dq-fetch).
+
 The GitHub token comes from GITHUB_TOKEN or GH_TOKEN, or `gh auth token`; the
 repository from GITHUB_REPOSITORY or the origin remote.
 """
@@ -57,9 +64,11 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -73,6 +82,7 @@ SNAPSHOT = DATA / "quality_snapshot.json"
 HISTORY = DATA / "quality_history"
 LOCAL_DIR = HISTORY / "local"
 CI_DIR = HISTORY / "ci"
+FETCHED = HISTORY / "github"
 # When the last collection listed main's finished runs: a run that finishes after it
 # is in the next collection, so the check expects only the runs finished before.
 LISTED_AT = HISTORY / "listed_at.txt"
@@ -275,7 +285,7 @@ def read_zip(data: bytes):
 
 def has_table(con, schema, table):
     return con.execute("select count(*) from information_schema.tables where table_schema = ? and table_name = ?",
-                       [schema, table]).fetchone()[0] > 0
+                       [schema, table]).fetchall()[0][0] > 0
 
 
 def rows(con, sql):
@@ -346,7 +356,7 @@ def from_lakehouse(con) -> list[dict]:
         out.append(metric("fhir", "terminology_codes", r["n"], r["status"]))
 
     for name, table in VOLUME.items():
-        out.append(metric("volume", name, con.execute(f"select count(*) from {table}").fetchone()[0]))
+        out.append(metric("volume", name, con.execute(f"select count(*) from {table}").fetchall()[0][0]))
     return out
 
 
@@ -504,6 +514,64 @@ class GitHub:
         return self.runs(SCALE_WORKFLOW)
 
 
+class Fetching(GitHub):
+    """GitHub, and each answer kept for Fetched."""
+
+    def json(self, path: str) -> dict:
+        try:
+            answer = {"status": 200, "body": super().json(path)}
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            answer = {"status": 404}
+        kept(path).write_text(json.dumps(answer))
+        return Fetched(self.repo).json(path)
+
+    def download(self, artifact_id: int) -> bytes:
+        content = super().download(artifact_id)
+        (FETCHED / f"{artifact_id}.zip").write_bytes(content)
+        return content
+
+
+class Fetched(GitHub):
+    """What Fetching kept: the same answers, without network or token."""
+
+    def __init__(self, repo: str):
+        self.repo = repo
+
+    def json(self, path: str) -> dict:
+        try:
+            answer = json.loads(kept(path).read_text())
+        except FileNotFoundError:
+            raise RuntimeError(f"not brought by `quality_history.py fetch`: {path}") from None
+        if answer["status"] == 404:
+            raise urllib.error.HTTPError(path, 404, "Not Found", None, None)
+        return answer["body"]
+
+    def download(self, artifact_id: int) -> bytes:
+        try:
+            return (FETCHED / f"{artifact_id}.zip").read_bytes()
+        except FileNotFoundError:
+            raise RuntimeError(f"not brought by `quality_history.py fetch`: artifact {artifact_id}") from None
+
+
+def kept(path: str) -> Path:
+    return FETCHED / (urllib.parse.quote(path, safe="") + ".json")
+
+
+def fetched() -> bool:
+    return os.environ.get("QUALITY_GITHUB") == "fetched"
+
+
+def client() -> GitHub | None:
+    """GitHub with the token at hand, or what `fetch` brought; None without either."""
+    repo = repository()
+    if fetched():
+        return Fetched(repo) if repo and FETCHED.is_dir() else None
+    tok = token()
+    return GitHub(repo, tok) if repo and tok else None
+
+
 def artifacts(gh: GitHub, run: dict) -> dict:
     return {a["name"]: a for a in gh.json(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"]
             if not a["expired"]}
@@ -628,10 +696,26 @@ def run_row(r: dict) -> list:
             for c in RUN_COLUMNS]
 
 
-def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
-    import common
+def insert_metrics(con, records) -> None:
+    """All metrics in one insert. Row by row, each value was a statement of its own for the lakehouse
+    and the time grew with the history: 27 thousand rows took 28 s, and together they take 0.1 s."""
+    import pyarrow as pa
+    rows = [(r["run_key"], m["area"], m["metric"], m["dimension"], m["value"]) for r in records for m in r["metrics"]]
+    if not rows:
+        return
+    columns = list(zip(*rows))
+    table = pa.table({name: pa.array(values, pa.string()) for name, values in
+                      zip(("run_key", "area", "metric", "dimension"), columns)}
+                     | {"value": pa.array([None if v is None else float(v) for v in columns[4]], pa.float64())})
+    con.register("new_quality_metrics", table)
+    con.execute("INSERT INTO bronze._quality_metrics (run_key, area, metric, dimension, value) "
+                "SELECT run_key, area, metric, dimension, value FROM new_quality_metrics")
+    con.unregister("new_quality_metrics")
+
+
+def bring(offline: bool = False, archive_only: bool = False) -> None:
+    """The archive, and the runs that are not in it yet, into data/quality_history/."""
     import quality_archive as qa
-    records = {}
     CI_DIR.mkdir(parents=True, exist_ok=True)
 
     repo, tok = repository(), None if offline else token()
@@ -672,6 +756,45 @@ def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
     else:
         print("No GitHub token or repository: collecting the snapshots already downloaded")
 
+
+def fetch() -> None:
+    import quality_archive as qa
+    repo, tok = repository(), token()
+    if not (repo and tok):
+        raise SystemExit("fetch needs a repository and a GitHub token")
+    bring()
+    shutil.rmtree(FETCHED, ignore_errors=True)
+    FETCHED.mkdir(parents=True)
+    gh = Fetching(repo, tok)
+    # The questions scripts/quality_check.py asks, by the functions it asks them with.
+    gh.main_runs()
+    gh.scale_runs()
+    if not (qa.ARCHIVE_DIR / ".git").is_dir():
+        qa.workflow_on_main(gh)
+    latest = {r["run_key"]: r for r in snapshot_files()}
+    for run_id in rebuilt_ends([(k, r["metrics_from"], r["ci_run_id"]) for k, r in latest.items()]):
+        qa.reports_zip(gh, run_id)
+    for run in qa.live_ends(gh, qa.ARCHIVE_DIR).values():
+        ci_record(gh, run)
+    print(f"Kept for the check: {len(list(FETCHED.iterdir()))} answers of GitHub")
+    if loaded := {"pyarrow", "duckdb"} & sys.modules.keys():
+        raise SystemExit(f"fetch has the token and loaded {sorted(loaded)}")
+
+
+def rebuilt_ends(runs: list[tuple]) -> list[int]:
+    """The oldest and the latest of the runs whose snapshot was made from their reports: (key, made from, run id)."""
+    ids = sorted(run_id for _, made_from, run_id in runs if made_from == "reports")
+    return list(dict.fromkeys([ids[0], ids[-1]])) if ids else []
+
+
+def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
+    import common
+    records = {}
+    if fetched():
+        print("From what `fetch` brought: no network, no token")
+    else:
+        bring(offline, archive_only)
+
     # Later files win: the archive over the downloads, this run's snapshots over
     # copies of them.
     for r in snapshot_files(archive_only):
@@ -687,9 +810,7 @@ def collect(offline: bool = False, archive_only: bool = False) -> list[dict]:
         con.execute(f"INSERT INTO bronze._quality_runs ({', '.join(RUN_COLUMNS)}) "
                     f"VALUES ({', '.join('?' * len(RUN_COLUMNS))})",
                     run_row(r))
-        if r["metrics"]:
-            con.executemany("INSERT INTO bronze._quality_metrics VALUES (?, ?, ?, ?, ?)",
-                            [[r["run_key"], m["area"], m["metric"], m["dimension"], m["value"]] for m in r["metrics"]])
+    insert_metrics(con, records.values())
     con.execute("COMMIT")
     by_source = {}
     for r in records.values():
@@ -704,6 +825,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("snapshot")
+    sub.add_parser("fetch", help="only what needs the network and the token, for the other commands to run without")
     c = sub.add_parser("collect")
     c.add_argument("--offline", action="store_true", help="do not ask GitHub (the archive as it is on disk)")
     c.add_argument("--archive-only", action="store_true",
@@ -711,6 +833,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot()
+    elif args.command == "fetch":
+        fetch()
     else:
         collect(args.offline, args.archive_only)
 

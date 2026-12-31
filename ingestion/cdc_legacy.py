@@ -95,8 +95,8 @@ def read_state(con):
     ensure_state_table(con)
     row = con.execute(
         "SELECT snapshot_lsn, last_commit_lsn FROM bronze._cdc_state WHERE slot_name = ?", [SLOT]
-    ).fetchone()
-    return row
+    ).fetchall()
+    return row[0] if row else None
 
 
 def slot_exists(pg) -> bool:
@@ -167,7 +167,6 @@ def snapshot() -> None:
     print(f"Created replication slot {SLOT} at {lsn}.")
 
     con = connect()
-    con.execute("INSTALL postgres; LOAD postgres;")
     con.execute(f"ATTACH '{PG_DSN}' AS legacy (TYPE postgres, READ_ONLY)")
     run_id = new_run_id()
     try:

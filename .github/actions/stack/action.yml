@@ -1,0 +1,163 @@
+# The tools a job of the CI workflow needs and, if asked, its own copy of the pipeline's state, built
+# from nothing: each job that needs the lakehouse or the FHIR servers has them to itself.
+#
+# In two parts. First, with network: everything from outside is brought in and checked by digest, and the
+# images are built. Then the way out is closed, for the containers and for the steps (scripts/ci_offline.sh is
+# their shell), and that is tried with harmless stand-ins before any service starts.
+name: Pipeline stack
+description: Tools, dependencies and, if asked, the lakehouse and the published FHIR servers
+inputs:
+  state:
+    description: tools, services (empty databases), lakehouse (up to gold) or fhir (gold published to both HAPI servers)
+    default: tools
+  needs:
+    description: toJSON(needs) of the job, with the digest of what each job before it handed over
+    default: "{}"
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/python
+
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - uses: ./.github/actions/wheels
+
+    - name: Install Python dependencies
+      shell: bash
+      run: |
+        pip install --no-deps --require-hashes --find-links data/wheels/index.html -r requirements.lock
+        # The runner's own libpq, of its PostgreSQL packages: without it psycopg does not load.
+        python -c "import psycopg; print('psycopg', psycopg.__version__, psycopg.pq.__impl__, 'libpq', psycopg.pq.version())"
+        # What is installed, against what was built: a decision about a library names the digest of its file.
+        python security/rebuilds/installed.py
+
+    # What is pinned (scripts/ci_inputs.json). A cache is not trusted: every file is checked where it is used.
+    - name: Restore the inputs
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: data/ci_inputs/pinned
+        key: ci-inputs-${{ hashFiles('scripts/ci_inputs.json', 'fhir/validate.py', 'ingestion/load_terminology.py') }}
+        # An older copy will do: what is not in it, or has another digest, is brought again.
+        restore-keys: ci-inputs-
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      with:
+        name: synthea-dataset
+        path: handed-over
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      with:
+        name: ci-inputs
+        path: handed-over
+
+    # The files of the jobs `synthea` and `inputs`, by the digest each job gave as its output.
+    - name: Data of this run
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+      run: |
+        python scripts/ci_jobs.py dataset handed-over/synthea.tar
+        python scripts/ci_jobs.py inputs handed-over/inputs.tar
+        rm -r handed-over
+
+    - name: Inputs from outside, by digest
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
+        case "$STATE/$GITHUB_JOB" in
+          fhir/data) groups="terminology conformance" ;;
+          *) groups="terminology validator packages" ;;
+        esac
+        python scripts/ci_inputs.py fetch $groups
+        python scripts/ci_inputs.py place ndc
+
+    - name: Images
+      if: inputs.state != 'tools'
+      shell: bash
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
+        case "$STATE" in fhir) profile=api ;; services) profile=dashboard ;; *) profile= ;; esac
+        { echo "COMPOSE_PROFILES=$profile"; echo "HOST_UID=$(id -u)"; echo "HOST_GID=$(id -g)"; } >> "$GITHUB_ENV"
+        bash scripts/ci_images.sh $profile
+
+    - name: Close the way out, and try it with stand-ins
+      if: inputs.state != 'tools'
+      shell: bash
+      run: |
+        python scripts/ci_isolation.py firewall
+        python scripts/ci_isolation.py config
+        python scripts/ci_isolation.py probe
+        python scripts/ci_watch.py start
+
+    # The one way out left for the validator's questions about codes: scripts/tx_proxy.py, to tx.fhir.org only, tried here
+    # with a code that exists and one that does not. The validator and the steps stay without network.
+    - name: Terminology proxy
+      if: github.job == 'provider-api' || github.job == 'prior-auth' || github.job == 'validation'
+      shell: bash
+      run: |
+        python scripts/tx_proxy.py start "$RUNNER_TEMP/tx"
+        python scripts/tx_proxy.py check "$RUNNER_TEMP/tx"
+        echo "FHIR_TX_PROXY=$RUNNER_TEMP/tx" >> "$GITHUB_ENV"
+
+    # Created and not started: the rules are checked on the containers themselves.
+    - name: Check the containers before they start
+      if: inputs.state != 'tools'
+      shell: bash scripts/ci_offline.sh {0}
+      run: |
+        mkdir -p data/fhir_auth/endpoints data/fhir_auth/gateway data/lakehouse
+        docker compose create --no-build --pull never
+        python scripts/ci_isolation.py containers
+
+    - name: Start legacy database and lakehouse catalog
+      if: inputs.state == 'services'
+      shell: bash scripts/ci_offline.sh {0}
+      run: make up
+
+    - name: Start the services and generate the data
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash scripts/ci_offline.sh {0}
+      env:
+        STATE: ${{ inputs.state }}
+      run: |
+        make up
+        if [ "$STATE" = fhir ]; then
+          make fhir-up
+        fi
+        make seed pbm
+
+    - name: Ingest into bronze
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash scripts/ci_offline.sh --without-docker {0}
+      run: make ingest
+
+    # Pushes the CDC slot past its WAL cap and checks the alert, the loss and the
+    # recovery (a new snapshot of the same data). Before dbt, so gold.cdc_slot_lag
+    # records the loss and its warning test fires. Once per run, in the job that
+    # hands its lakehouse to the quality history.
+    - name: Replication slot drill
+      if: github.job == 'data'
+      shell: bash scripts/ci_offline.sh {0}
+      run: make slot-drill
+
+    # make dbt keeps the full build's results in data/dbt_run_results.json for
+    # the reports: later steps run dbt on selections, which overwrite run_results.json.
+    - name: dbt build
+      if: inputs.state == 'lakehouse' || inputs.state == 'fhir'
+      shell: bash scripts/ci_offline.sh --without-docker {0}
+      run: make dbt
+
+    - name: Publish to the FHIR servers
+      if: inputs.state == 'fhir'
+      shell: bash scripts/ci_offline.sh {0}
+      run: make fhir-publish

@@ -30,5 +30,7 @@ commit from CI). Which other stores or dashboards were weighed: unknown.
 
 - GitHub deletes artifacts after 90 days, so the history depended on them until the archive branch
   of [ADR 0001](0001-quality-history-archive.md) (item 8.0).
+- **Since Phase 13 (2026-12-29)** the history is shown in a static page (`make dq-report`), and the dashboard is optional and
+  experimental: four of its packages have only their publisher's word, and it serves on the network. Both are checked against gold.
 - The scale benchmark marks its runs with the scenario (`1x`, `10x`, `30x`), which is how later
   items compared their metrics across runs.

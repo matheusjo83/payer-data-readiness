@@ -1,0 +1,12 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {"component": {"type": "library", "name": "canaries: old releases, never installed, to see the scanner find something"}},
+ "components": [
+  {"bom-ref": "by-python-name", "type": "library", "name": "jinja2", "version": "2.4.1", "purl": "pkg:pypi/jinja2@2.4.1"},
+  {"bom-ref": "by-maven-name", "type": "library", "group": "org.apache.commons", "name": "commons-text", "version": "1.9", "purl": "pkg:maven/org.apache.commons/commons-text@1.9"},
+  {"bom-ref": "by-distribution", "type": "library", "name": "openssl-libs", "version": "1:1.1.1c-2.el8", "purl": "pkg:rpm/almalinux/openssl-libs@1.1.1c-2.el8?arch=x86_64&epoch=1&upstream=openssl-1.1.1c-2.el8.src.rpm&distro=almalinux-8.1"},
+  {"bom-ref": "by-cpe", "type": "library", "name": "zlib", "version": "1.2.11", "purl": "pkg:generic/zlib@1.2.11", "cpe": "cpe:2.3:a:zlib:zlib:1.2.11:*:*:*:*:*:*:*"}
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "about": "What the local context accepts (local_sandbox/run.py). Another value is another context, and needs another decision.",
+ "architecture": "amd64",
+ "profile_sha256": "753a4d64bcf29f6d4b2ae81f27e05da70ae90ae0e5f732bb3c42a1124f69e424",
+ "images": {
+  "source": {
+   "tag": "payer-legacy-db:16-wal2json",
+   "content_sha256": "211608f5df1b22840a0f51a5c029743d0c7b9f0fcdfd21277f897718e83a1378"
+  },
+  "catalog": {
+   "tag": "payer-postgres:16",
+   "content_sha256": "201016d5964d62e5941fb4e919df53170bc0079666c47fc820bee6c3a71fad49"
+  },
+  "pipeline": {
+   "tag": "payer-local-pipeline:1",
+   "content_sha256": "58981c77bb6fec9bf7cd78c69c2809abdae7e339650d11d5f75b3ef92592fcf1"
+  }
+ }
+}

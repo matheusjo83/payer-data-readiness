@@ -236,8 +236,8 @@ class Gold:
         self.con = lakehouse.connect(read_only=True)
 
     def resource(self, table: str, rid: str) -> dict:
-        row = self.con.execute(f"SELECT resource FROM gold.{table} WHERE id = ?", [rid]).fetchone()
-        return json.loads(row[0]) if row else None
+        row = self.con.execute(f"SELECT resource FROM gold.{table} WHERE id = ?", [rid]).fetchall()
+        return json.loads(row[0][0]) if row else None
 
     def close(self):
         self.con.close()
@@ -257,11 +257,11 @@ def pick(gold: Gold, today: date) -> dict:
         SELECT p.id, max(c.id) FROM gold.fhir_patient p
         JOIN gold.fhir_coverage c ON json_extract_string(c.resource, '$.beneficiary.reference') = 'Patient/' || p.id
         GROUP BY p.id HAVING max(coalesce(json_extract_string(c.resource, '$.period.end'), '9999-12-31')) < ?
-        ORDER BY md5('prior-auth:' || p.id) LIMIT 1""", [today.isoformat()]).fetchone()
+        ORDER BY md5('prior-auth:' || p.id) LIMIT 1""", [today.isoformat()]).fetchall()
     providers = [p for (p,) in gold.con.execute(
         "SELECT provider_id FROM gold.fhir_provider_group ORDER BY md5('prior-auth:' || provider_id) LIMIT 2"
     ).fetchall()]
-    return {"members": rows, "uncovered": uncovered, "providers": dict(zip("XY", providers))}
+    return {"members": rows, "uncovered": uncovered[0] if uncovered else None, "providers": dict(zip("XY", providers))}
 
 
 class Provider:
@@ -642,11 +642,11 @@ def main() -> None:
         ids = list(pa_ids.values())
         ph = ", ".join("?" * len(ids))
         n_docs = gold.con.execute(f"SELECT count(*) FROM silver.stg_legacy__prior_auth_documents "
-                                  f"WHERE prior_auth_id IN ({ph})", ids).fetchone()[0]
+                                  f"WHERE prior_auth_id IN ({ph})", ids).fetchall()[0][0]
         checks.add("end to end", "the DTR answers are in silver",
                    sum(len(text_answers(s[6], s[2], sent[s[0]]["member"], s[3], s[4])) for s in SCENARIOS), n_docs)
         timely = gold.con.execute(f"SELECT count(*) FILTER (WHERE within_timeframe), count(*) "
-                                  f"FROM gold.fct_prior_auth_timeliness WHERE prior_auth_id IN ({ph})", ids).fetchone()
+                                  f"FROM gold.fct_prior_auth_timeliness WHERE prior_auth_id IN ({ph})", ids).fetchall()[0]
         checks.add("end to end", "every request decided within the CMS-0057-F timeframe (gold)",
                    [len(ids), len(ids)], list(timely))
         admin = BackendClient("admin-patient-access", "system/*.cruds")

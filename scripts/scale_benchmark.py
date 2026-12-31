@@ -18,8 +18,19 @@ For each scale factor, from an empty legacy database and lakehouse:
     dbt_incremental       the incremental current state of the legacy tables (as make cdc-check)
     dbt_rebuild           every model and test again, after the changes
     cdc_reconcile         the current state against Postgres, row by row
+    tables                untimed: the fingerprints of every table, and the identity
+                          decisions whole (scripts/scale_tables.py), to compare two runs
 
-Each step is timed and its peak memory recorded (the largest resident set of
+With --isolated (what the campaign's workflow asks for), every step, timed or
+not, runs in scripts/ci_offline.sh: no network but the databases', no Docker, no
+sudo, no credential of GitHub's, limits of memory and processes, and it writes
+only under data/ and in dbt's own output, not in the inputs. That is tried
+first, by a process with PyArrow loaded (scripts/ci_isolation.py), and nothing
+runs if it does not hold. This program itself stays outside, because it starts
+the containers and reads their figures: it computes nothing, and loads neither
+DuckDB nor PyArrow. The inputs have to be there: nothing is downloaded.
+
+Each step is timed and its processor time and peak memory recorded (the largest resident set of
 the step's processes, from the kernel's accounting of the process tree), while
 docker stats samples the legacy database and the lakehouse catalog. After the
 steps, the sizes on disk: the Parquet files, the catalog, the legacy database
@@ -87,6 +98,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -116,6 +128,9 @@ SPLINK_MODELS = ["identity_matches_splink", "identity_pbm_duplicates_splink"]
 # (scale metric quality_gate_failed). Any other failure stops the benchmark.
 IDENTITY_GATES = {"assert_identity_match_quality", "assert_identity_dedupe_quality"}
 PROFILES = OUT / "profiles"
+# Set by --isolated. Where a step may write; not in the inputs, which are there too (limits()).
+ISOLATED = False
+WRITES = [DATA, ROOT / "dbt" / "target", ROOT / "dbt" / "logs"]
 SPILL = OUT / "tmp"
 TOTAL_MEMORY = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 # The watchdog stops a step below this much available memory.
@@ -222,6 +237,63 @@ def only_identity_gates(failures: list[str]) -> bool:
     return all(f.startswith("test.") and f.split(".")[-1] in IDENTITY_GATES for f in failures)
 
 
+def limits() -> list[str]:
+    """The options of scripts/ci_offline.sh and of its probe. Of the code systems, each file: the loader unpacks one beside them."""
+    inputs = [DATA / "synthea", DATA / "ci_inputs", DATA / "wheels", *sorted((DATA / "terminology").glob("*.[zm]*"))]
+    return [a for flag, places in (("--write", WRITES), ("--read", [p for p in inputs if p.exists()])) for p in places for a in (flag, str(p))]
+
+
+def isolated(name: str, cmd: list[str], cwd: Path, at: Path) -> tuple[list[str], Path]:
+    """The command that runs CMD in the isolation, and the file its measures are in (scripts/scale_step.py)."""
+    at.mkdir(parents=True, exist_ok=True)
+    temporary = OUT / "step-tmp"
+    for place in [temporary, *WRITES]:
+        place.mkdir(parents=True, exist_ok=True)
+    script, result = at / f"{name}.sh", at / f"{name}.json"
+    result.unlink(missing_ok=True)
+    # What a step would otherwise write in the home directory or in the system's temporary one.
+    script.write_text(f"export TMPDIR={shlex.quote(str(temporary))} DBT_SEND_ANONYMOUS_USAGE_STATS=false PYTHONDONTWRITEBYTECODE=1\n"
+                      f"cd {shlex.quote(str(cwd))}\n"
+                      f"exec {shlex.join([PY, str(ROOT / 'scripts/scale_step.py'), str(result), *cmd])}\n")
+    return ["bash", str(ROOT / "scripts/ci_offline.sh"), "--without-docker", *limits(), str(script)], result
+
+
+def try_isolation(at: Path, log: Path) -> str:
+    """Fails unless a step is as isolated as it should be. What the probe said."""
+    command, _ = isolated("isolation", [PY, "scripts/ci_isolation.py", "step-without-docker", *limits()], ROOT, at)
+    done = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(done.stdout)
+    print(done.stdout, flush=True)
+    if done.returncode:
+        raise SystemExit("The steps would not be isolated: nothing was run")
+    return done.stdout
+
+
+def apart(call: str, scenario: str) -> None:
+    """One of the untimed parts below that read the lakehouse; isolated, in a process of its own."""
+    if not ISOLATED:
+        globals()[call](scenario)
+        return
+    command, _ = isolated(call, [PY, "-c", "import sys; sys.path.insert(0, 'scripts'); import scale_benchmark as s; "
+                                          f"s.{call}({scenario!r})"], ROOT, OUT / scenario / "steps")
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def stop(group: int) -> None:
+    try:
+        os.killpg(group, 9)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def measured(result: Path) -> dict:
+    try:
+        return json.loads(result.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd: Path = ROOT,
              dbt: bool = False, guard_limits=None) -> dict:
     """Runs one step; its time, exit status and peak memory. The peak comes from
@@ -231,6 +303,9 @@ def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd:
     log = logs / f"{name}.log"
     sampler.step = name
     print(f"  {name}: {' '.join(cmd)}", flush=True)
+    result_file = None
+    if ISOLATED:
+        cmd, result_file = isolated(name, cmd, cwd, logs.parent / "steps")
     start = time.monotonic()
     stopped = []
     lowest = [available_memory()]
@@ -245,10 +320,9 @@ def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd:
                           if free < MIN_AVAILABLE else guard_limits(start) if guard_limits else None)
                 if reason:
                     stopped.append(reason)
-                    try:
-                        os.killpg(proc.pid, 9)
-                    except ProcessLookupError:
-                        pass
+                    if result_file and (group := measured(result_file).get("group")):
+                        stop(group)
+                    stop(proc.pid)
                     return
 
         guard = threading.Thread(target=watchdog, daemon=True)
@@ -257,13 +331,19 @@ def run_step(name: str, cmd: list[str], logs: Path, sampler: DockerSampler, cwd:
         done.set()
         guard.join()
         proc.returncode = os.waitstatus_to_exitcode(status)
-    seconds = time.monotonic() - start
+    seconds, cpu_seconds, peak_kib = time.monotonic() - start, usage.ru_utime + usage.ru_stime, usage.ru_maxrss   # in KiB on Linux
     sampler.step = None
     if stopped:
         raise SystemExit(f"Step {name} stopped after {seconds:,.0f} s: {stopped[0]} "
-                         f"(peak RSS {usage.ru_maxrss / 1024:,.0f} MB). Log: {log.relative_to(ROOT)}")
-    result = {"step": name, "seconds": round(seconds, 2), "exit_code": proc.returncode,
-              "peak_rss_mb": round(usage.ru_maxrss / 1024, 1),   # ru_maxrss is in KiB on Linux
+                         f"(peak RSS {peak_kib / 1024:,.0f} MB). Log: {log.relative_to(ROOT)}")
+    if result_file:
+        inside = measured(result_file)
+        if "exit_code" not in inside or bool(inside["exit_code"]) != bool(proc.returncode):
+            print(log.read_text()[-3000:])
+            raise SystemExit(f"Step {name} did not run to its end in the isolation (exit {proc.returncode}); its log: {log.relative_to(ROOT)}")
+        seconds, cpu_seconds, peak_kib = inside["seconds"], inside["cpu_seconds"], inside["peak_rss_kib"]
+    result = {"step": name, "seconds": round(seconds, 2), "cpu_seconds": round(cpu_seconds, 2), "exit_code": proc.returncode,
+              "peak_rss_mb": round(peak_kib / 1024, 1),
               "min_available_mb": round(lowest[0] / 1024 ** 2, 1)}
     print(f"    {seconds:,.1f} s, peak RSS {result['peak_rss_mb']:,.0f} MB, exit {proc.returncode}", flush=True)
     if dbt:
@@ -292,7 +372,8 @@ def fresh_environment() -> None:
                    check=True, capture_output=True)
     for path in ("lakehouse", "pbm"):
         shutil.rmtree(DATA / path, ignore_errors=True)
-    compose("up", "-d", "--build", "--wait", *CONTAINERS)
+    # Isolated, the images were made before, and nothing is fetched now.
+    compose("up", "-d", *(["--no-build", "--pull", "never"] if ISOLATED else ["--build"]), "--wait", *CONTAINERS)
 
 
 def psql(container: str, user: str, db: str, sql: str) -> str:
@@ -360,18 +441,27 @@ def blocking_analysis() -> dict:
     its own step (python -c), so its time and memory are measured apart."""
     import duckdb
     import lakehouse
+
+    # A relation, not execute(): on DuckDB 2.0 execute().to_arrow_table() makes an extra copy, which
+    # would count in the memory measured. to_arrow_table() runs the query and holds the whole result;
+    # the lakehouse connection ends here, also when the query fails, so it does not count in the analysis.
+    with lakehouse.connect(read_only=True) as lake:
+        people = lake.sql("select * from gold.identity_people order by source_dataset, unique_id").to_arrow_table()
+    with duckdb.connect() as con:
+        return count_pairs(con, people)
+
+
+def count_pairs(con, people) -> dict:
+    """blocking_analysis on an open connection, with the people as an Arrow table."""
     from splink import DuckDBAPI
     from splink.blocking_analysis import count_comparisons_from_blocking_rules
 
-    people = lakehouse.connect(read_only=True).execute(
-        "select * from gold.identity_people order by source_dataset, unique_id").to_arrow_table()
-    con = duckdb.connect()
     con.register("people", people)
     for name, source in (("legacy_people", "legacy"), ("pbm_people", "pbm")):
         con.execute(f"CREATE TABLE {name} AS SELECT * EXCLUDE (source_dataset) FROM people "
                     f"WHERE source_dataset = '{source}' ORDER BY unique_id")
-    counts = {"records": {"legacy": con.execute("select count(*) from legacy_people").fetchone()[0],
-                          "pbm": con.execute("select count(*) from pbm_people").fetchone()[0]}}
+    counts = {"records": {"legacy": con.execute("select count(*) from legacy_people").fetchall()[0][0],
+                          "pbm": con.execute("select count(*) from pbm_people").fetchall()[0][0]}}
     for kind, module, tables, link_type in (
         ("link", "identity_matches_splink", ["legacy_people", "pbm_people"], "link_only"),
         ("dedupe", "identity_pbm_duplicates_splink", ["pbm_people"], "dedupe_only"),
@@ -422,13 +512,13 @@ def blocking_completeness(pairs: dict) -> dict:
             from ({true_pairs[kind]}) p
             join people l on l.unique_id = p.id_l and l.source_dataset = 'pbm'
             join people r on r.unique_id = p.id_r and r.source_dataset = '{"legacy" if kind == "link" else "pbm"}'""")
-        total = con.execute(f"select count(*) from ({true_pairs[kind]})").fetchone()[0]
+        total = con.execute(f"select count(*) from ({true_pairs[kind]})").fetchall()[0][0]
         rows = []
         for i, rule in enumerate(rules):
             any_so_far = " or ".join(f"coalesce(rule_{j}, false)" for j in range(i + 1))
             alone, cumulative = con.execute(
                 f"select count(*) filter (where coalesce(rule_{i}, false)), count(*) filter (where {any_so_far}) "
-                "from covered").fetchone()
+                "from covered").fetchall()[0]
             counted = pairs[kind][i]
             rows.append({"rule": rule_name(rule), "true_pairs_by_rule": alone, "true_pairs_cumulative": cumulative,
                          "pair_completeness": round(cumulative / total, 4) if total else None,
@@ -496,6 +586,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     dbt_vars = DBT_VARS if names == "original" else DBT_VARS[:-1] + f", name_scenario: {names}}}"
     dbt = [DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars]
     started = time.time()
+    tried = try_isolation(out / "steps", logs / "isolation.log") if ISOLATED else None
     try:
         steps.append(run("seed", [PY, "legacy_db/seed/generate_legacy_data.py", "--seed", str(seed),
                                        *[a for k, v in volumes.items() for a in (f"--{k}", str(v))], *names_args],
@@ -521,7 +612,7 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
             logs, sampler))
         # Untimed: the truth is read only to measure, never by a timed step.
         t0 = time.monotonic()
-        completeness = blocking_completeness(json.loads(pairs_file.read_text()))
+        apart("write_completeness", scenario)
         completeness_seconds = round(time.monotonic() - t0, 1)
         if campaign:
             campaign.initial(sampler)
@@ -539,9 +630,10 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
         if campaign:
             campaign.incremental(sampler)
         # The quality marts the snapshot reads (as make dq-snapshot).
-        subprocess.run([DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars, "-s",
-                        "load_reliability", "cdc_latency", "cdc_slot_lag"],
-                       cwd=ROOT / "dbt", check=True, capture_output=True)
+        command = [DBT, "build", "--profiles-dir", str(PROFILES), "--vars", dbt_vars, "-s", "load_reliability", "cdc_latency", "cdc_slot_lag"]
+        marts, _ = isolated("quality_marts", command, ROOT / "dbt", out / "steps") if ISOLATED else (command, None)
+        subprocess.run(marts, cwd=ROOT / "dbt", check=True, capture_output=True)
+        apart("write_tables", scenario)
     finally:
         sampler.stop()
         if campaign is None:
@@ -576,12 +668,38 @@ def benchmark(factor: int, events_per_row: float, seed: int = 42, stage: str | N
     }
     (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
     t0 = time.monotonic()
-    (out / "identity_eval.json").write_text(json.dumps(identity_evaluation(completeness), indent=2, default=float) + "\n")
+    apart("write_evaluation", scenario)
     report["untimed"]["identity_evaluation_seconds"] = round(completeness_seconds + time.monotonic() - t0, 1)
     (out / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
-    snapshot(report, out, seeds)
-    package(report, out, seeds, legacy_fingerprint, events_per_row, stage, campaign)
+    apart("write_snapshot", scenario)
+    package(report, out, seeds, legacy_fingerprint, events_per_row, stage, campaign, tried)
     return report
+
+
+# The untimed parts that read the lakehouse, from and to the scenario's files: apart() runs them in the isolation.
+
+def write_completeness(scenario: str) -> None:
+    out = OUT / scenario
+    (out / "blocking_completeness.json").write_text(json.dumps(blocking_completeness(json.loads((out / "candidate_pairs.json").read_text()))))
+
+
+def write_tables(scenario: str) -> None:
+    import scale_tables
+    target = OUT / scenario / "tables"
+    shutil.rmtree(target, ignore_errors=True)
+    scale_tables.export(target)
+
+
+def write_evaluation(scenario: str) -> None:
+    out = OUT / scenario
+    completeness = json.loads((out / "blocking_completeness.json").read_text())
+    (out / "identity_eval.json").write_text(json.dumps(identity_evaluation(completeness), indent=2, default=float) + "\n")
+
+
+def write_snapshot(scenario: str) -> None:
+    out = OUT / scenario
+    report = json.loads((out / "benchmark.json").read_text())
+    snapshot(report, out, report["seeds"])
 
 
 def generator_as_of() -> str:
@@ -596,7 +714,7 @@ def generator_as_of() -> str:
 
 
 def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, events_per_row: float,
-            stage: str | None, campaign=None) -> Path:
+            stage: str | None, campaign=None, tried: str | None = None) -> Path:
     """The run's evidence package, out/evidence/ (scripts/evidence.py)."""
     t0 = time.monotonic()
     f = evidence.environment_facts(CONTAINERS)
@@ -609,6 +727,7 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
                                                     "dbt profile (--memory-limit)"),
         "limits.duckdb_threads": evidence.fact(report["machine"]["duckdb_threads"], "recorded",
                                                "dbt profile (--duckdb-threads)"),
+        "limits.isolation": evidence.fact("isolated" if tried else "none", "recorded", " ".join(tried.split()) if tried else "run without --isolated"),
         "limits.watchdog_min_available_mb": evidence.fact(round(MIN_AVAILABLE / 1024 ** 2), "recorded"),
         "versions.postgres": evidence.fact(psql("legacy-db", "legacy", "payer_legacy", "show server_version"),
                                            "recorded"),
@@ -643,6 +762,7 @@ def package(report: dict, out: Path, seeds: dict, legacy_fingerprint: dict, even
                "identity_eval.json": out / "identity_eval.json",
                "snapshot.json": OUT / f"quality_snapshot_{report['scenario']}.json"}
     logs = {p.name: p for p in sorted((out / "logs").glob("*.log"))}
+    results.update({f"tables/{p.name}": p for p in sorted((out / "tables").glob("*"))})
     if campaign:
         results.update({p.relative_to(out).as_posix(): p for p in (out / "fhir").rglob("*.json")})
     manifest = {"kind": "scale-benchmark", "scenario": report["scenario"], "stage": stage,
@@ -720,7 +840,7 @@ def snapshot(report: dict, out: Path, seeds: dict | None = None) -> dict:
     # Without the review decisions, splink_reviewed is the model itself: left out.
     metrics = [x for x in qh.from_reports(read) + qh.from_lakehouse(con) if x["dimension"] != "splink_reviewed"]
     for kind, table in (("link", "gold.identity_matches_splink"), ("dedupe", "gold.identity_pbm_duplicates_splink")):
-        metrics.append(qh.metric("scale", "scored_pairs", con.execute(f"select count(*) from {table}").fetchone()[0],
+        metrics.append(qh.metric("scale", "scored_pairs", con.execute(f"select count(*) from {table}").fetchall()[0][0],
                                  kind))
     metrics += scale_metrics(report)
     synthea = evidence.generation_params("synthea") or {}
@@ -770,13 +890,22 @@ def main() -> None:
                          "tables, item 8.5), reported apart")
     ap.add_argument("--stage", default=os.environ.get("EVIDENCE_STAGE") or None,
                     help="the campaign stage the run belongs to, for the evidence packages (docs/backlog.md)")
+    ap.add_argument("--isolated", action="store_true",
+                    help="run every step without network, Docker or credentials, writing only in data/ and dbt's output (needs sudo, "
+                         "as a CI runner has)")
     args = ap.parse_args()
+    global ISOLATED
+    ISOLATED = args.isolated
+    if ISOLATED and (given := [n for n in ("GITHUB_TOKEN", "GH_TOKEN") if os.environ.get(n)]):
+        raise SystemExit(f"Not run: {given[0]} is not for this program")
     if not (DATA / "synthea" / "fhir").is_dir():
         raise SystemExit("No Synthea data in data/synthea/fhir/: run make synthea first.")
     OUT.mkdir(parents=True, exist_ok=True)
     write_profile(args.memory_limit, args.duckdb_threads)
     for factor in args.factors:
         benchmark(factor, args.events_per_row, args.seed, args.stage, args.names)
+    if ISOLATED and (loaded := {"duckdb", "pyarrow", "splink"} & sys.modules.keys()):
+        raise SystemExit(f"This program is outside the isolation and loaded {', '.join(sorted(loaded))}")
     summary()
 
 

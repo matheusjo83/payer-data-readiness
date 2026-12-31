@@ -45,6 +45,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.error
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -55,6 +56,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import quality_history as qh  # noqa: E402
 
 BRANCH = "quality-history"
+WORKFLOW = ".github/workflows/quality-history.yml"
 ARCHIVE_DIR = qh.HISTORY / "archive"
 KINDS = ("ci", "scale")
 SUMS = "SHA256SUMS"
@@ -385,6 +387,71 @@ def expected_runs(gh, path: Path, now: datetime | None = None) -> list[str]:
     runs = [("ci", r) for r in gh.main_runs()] + [("scale", r) for r in gh.scale_runs()]
     return sorted(f"{kind}/{r['id']}" for kind, r in runs
                   if datetime.fromisoformat(r["updated_at"].replace("Z", "+00:00")) < bound)
+
+
+# --- What the check compares with GitHub again ---
+
+def archive_dir(run_key):
+    """The archive directory a collected CI run comes from: ci-<id> is a run of
+    main, ci-<id>-<factor> one factor of a scale benchmark run."""
+    m = re.fullmatch(r"ci-(\d+)(-.+)?", run_key)
+    return None if m is None else f"{'scale' if m.group(2) else 'ci'}/{m.group(1)}"
+
+
+def archived_attempt(clone, run_key):
+    """The attempt of a CI run of main the archive holds (None: not archived)."""
+    d = archive_dir(run_key)
+    f = clone / d / RUN_FILE if d and d.startswith("ci/") else None
+    return json.loads(f.read_text())["run"].get("run_attempt") if f and f.is_file() else None
+
+
+def reports_zip(gh, run_id):
+    """A run's reports artifact: from GitHub while it keeps it, then the archive's
+    copy. A run re-run after it was archived is collected from the archive, the
+    earlier attempt, while GitHub serves the later attempt's: the archive's copy."""
+    archived_at = archived_attempt(ARCHIVE_DIR, f"ci-{run_id}")
+    if archived_at is not None and gh.json(f"actions/runs/{run_id}").get("run_attempt") != archived_at:
+        return (ARCHIVE_DIR / "ci" / str(run_id) / "reports.zip").read_bytes()
+    live = [a for a in gh.json(f"actions/runs/{run_id}/artifacts")["artifacts"]
+            if a["name"] == "reports" and not a["expired"]]
+    if live:
+        return gh.download(live[0]["id"])
+    return (ARCHIVE_DIR / "ci" / str(run_id) / "reports.zip").read_bytes()
+
+
+def workflow_on_main(gh):
+    """Whether the archive's workflow is on main: until it is, nothing can have
+    written the branch (a pull request's CI runs before the merge)."""
+    try:
+        gh.json(f"contents/{WORKFLOW}?ref=main")
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+
+
+def live_ends(gh, clone: Path) -> dict[int, dict]:
+    """The newest and the oldest archived runs of main whose artifacts GitHub still has, by their id. A run
+    re-run after it was archived has the later attempt's artifacts on GitHub: passed over."""
+    if not (clone / ".git").is_dir():
+        return {}
+    archived = {r["run_key"] for r in records(clone)}
+    live, now = [], datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for kind, d in run_dirs(clone):
+        meta = json.loads((d / RUN_FILE).read_text())
+        if kind == "ci" and f"ci-{d.name}" in archived and any(
+                a["archived"] and (a.get("expires_at") or "") > now for a in meta["artifacts"]):
+            live.append((int(d.name), meta["run"].get("run_attempt")))
+    live.sort()
+    picked = {}
+    for order in (live[::-1], live):
+        for run_id, archived_at in order:
+            run = picked.get(run_id) or gh.json(f"actions/runs/{run_id}")
+            if run.get("run_attempt") == archived_at:
+                picked[run_id] = run
+                break
+    return picked
 
 
 # --- Self-test ------------------------------------------------------------------

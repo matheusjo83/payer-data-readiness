@@ -1,0 +1,100 @@
+{
+ "_": "What the CI brings in from outside, besides Python packages (the lock files), images and actions (by digest where they are used). scripts/ci_inputs.py reads this. A pinned file is used only with its digest; the NDC directory changes, so it has rules.",
+ "conformance": {
+  "commit": "0821b673346bb859658dfc65f6b4808c23e028db",
+  "tests_sha256": "ff94b6b1d8003be68c2acf0ef3d762ffdd741bf1d8c0d7311716a4a5b8bb56ec"
+ },
+ "ndc": {
+  "url": "https://www.accessdata.fda.gov/cder/ndctext.zip",
+  "reviewed": {
+   "published": "2026-12-25T09:16:06Z",
+   "sha256": "e8e478021774eb5c8dde7d4392cef4856226db56924c61b20b830c38291ab001",
+   "packages": 220592
+  },
+  "members": [
+   "package.txt",
+   "product.txt"
+  ],
+  "columns": [
+   "PRODUCTID",
+   "PRODUCTNDC",
+   "NDCPACKAGECODE",
+   "PACKAGEDESCRIPTION",
+   "STARTMARKETINGDATE",
+   "ENDMARKETINGDATE",
+   "NDC_EXCLUDE_FLAG",
+   "SAMPLE_PACKAGE"
+  ],
+  "largest_change": 0.05
+ },
+ "fhir_packages": {
+  "hl7.fhir.r4.core#4.0.1": "ebd7731df7d36b5b7d39d5fb6c9d77b44bb7fe5742f1a2e87f164738c3289d44",
+  "hl7.fhir.r4.examples#4.0.1": "e18b31e7a52145a31f1f3f409cf6847583b08b7306cc4e9460a95a7b5efba930",
+  "hl7.fhir.us.carin-bb#2.0.0": "3a2d672a807eb53c27fca1a9ad30c8374bbd43b895009b15ced5e69ab015effa",
+  "hl7.fhir.us.carin-bb#2.1.0": "1916fe9eec3241a703ac41f27faad85ef97b2596e995d2553f540fb959a98685",
+  "hl7.fhir.us.core#3.1.1": "c96f3f8893277bb81791c067a8e87d5cfe8816dcc4c7938ec6a13be9585b37a0",
+  "hl7.fhir.us.core#6.1.0": "ec096f29bc4ce8f04117dfc4ef82e7289c67a7e2188892e86288c45389d158d9",
+  "hl7.fhir.us.core#7.0.0": "f47243e558b0a91104a2f80d4269d974d89862227e62ca2068f5bc4cba625737",
+  "hl7.fhir.us.core.3.1.1#3.1.1": "f6410922ce9a8fe628165e27fa82fea8496f797af8b33fd59d7f87c8fd7355d2",
+  "hl7.fhir.us.core.v311#3.1.1": "15c5e759271d3feb90f204f86dbea316f9a84c175e52c01c4aef6f5a89342fe0",
+  "hl7.fhir.us.core.v610#6.1.0": "c1f9332cdf7a9c9216dcf1fb626c2e7df4641ba24f9bbb83e1144ed01e145070",
+  "hl7.fhir.us.davinci-atr#2.1.0": "f541a0b7786fbe5dfa6b79649c6ec3318c64da6a806da320a033efb58ba50cf7",
+  "hl7.fhir.us.davinci-cdex#2.1.0": "7c950274d8128934868254e1a620dd44d63d9f62bed36edaa70018b70cd1102d",
+  "hl7.fhir.us.davinci-crd#2.0.0": "1f86d290be80f568d9fac24b13f750607e3cf5e7f63a3916830f2d2857838796",
+  "hl7.fhir.us.davinci-crd#2.1.0": "7f77431ec5b2bf9f0569a790c170f68104be208f8167b1368deb0d58a5ab82c4",
+  "hl7.fhir.us.davinci-dtr#2.1.0": "4e6e1b3c26b41d75433cb3c16345272b59ec40d00667245d07610b74779df640",
+  "hl7.fhir.us.davinci-hrex#1.0.0": "794f4488bd332e74b1cccffd6e8d302ddba356e2c4585b094d6731a75cf0efee",
+  "hl7.fhir.us.davinci-hrex#1.1.0": "a122c031bc7d285a7aff18e18462728e499043e47f3675f43d4b359884287359",
+  "hl7.fhir.us.davinci-pas#2.1.0": "a0daef9c5acf6954c15ebd713477ce49962e56c0c2ac4362d1381aee8f7892df",
+  "hl7.fhir.us.davinci-pdex#2.1.0": "da9e8b3a1e702e911a4473545e22e753d3219d2374ddd7889994ae0e38929571",
+  "hl7.fhir.us.davinci-pdex-plan-net#1.2.0": "a5b7e862dd21755af0b3c7d4e5124c2cd3012cb2bdeb31416f2e58318b356f33",
+  "hl7.fhir.us.ndh#1.0.0": "a5f7fdbcfc386e9c1950156370c4738e3c20849c446c2c3e4bb2c83fcf325906",
+  "hl7.fhir.us.udap-security#0.1.0": "3c6978b7f324ce927f490d5a6e522c3d354677e5a6b32c2a9854e7d4f2d6ba71",
+  "hl7.fhir.us.udap-security#1.0.0": "ff162f1cafe911277a7623c72a09201d64e184f4f114794740d0b9bc0c5adfdb",
+  "hl7.fhir.uv.bulkdata#2.0.0": "2dca9c8aeebad2c3db8e0d8db919cb3a65a24b9fcf6d46f02badbb1ae89b86cb",
+  "hl7.fhir.uv.extensions#5.1.0-snapshot1": "8a1f92c1e77535cb2ae21b69028de81a21ea27bd24d0a76c43c7224b8f46b35c",
+  "hl7.fhir.uv.extensions#5.4.0": "9e72cb92118a3e64babf442394fdc300b97f5d53b295469aee5ed34f216a830e",
+  "hl7.fhir.uv.extensions.r4#1.0.0": "b270eb5b0ea3d015398a5af6c86cab2718070cbb850e366ef050ce6d6eb4a9d3",
+  "hl7.fhir.uv.extensions.r4#5.1.0": "f96eec24d8ad2c043cf295acdfab46b01e0e1fcc568740aab3fd1acee4cb0456",
+  "hl7.fhir.uv.extensions.r4#5.2.0": "b406e75575f05676559d0759770c5939d023ee72fb2ef38e0b3259328487720a",
+  "hl7.fhir.uv.sdc#3.0.0": "be5c3f0a7f82e072b40739e05fb68f3e58e44c9bd040cd901b1b55c62f23dca2",
+  "hl7.fhir.uv.smart-app-launch#2.0.0": "627e7a64e7abe130201fbae2ee7d2cb85d7d94972458d302c4d06d59e2c7d084",
+  "hl7.fhir.uv.smart-app-launch#2.1.0": "c1f26d40e5b58fc0c101f7f7e109ddc40b8156015e1632439d2cb34cf67a612c",
+  "hl7.fhir.uv.subscriptions-backport.r4#1.1.0": "083c7b36df03d26aedabaddd1feaee14771e8b62214844244c5db2a83c1343ea",
+  "hl7.fhir.xver-extensions#0.1.0": "f3bb9fa2083402e88a02b41f433655274e8a1cca563211c8f7ba6fd0badf537a",
+  "hl7.terminology#7.5.0": "c54ebe534cd3f2474459eaed68e54c34f09b003766605b19e5552db376f2cc42",
+  "hl7.terminology.r4#3.1.0": "0bda7c2d5c6921fc7138fb29166fa14c819276a4f0d2694d00d5cd9efce0055a",
+  "hl7.terminology.r4#4.0.0": "5f74165a412cf4bd2c9b742efc9553c54749306921e832b12da6043012768c8b",
+  "hl7.terminology.r4#5.0.0": "c863bef14eddb01d2884d8f14826b9b152f9fcef6b99e107025136af69ce2c18",
+  "hl7.terminology.r4#5.3.0": "c5bc37a30763994de424fadfde536ee9d492aab8fa5ccdbe8eb4f2912fe3248a",
+  "hl7.terminology.r4#5.5.0": "0bc96d49e4892a91e2b087e4c8b90c3ba307e1a18dc32dca6967a0f10adb2e28",
+  "hl7.terminology.r4#6.1.0": "37d28e130903296267953f1e46f1acb5ed8ce2a485f1da53e7454d2df1b0585a",
+  "hl7.terminology.r4#6.2.0": "79404c9cc95491fc0155627cd039c401a6eb4748175328131e91b709a41300e2",
+  "hl7.terminology.r4#6.3.0": "5e080e5343406f964022b086da713df374e410245c518166c5b1b93a800cdd71",
+  "hl7.terminology.r5#5.3.0": "5366fbaf1b8a3d0bb69099a659d0a01377a541df284146d71f3a7dbea889d6c3",
+  "hl7.terminology.r5#7.5.0": "cabae9ff7828c05173369bd2244ab6eabafe19d65b02c140a76638c1f3a56bf9",
+  "ihe.formatcode.fhir#1.1.0": "3c9bf67d35d5b090ce5a2215ea7e650c9e826918ebddc95eaa35439a436f7d84",
+  "ihe.iti.balp#1.1.0": "23a6d4c1442b61d435a722fc6249940062d6fc5f7a12dc84c20b79aae6895b22",
+  "ihe.iti.mcsd#3.8.0": "f0c9a065fd39ff5ec3663abd502d542b79769eadbad26aad2491f97e62833c8c",
+  "us.cdc.phinvads#0.12.0": "cf565971a6bcca3193de4d7ff71f5c443fc4e00adaeef8c88416d21c778e3a3f",
+  "us.nlm.vsac#0.11.0": "37aa3f718c68283ec7123bfa77adf8c5fcdd90b35be37e19d76a8b66121bc88d",
+  "us.nlm.vsac#0.18.0": "50d8739f2b6d35a61036027655e75bfc37eca3ab48808615324196a633e3bfbd",
+  "us.nlm.vsac#0.19.0": "cdcb393235ffdbb1c91863b4ddb56e5afccc5381b8cddc46c23716e8dc4b30c0",
+  "us.nlm.vsac#0.21.0": "a05b33e1c6fad9e7e26dc61f499237284e1eebe3f8795c9568f392ee712cfd6b",
+  "us.nlm.vsac#0.7.0": "723ec30c207f8f04de5d830394637de69581fb5ffa88f92a903cd3c6f016e668"
+ },
+ "control": {
+  "version": "1.5.6",
+  "source": "https://extensions.duckdb.org/v1.5.6/linux_amd64/",
+  "files": {
+   "ducklake.duckdb_extension": [
+    "38da09c6a8949ff41fdd711d677d5d877f24d93fca5d33e15590f046a86d1214",
+    "ea906a0ffba2dabe96935e8ca19b5214b50640490a27db9139e86c5d369edb64"
+   ],
+   "postgres_scanner.duckdb_extension": [
+    "f3720b2c67f770b1060f39d01c7b0127ef9135bc045e7f1dbb82de472664e544",
+    "6706047a549bbb4b73afe6c81c87df2f6daf863545bf38b8af2fc2d60e501fc3"
+   ]
+  }
+ }
+}

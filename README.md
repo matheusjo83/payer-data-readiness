@@ -122,11 +122,13 @@ catalog, Parquet data), **dbt** (transformations, tests, lineage),
 **Synthea** (synthetic FHIR data), **Splink** (probabilistic record linkage), **Python** (ingestion),
 **Apache Airflow** (orchestration, Docker), **HAPI FHIR** (the FHIR APIs, Docker), and a small
 **Python** gateway (standard library) for the Da Vinci PDex operations HAPI does not implement, and
-**Streamlit** (the data quality history dashboard, Docker).
+**Streamlit** (an optional dashboard of the data quality history, Docker). The results are shown in a
+static HTML page that needs none of these.
 
 ## Quickstart
 
-Requirements: Docker, Python 3.11+, Java 17+ (for Synthea), `make`.
+Requirements: Docker, Python 3.11+, Java 17+ (for Synthea), `make` and PostgreSQL's client library
+(`libpq`; on Debian and Ubuntu, `apt install libpq5`).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -140,9 +142,19 @@ make ingest    # CDC snapshot of the legacy tables + FHIR, PBM and code system l
 make dbt       # build silver/gold layers and run data tests
 make review    # optional: work the identity review queue as a simulated reviewer (rewrites the decisions seed)
 make coverage  # documentation and test coverage of the dbt models
+make docs-env  # once: dbt's official package apart from the baseline, for its page (experimental: dbt_docs/README.md)
 make docs      # browse models and the lineage graph
-make docs-static  # write the dbt docs as one static page (dbt/static_index.html)
+make docs-static  # write the dbt docs as one static page (dbt/static_index.html, not kept in the repository, not to be published)
+                  # both are experimental and use an environment of their own, outside the baseline (dbt_docs/README.md)
+make local-sandbox  # the whole pipeline in a closed context, without network (docs/local-sandbox.md)
 ```
+
+`make synthea` never replaces data: it stops if `data/synthea` already has content. To generate
+another dataset, set `SYNTHEA_OUTPUT_DIR` to a new directory; the pipeline reads `data/synthea`.
+To go through the Quickstart again with the data already there, use `make synthea-if-missing` in its
+place, as `make all` does.
+`make reset` deletes only what the pipeline writes again (the list is in `scripts/reset_data.sh`) and
+keeps everything else in `data/`: the Synthea dataset, evidence, scale results, the quality history.
 
 FHIR (Phases 4 and 6):
 
@@ -184,8 +196,11 @@ Data quality history:
 make dq-snapshot          # record this run's quality metrics (reports in data/, quality marts) in data/quality_snapshot.json
 make dq-history           # collect the snapshots (the archive, main's CI runs not archived yet, local runs, this one) into gold.quality_history
 make dq-history ARCHIVE_ONLY=1  # the same, with main's CI runs from the archive alone (no artifact)
-make dashboard-up         # the dashboard of the history at http://localhost:8501
-make dq-check             # check the snapshot, the history, the archive and the dashboard against their sources
+make dq-report            # the history as one HTML page, data/quality_report.html: no server, script or network
+make dq-report ARCHIVE=dir  # the same from a clone of the quality-history branch alone, without a lakehouse
+make dashboard-up         # optional and experimental: the same history in a dashboard at http://localhost:8501
+make dq-fetch             # what dq-history and dq-check read from GitHub, alone: with QUALITY_GITHUB=fetched they then need no network or token
+make dq-check             # check the snapshot, the history, the archive, the report and the dashboard against their sources (run the two above first)
 make dq-archive-verify    # clone the quality-history branch and verify it (hashes, GitHub digests, snapshots, add-only commits)
 make dq-archive-test      # self-test of the archive on temporary repositories
 ```
@@ -208,7 +223,7 @@ make terminology-equivalence  # the terminology check against its v3.5.0 version
 The legacy schema gained columns in Phase 6, `pa_req.req_amt` with the FHIR API, the table
 `mbr_cnsnt` with the Provider Access API, and seven `pa_req` columns and the table `pa_doc` with
 the prior authorization exchange. A database created before any of them needs a new legacy
-database (`make reset`, which deletes all local data, or only the `legacy_data` volume) and the
+database (`make reset`, which deletes what the pipeline writes again, or only the `legacy_data` volume) and the
 Quickstart again.
 
 To watch change data capture at work, run the loader and the activity simulator side by side,
@@ -230,16 +245,30 @@ models of the legacy tables apply only the changes that arrived since their last
 cdc-check` exercises that path (simulated changes, a sync, the incremental build) and checks the
 result against a full rebuild and against Postgres.
 
+**What is in the baseline and what is experimental.** [`security/baseline.json`](security/baseline.json) says it, and a test holds it to Compose, the lock files and the CI:
+
+| | What | State |
+|---|---|---|
+| Computational baseline | the data pipeline, its two PostgreSQL services, the FHIR resources in gold with their reference contract, and the quality report | under evaluation; not approved yet |
+| Optional | the project's authorization server and gateways, and the FHIR servers' database | held to the same rules; of no use without a FHIR server behind them |
+| Experimental | the two HAPI FHIR servers, and the Streamlit dashboard | **waiting for a security approval, and not presented as approved**. They work and the CI tests them |
+| Left out | Airflow | not evaluated |
+
+The evaluation is for one context, [`local-sandbox`](docs/local-sandbox.md), on x86-64. The CI and the scale benchmark validate what is computed, and approve nothing; no approval passes to AWS, GCP, Azure or anybody else's machine ([how to evaluate it yourself](docs/security-evaluation.md)).
+
+A volume of PostgreSQL made before v3.11.0 keeps working, with a warning about the collation version: once per database, run
+`REINDEX DATABASE name` and `ALTER DATABASE name REFRESH COLLATION VERSION`. Make a copy of the volume first.
+
 **Continuous integration.** On every pull request and push to `main`, GitHub Actions
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `make up fhir-up seed pbm synthea ingest
 slot-drill dbt conformance fhir-publish fhir-api-check fhir-provider-api-check fhir-security-check
-fhir-prior-auth-check fhir-validate-all cdc-check dbt fhir-publish-check dq-archive-test dq-snapshot dq-history dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
+fhir-prior-auth-check fhir-validate-all cdc-check dbt fhir-publish-check dq-archive-test dq-snapshot dq-history dq-report dashboard-up dq-check` on a clean runner (`fhir-validate-all` runs the five
 `fhir-validate-*` samples with IGs in one HL7 validator run). The run fails
 if the slot drill fails, if a model or data test fails, if any shareable SQL on FHIR test fails, if
 the HL7 validator reports an error against the CARIN Blue Button or PDex profiles in the samples or
 the Payer-to-Payer messages, or against CRD, DTR or PAS in the prior authorization exchange, if a check
 of a FHIR API against gold, of its authorization or of the prior authorization exchange fails, or if the incremental
-current state differs from a full rebuild or from Postgres, or if the data quality history or its
+current state differs from a full rebuild or from Postgres, or if the data quality history, its report or its
 dashboard differs from their sources, or if the history's archive does not verify. Each run uploads its quality snapshot as an artifact, which the
 next runs collect into the history; GitHub deletes artifacts after 90 days, so a third workflow
 ([`.github/workflows/quality-history.yml`](.github/workflows/quality-history.yml)) copies each
@@ -307,6 +336,7 @@ and how to reproduce it are in [docs/results.md](docs/results.md).
 
 - [x] **Phase 11 – Findings (v3.9.0):** HAPI on PostgreSQL with an incremental publish, the Provider Access gateway's cache of attribution lists and opt-outs, Inferno's resource validator reachable for every kit (it was killed for memory), DuckLake commit retries, and the legacy database image pinned
 - [x] **Phase 12 – FHIR referential integrity (v3.10.0):** a versioned reference contract shared by dbt and the publisher with a gate before any write, an independent audit of what each HAPI serves (two seeded defects detected), validation at 1×, 10× and 30×, and two blocking audits in CI recorded in the quality history
+- [ ] **Phase 13 – Security baseline (candidate v3.11.0, not released):** DuckDB 2.0.1, a security contract independent of any cloud, packages and PostgreSQL built from source, and [a closed local context](docs/local-sandbox.md) to run the pipeline in. Nothing is approved yet ([what is left](docs/phase-13-approval.md))
 
 ## Project structure
 
@@ -316,7 +346,7 @@ scripts/       Synthea download and configuration, PBM feed generator, simulated
 ingestion/     Lakehouse connection (DuckLake) and bronze-layer loaders (CDC for legacy, NDJSON for FHIR, files for the PBM, CMS and FDA code lists) with load logging
 dbt/           Silver and gold models (including the Splink Python models), seeds (with the review decisions), tests, lineage
 airflow/       Airflow image and DAGs
-dashboard/     Data quality history dashboard (Streamlit image)
+dashboard/     Optional dashboard of the data quality history (Streamlit image)
 fhir/          SQL on FHIR ViewDefinitions, DuckDB compiler, conformance runner, HL7 validation (base, CARIN, PDex), FHIR server publish, the PDex gateway and API checks
 docs/          Technical write-up, migration checklist, architecture details and results
 .github/       CI workflow (runs the Quickstart and the FHIR checks on every pull request) and the scale benchmark workflow
@@ -328,4 +358,4 @@ Matheus Julio de Oliveira, data engineering specialist focused on data platform 
 
 ## License
 
-MIT
+MIT. Some files come from others and keep their terms: [third-party notices](THIRD_PARTY_NOTICES.md).

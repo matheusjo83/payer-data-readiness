@@ -25,7 +25,6 @@ REPORT = ROOT / "data" / "cdc_reconcile.json"
 
 def main() -> None:
     con = lakehouse.connect(read_only=True)
-    con.execute("INSTALL postgres; LOAD postgres;")
     con.execute(f"ATTACH '{PG_DSN}' AS legacy (TYPE postgres, READ_ONLY)")
     results = []
     try:
@@ -41,7 +40,7 @@ def main() -> None:
                 SELECT (SELECT count(*) FROM (({source}) EXCEPT ALL ({current}))),
                        (SELECT count(*) FROM (({current}) EXCEPT ALL ({source}))),
                        (SELECT count(*) FROM legacy.public.{table})
-            """).fetchone()
+            """).fetchall()[0]
             results.append({"table": table, "source_rows": rows, "only_in_source": only_source,
                             "only_in_lakehouse": only_lakehouse})
             print(f"{table:10} {rows:>7} rows   only in source {only_source:>4}   "

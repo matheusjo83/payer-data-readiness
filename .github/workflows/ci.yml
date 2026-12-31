@@ -11,19 +11,39 @@
 # through the gateway that implements the Da Vinci PDex operations. Both APIs
 # need SMART access tokens (fhir-auth); the authorization is checked too. Prior
 # authorization is exchanged end to end (Da Vinci CRD, DTR, PAS: a provider's order
-# to the payer's decision, the member's app). Last, legacy
+# to the payer's decision, the member's app). Legacy
 # changes are streamed and applied incrementally, and the
 # current state is checked against a full rebuild and against Postgres. The
 # lakehouse is DuckLake: a catalog in Postgres (lakehouse-catalog), Parquet data.
-# The five validator samples run in one validator call, after the API checks.
 # Last, the run's quality metrics are recorded and collected with those of main's
-# earlier runs into the data quality history, and its dashboard is checked.
+# earlier runs into the data quality history, and the static report made of it is checked, with
+# the optional dashboard.
+#
+# The jobs do not share state: each builds its own from the same seeds
+# (.github/actions/stack), so they run at the same time and one's changes to the
+# servers or the legacy database do not reach another's checks (item 13.4). Only
+# `closing` waits: it gets the others' reports and the lakehouse of `data`.
+#
+#   scope         which jobs the change needs; only a pull request that changes
+#                 nothing the heavy jobs read runs less than everything. In a draft
+#                 the heavy jobs, which run third-party servers and generators, are
+#                 held, and `pipeline` fails until it is marked ready for review
+#   wheels        the Python packages built from source here (security/rebuilds/)
+#   offline       every check without servers or data
+#   data          lakehouse, publication, Patient Access, CDC, incremental publish
+#   provider-api  Provider Access, Payer-to-Payer, API security
+#   prior-auth    prior authorization, failures
+#   validation    HL7 validator on the gold samples
+#   closing       traceability, quality history, the static report, dashboard
+#   pipeline      the run's one result: the check to require
 name: CI
 
 on:
   push:
     branches: [main]
+  # ready_for_review: the heavy jobs wait until a draft is marked ready (see `scope`).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -31,176 +51,503 @@ permissions:
   # The data quality history reads the artifacts of main's earlier runs.
   actions: read
 
+# A new push to a pull request replaces its earlier run. Each run of main has a group of its own: it
+# is never cancelled, nor dropped from a queue, so every commit of main is validated whole.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The checkout's `git init` and pip print hints about their defaults otherwise.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # The images are built and pulled before the way out is closed, and never after.
+  COMPOSE_UP: "--no-build --pull never"
+  # The validator has no network. Its questions about codes, and nothing else, go to tx.fhir.org through
+  # scripts/tx_proxy.py; a code that got no answer fails the validation. With n/a, the job `pipeline` fails.
+  FHIR_VALIDATOR_ISOLATED: "1"
+  FHIR_TX: "https://tx.fhir.org"
+  # dbt would report its use to its authors, and wait for an answer that cannot come.
+  DO_NOT_TRACK: "1"
 
 jobs:
-  pipeline:
+  scope:
     # Pinned, like the generators: ubuntu-latest moves to a new release on its own.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      # The checkout's `git init` and pip print hints about their defaults otherwise.
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: init.defaultBranch
-      GIT_CONFIG_VALUE_0: main
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      held: ${{ steps.scope.outputs.held }}
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
+      # Two commits: a pull request's merge and its base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-          cache: pip
+          persist-credentials: false
+          fetch-depth: 2
 
-      - uses: actions/setup-java@v6
+      - name: Jobs this change needs
+        id: scope
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: python3 scripts/ci_jobs.py scope
+
+  # Built once and kept: the jobs after it find them in the cache. DuckDB alone may take half an hour to build here.
+  wheels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          distribution: temurin
-          java-version: "17"
+          persist-credentials: false
 
-      # Synthea and the HL7 validator are pinned in these scripts; the cache key
-      # changes when either version does.
-      # Its own key: the benchmarks cache only Synthea, and a shared key let them save an
-      # entry without the HL7 validator, which CI then downloaded on every run.
-      - name: Cache tool jars
-        uses: actions/cache@v6
+      - uses: ./.github/actions/wheels
+
+  offline:
+    needs: wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30       # most of them for the planted defects: about 13 with 472 of them and 4 processors
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: tools/*.jar
-          key: tools-ci-${{ hashFiles('scripts/generate_synthea.sh', 'fhir/validate.py') }}
+          persist-credentials: false
 
-      - name: Cache FHIR packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.fhir/packages
-          key: fhir-packages-${{ hashFiles('fhir/validate.py') }}
-
-      # Code system releases (CMS ICD-10-CM, pinned by SHA-256; FDA NDC Directory, the
-      # current one). Keyed by the week, so the NDC Directory is at most a week old.
-      - name: Week
-        id: week
-        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache code system releases
-        uses: actions/cache@v6
-        with:
-          path: |
-            data/terminology/*.zip
-            data/terminology/*.modified
-          key: terminology-${{ hashFiles('ingestion/load_terminology.py') }}-${{ steps.week.outputs.week }}
-
-      - name: Install Python dependencies
-        run: pip install -r requirements.txt
+      - uses: ./.github/actions/stack
 
       - name: FHIR reference integrity fixtures
         run: make fhir-reference-test fhir-reference-audit-test fhir-reference-regression-test fhir-reference-history-test
 
-      - name: Start legacy database and lakehouse catalog
-        run: make up
+      - name: Scripts, evidence packages and the workflow itself
+        run: make ci-test sql-lambda-test synthea-timezone-test reset-test dq-archive-test dq-report-test evidence-test fhir-validate-test names-test
 
-      # Started early: the servers take a while to boot, and publishing waits for them.
-      # Also builds the image of the gateways and the authorization server.
-      - name: Start FHIR servers
-        run: make fhir-up
+      - name: Security contract
+        run: make security-contract-test
 
-      - name: Generate legacy data
-        run: make seed
+      # The tests of the security contract, tested: each planted defect must be noticed.
+      - name: Security contract, planted defects
+        run: make security-contract-mutations
 
-      - name: Generate PBM feed
-        run: make pbm
+  # What comes from outside, once per run, and the isolation tried with harmless stand-ins on a runner: no server,
+  # generator or validator starts here. The jobs that need any of them wait for this one.
+  inputs:
+    needs: wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Generate Synthea data
-        run: make synthea
+      - uses: ./.github/actions/stack
 
-      - name: Ingest into bronze
-        run: make ingest
+      - name: Cache the pinned inputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/ci_inputs/pinned
+          key: ci-inputs-${{ hashFiles('scripts/ci_inputs.json', 'fhir/validate.py', 'ingestion/load_terminology.py') }}
+          restore-keys: ci-inputs-
 
-      # Pushes the CDC slot past its WAL cap and checks the alert, the loss and the
-      # recovery (a new snapshot of the same data). Before dbt, so gold.cdc_slot_lag
-      # records the loss and its warning test fires.
-      - name: Replication slot drill
-        run: make slot-drill
+      - name: Inputs from outside, by digest or by their rules
+        run: python scripts/ci_inputs.py fetch terminology conformance validator packages ndc
 
-      # make dbt keeps the full build's results in data/dbt_run_results.json for
-      # the reports: later steps run dbt on selections, which overwrite run_results.json.
-      - name: dbt build
-        run: make dbt
+      - name: Images
+        run: bash scripts/ci_images.sh api dashboard
+
+      - name: The packages built here, inside the images
+        run: python security/rebuilds/installed.py image payer-fhir-python:local payer-quality-dashboard
+
+      - name: Close the way out, and try it with stand-ins
+        run: |
+          python scripts/ci_isolation.py firewall
+          python scripts/ci_isolation.py config
+          python scripts/ci_isolation.py probe
+
+      - name: A step without a way out
+        shell: bash scripts/ci_offline.sh {0}
+        run: |
+          python scripts/ci_isolation.py step
+          python scripts/ci_inputs.py place conformance ndc
+          python security/rebuilds/installed.py extensions
+          make conformance
+
+      - name: A step that loads PyArrow, without Docker either
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: python scripts/ci_isolation.py step-without-docker
+
+      # The campaign runs once and takes long: that its steps can be held to these directories is seen here before.
+      - name: A step as those of the scale campaign, which writes only in data
+        shell: bash scripts/ci_offline.sh --without-docker --write data --read data/ci_inputs {0}
+        run: |
+          python scripts/ci_isolation.py step-without-docker --write data --read data/ci_inputs
+          TMPDIR="$PWD/data" python security/rebuilds/installed.py extensions
+
+      - name: Pack the NDC directory
+        id: pack
+        run: python scripts/ci_jobs.py pack inputs inputs.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-inputs
+          path: inputs.tar
+          retention-days: 1
+          compression-level: 1
+
+  # The generator runs once, in a container without network, and the other jobs take its files.
+  synthea:
+    needs: [scope, wheels]
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+
+      - name: Generate the canonical data, isolated
+        run: |
+          python scripts/ci_watch.py start
+          make synthea-isolated
+
+      - name: What the job used
+        if: always()
+        run: python scripts/ci_watch.py report
+
+      - name: Pack the data
+        id: pack
+        run: python scripts/ci_jobs.py pack synthea synthea.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthea-dataset
+          path: synthea.tar
+          retention-days: 1
+          compression-level: 1
+
+  # The scale campaign is run by hand, once, on the candidate. Its evidence has to exist and to be of this
+  # content: without it this job fails, and the run with it.
+  campaign:
+    needs: [scope, wheels]
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+
+      - name: Evidence of the scale campaign
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/campaign_gate.py
+
+  data:
+    needs: [scope, inputs, synthea]
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # With the replication slot drill, before dbt.
+      - uses: ./.github/actions/stack
+        with:
+          state: fhir
+          needs: ${{ toJSON(needs) }}
 
       - name: SQL on FHIR conformance
+        shell: bash scripts/ci_offline.sh {0}
         run: make conformance
-
-      - name: Publish to the FHIR servers
-        run: make fhir-publish
 
       # Item 12.5: what each HAPI actually serves, read back through its SMART
       # gateway and checked against gold and the reference contract. Blocking.
       - name: FHIR reference audit, initial publish
         timeout-minutes: 5
+        shell: bash scripts/ci_offline.sh --without-docker {0}
         run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/initial
 
       - name: FHIR API checks (searches, Bulk $export)
+        shell: bash scripts/ci_offline.sh {0}
         run: make fhir-api-check
 
+      # After the steps above, which use the data as generated: simulated legacy
+      # changes, a CDC sync, the incremental dbt run, parity with a full rebuild
+      # and a row-by-row reconciliation with Postgres.
+      - name: Incremental CDC current state
+        shell: bash scripts/ci_offline.sh {0}
+        run: make cdc-check change-batch-test
+
+      # Item 11.2: gold rebuilt after the change batch, then published again: only the
+      # changes are sent, a second publish sends nothing, and a HAPI restart keeps the data.
+      - name: Incremental dbt build
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make dbt
+
+      - name: Incremental publish and HAPI restart
+        shell: bash scripts/ci_offline.sh {0}
+        run: make fhir-publish-check
+
+      - name: FHIR reference audit, after the incremental publish and HAPI restart
+        timeout-minutes: 5
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/incremental
+
+      - name: What the job used
+        if: always()
+        run: python scripts/ci_watch.py report
+
+      - name: Pack the reports and the lakehouse
+        id: pack
+        if: always()
+        run: python scripts/ci_jobs.py pack data data.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: job-data
+          path: data.tar
+          retention-days: 3
+          compression-level: 1
+
+  provider-api:
+    needs: [scope, inputs, synthea]
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+        with:
+          state: fhir
+          needs: ${{ toJSON(needs) }}
+
       - name: Provider Access and Payer-to-Payer API checks (PDex operations)
+        shell: bash scripts/ci_offline.sh {0}
         run: make fhir-provider-api-check
 
+      # After the checks above: it also looks for tokens in the servers' logs.
       - name: API security checks (SMART on FHIR, Backend Services)
+        shell: bash scripts/ci_offline.sh {0}
         run: make fhir-security-check
 
-      # After the other API checks: it writes prior authorization requests to the
-      # legacy source and rebuilds their models (CDC, dbt), then publishes them.
+      # The checks of these servers are over: their memory and processors are the validator's now. Stopped and not
+      # removed, so their logs are still there.
+      - name: Stop the servers
+        shell: bash scripts/ci_offline.sh {0}
+        run: docker compose stop --timeout 10
+
+      - name: FHIR validation of the Payer-to-Payer messages (Da Vinci PDex 2.1.0)
+        shell: bash scripts/ci_offline.sh {0}
+        run: make fhir-validate-p2p
+
+      - name: What the job used
+        if: always()
+        run: python scripts/ci_watch.py report
+
+      - name: Pack the reports
+        id: pack
+        if: always()
+        run: python scripts/ci_jobs.py pack provider-api provider-api.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: job-provider-api
+          path: provider-api.tar
+          retention-days: 3
+
+  prior-auth:
+    needs: [scope, inputs, synthea]
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+        with:
+          state: fhir
+          needs: ${{ toJSON(needs) }}
+
+      # It writes prior authorization requests to the legacy source and rebuilds
+      # their models (CDC, dbt), then publishes them.
       - name: Prior authorization checks (Da Vinci CRD, DTR, PAS)
+        shell: bash scripts/ci_offline.sh {0}
         run: make fhir-prior-auth-check
 
-      # After the other API checks: it stops and starts the legacy database, and
+      # Last on these servers: it stops and starts the legacy database, and
       # takes the Provider Access FHIR server off the network and back (item 9.4).
       - name: Failure checks (expired token, concurrency, duplicates, database and FHIR server down)
+        shell: bash scripts/ci_offline.sh {0}
         run: make fhir-failure-check
 
-      # One HL7 validator run for the five samples (CARIN Blue Button, PDex prior
-      # authorizations, Provider Access data, Payer-to-Payer messages, the prior
-      # authorization exchange): loading the packages takes minutes, validating
-      # them seconds. After the API checks, which write the messages; one summary
-      # per sample.
-      - name: FHIR validation (CARIN Blue Button 2.1.0, Da Vinci PDex, CRD, DTR and PAS 2.1.0, tx.fhir.org)
-        run: make fhir-validate-all fhir-reference-profiles
+      # The checks of these servers are over: their memory and processors are the validator's now. Stopped and not
+      # removed, so their logs are still there.
+      - name: Stop the servers
+        shell: bash scripts/ci_offline.sh {0}
+        run: docker compose stop --timeout 10
+
+      - name: FHIR validation of the prior authorization exchange (Da Vinci CRD, DTR and PAS 2.1.0)
+        shell: bash scripts/ci_offline.sh {0}
+        run: make fhir-validate-prior-auth
+
+      - name: What the job used
+        if: always()
+        run: python scripts/ci_watch.py report
+
+      - name: Pack the reports
+        id: pack
+        if: always()
+        run: python scripts/ci_jobs.py pack prior-auth prior-auth.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: job-prior-auth
+          path: prior-auth.tar
+          retention-days: 3
+
+  validation:
+    needs: [scope, inputs, synthea]
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+        with:
+          state: lakehouse
+          needs: ${{ toJSON(needs) }}
+
+      # One HL7 validator run for the samples of gold (CARIN Blue Button, PDex prior
+      # authorizations, Provider Access data): loading the packages takes minutes,
+      # validating them seconds. One summary per sample. The messages of the exchanges
+      # are validated by the jobs that write them.
+      - name: FHIR validation of the gold samples (CARIN Blue Button 2.1.0, Da Vinci PDex 2.1.0)
+        shell: bash scripts/ci_offline.sh {0}
+        run: make fhir-validate-gold fhir-reference-profiles
+
+      - name: What the job used
+        if: always()
+        run: python scripts/ci_watch.py report
+
+      - name: Pack the reports
+        id: pack
+        if: always()
+        run: python scripts/ci_jobs.py pack validation validation.tar
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: job-validation
+          path: validation.tar
+          retention-days: 3
+
+  closing:
+    needs: [scope, data, provider-api, prior-auth, validation]
+    # Also after a failure: the run's reports are kept together, and the archive of main reads them.
+    if: ${{ !cancelled() && needs.scope.outputs.full == 'true' && needs.scope.outputs.held == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/stack
+        with:
+          state: services
+          needs: ${{ toJSON(needs) }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: job-*
+          path: jobs
+
+      # Fails if a job did not hand over a report.
+      - name: Reports of every job, and the lakehouse
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        shell: bash scripts/ci_offline.sh {0}
+        run: python scripts/ci_jobs.py unpack jobs
 
       # Each requirement the project implements, tied to the checks above and their result in
       # this run; fails when a cited check failed or no longer exists (item 10.5).
       - name: Traceability matrix
+        shell: bash scripts/ci_offline.sh {0}
         run: make traceability RUN_ID=${{ github.run_id }}
-
-      # Last, so the steps above use the data as generated: simulated legacy
-      # changes, a CDC sync, the incremental dbt run, parity with a full rebuild
-      # and a row-by-row reconciliation with Postgres.
-      - name: Incremental CDC current state
-        run: make cdc-check
 
       # This run's quality metrics (data/quality_snapshot.json, uploaded as the
       # quality-snapshot artifact), the history of main's runs from GitHub with
-      # this one, the dashboard, and the checks of all three.
-      # Item 11.2: gold rebuilt after the change batch, then published again: only the
-      # changes are sent, a second publish sends nothing, and a HAPI restart keeps the data.
-      - name: Incremental publish and HAPI restart
-        run: |
-          make dbt
-          make fhir-publish-check
+      # this one, the static report, the dashboard, and the checks of all four.
+      - name: Data quality snapshot
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make dq-snapshot
 
-      - name: FHIR reference audit, after the incremental publish and HAPI restart
-        timeout-minutes: 5
-        run: make fhir-reference-audit FHIR_AUDIT_DIR=data/fhir_reference_audit/incremental
-
-      - name: Data quality history and dashboard
+      # The only step after the way out is closed with network and a token (read-only): it reads the runs of main. It runs
+      # this repository's scripts and Python's own library, and computes nothing; the next ones read the files it leaves.
+      - name: Runs of main, from GitHub
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          make dq-archive-test evidence-test fhir-validate-test names-test change-batch-test dq-snapshot dq-history
-          make dashboard-up
-          make dq-check
+        run: make dq-fetch
 
+      - name: Data quality history
+        env:
+          QUALITY_GITHUB: fetched
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make dq-history
+
+      # The run's results as one page: it has no script and asks for nothing outside itself.
+      - name: Quality report
+        shell: bash scripts/ci_offline.sh --without-docker {0}
+        run: make dq-report
+
+      # Optional and experimental (security/baseline.json). It is checked while it is here.
+      - name: Dashboard
+        shell: bash scripts/ci_offline.sh {0}
+        run: make dashboard-up
+
+      # The history is compared with the runs on GitHub, listed and downloaded a second time by dq-fetch.
+      - name: Quality snapshot, history, report and dashboard against their sources
+        env:
+          QUALITY_GITHUB: fetched
+        shell: bash scripts/ci_offline.sh {0}
+        run: make dq-check
+
+      - name: What the job used
+        if: always()
+        run: python scripts/ci_watch.py report
+
+      # The names and contents of these two artifacts are what the quality history's archive reads.
       - name: Upload quality snapshot
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quality-snapshot
           if-no-files-found: ignore
@@ -208,11 +555,12 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reports
           if-no-files-found: ignore
           path: |
+            data/ci_inputs/manifest.json
             data/sof_conformance.json
             data/slot_drill.json
             data/fhir_validation_carin-bb/summary.json
@@ -244,9 +592,23 @@ jobs:
             data/cdc_reconcile.json
             data/quality_snapshot.json
             data/quality_check.json
+            data/quality_report.html
             data/dbt_run_results.json
             dbt/target/run_results.json
 
-      - name: Stop containers
-        if: always()
-        run: docker compose --profile api --profile dashboard down -v
+  # Always runs and always reports, so requiring this check never leaves a pull request waiting for
+  # a job that its changes did not need.
+  pipeline:
+    needs: [scope, wheels, offline, inputs, synthea, campaign, data, provider-api, prior-auth, validation, closing]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every job that had to run succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci_jobs.py result "$FHIR_TX"

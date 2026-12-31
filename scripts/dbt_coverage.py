@@ -1,6 +1,6 @@
 """Documentation and test coverage of the dbt models, per layer.
 
-Reads dbt artifacts (run `dbt docs generate` first):
+Reads dbt artifacts (run scripts/dbt_catalog.py first):
   - target/manifest.json: model and column descriptions, tests
   - target/catalog.json:  the columns that actually exist in the database
 
@@ -21,7 +21,7 @@ TARGET = Path("dbt/target")
 def load(name: str) -> dict:
     path = TARGET / name
     if not path.exists():
-        raise SystemExit(f"{path} not found. Run `make coverage` (dbt docs generate) first.")
+        raise SystemExit(f"{path} not found. Run `make coverage` (scripts/dbt_catalog.py) first.")
     return json.loads(path.read_text())
 
 

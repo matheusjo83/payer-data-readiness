@@ -257,7 +257,7 @@ platform.
 - [ ] **Keep real PHI out of development and demos.** Use synthetic or properly de-identified data.
   *In this repo:* all data is synthetic (Synthea and the legacy generator).
 - [ ] **Document lineage from source to consumption.**
-  *In this repo:* dbt docs (`make docs`).
+  *In this repo:* dbt docs (`make docs`, in [an environment of its own](../dbt_docs/README.md)).
 - [ ] **Access control, audit logging, retention and consent,** including SMART on FHIR
   authorization on the API, so that each member reads only their own data.
   *In this repo:* SMART App Launch for the Patient Access API and SMART Backend Services for the
